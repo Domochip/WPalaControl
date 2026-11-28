@@ -39,8 +39,7 @@ void WPalaControl::mqttConnectedCallback(MQTTMan *mqttMan, bool firstConnection)
   _mqttUpdate.subscribe(*mqttMan);
 
   // Subscribe to Home Assistant status topic -----------------
-  if (_ha.mqtt.hassDiscoveryEnabled)
-    mqttSubscribeHassStatus(*mqttMan, _ha.mqtt.hassDiscoveryPrefix);
+  mqttSubscribeHassStatus(*mqttMan, _ha.mqtt.hassDiscoveryEnabled, _ha.mqtt.hassDiscoveryPrefix);
 
   // raise flag to publish Home Assistant discovery data
   _needPublishHassDiscovery = true;
@@ -95,9 +94,8 @@ void WPalaControl::mqttCallback(char *topic, uint8_t *payload, unsigned int leng
   }
 
   // Home Assistant restarted: republish discovery then states (not retained)
-  if (_ha.mqtt.hassDiscoveryEnabled && isHassOnlineMessage(_ha.mqtt.hassDiscoveryPrefix, topic, payload, length))
+  if (isHassOnlineMessage(_ha.mqtt.hassDiscoveryEnabled, _ha.mqtt.hassDiscoveryPrefix, topic, payload, length))
   {
-    LOG_SERIAL_PRINTLN(F("Home Assistant online: publish discovery and states"));
     _needPublishHassDiscovery = true;
     return;
   }
