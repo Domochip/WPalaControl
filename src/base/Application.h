@@ -143,6 +143,9 @@ protected:
 
   // Home Assistant main device (Core, WiFi and custom application entities): unique id prefix (<model>_<mac>) and device JSON
   static void hassMainDevice(String &uniqueIdPrefix, String &device);
+  // Home Assistant entities of the MQTT connection (connect count and last disconnection reason),
+  // to call from the custom application mqttPublishHassDiscovery (states filled by MQTTMan::fillStatusJSON in its status)
+  static void mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx);
 
   // Update information (<baseTopic>/update) and online update (<baseTopic>/update/install) on MQTT,
   // owned by the custom application next to its MQTTMan

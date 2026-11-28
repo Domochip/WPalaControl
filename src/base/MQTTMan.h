@@ -72,6 +72,7 @@ public:
     const __FlashStringHelper *getStateString();
     uint16_t getConnectionCount() const;
     int8_t getLastDiscoState() const;
+    void fillStatusJSON(JsonVariant json); // connection count and last disconnection reason (Home Assistant MQTT entities states)
     using PubSubClient::subscribe;
     bool loop();
 };

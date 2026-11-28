@@ -311,6 +311,12 @@ int8_t MQTTMan::getLastDiscoState() const
     return _lastDiscoState;
 }
 
+void MQTTMan::fillStatusJSON(JsonVariant json)
+{
+    json[F("mqttconnectcount")] = _connectionCount;
+    json[F("mqttdiscoreason")] = _lastDiscoState;
+}
+
 bool MQTTMan::loop()
 {
     switch (_connState)

@@ -64,6 +64,34 @@ void Application::hassMainDevice(String &uniqueIdPrefix, String &device)
   device += F("\"}");
 }
 
+void Application::mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx)
+{
+  // built field by field (no JSON parsing): no ArduinoJson deserializer code in this file
+  JsonDocument json;
+
+  // MQTT connection counter
+  json[F("default_entity_id")] = F("sensor." CUSTOM_APP_MODEL "_mqtt_connect_count");
+  json[F("entity_category")] = F("diagnostic");
+  json[F("icon")] = F("mdi:counter");
+  json[F("name")] = F("MQTT Connect Count");
+  json[F("object_id")] = F(CUSTOM_APP_MODEL "_mqtt_connect_count");
+  json[F("state_topic")] = F("~/App");
+  json[F("value_template")] = F("{{ value_json.mqttconnectcount }}");
+  ctx.publishEntity(json, F("sensor"), F("MqttConnectCount"));
+
+  // MQTT last disconnection reason
+  json.clear();
+  json[F("default_entity_id")] = F("sensor." CUSTOM_APP_MODEL "_mqtt_disco_reason");
+  json[F("entity_category")] = F("diagnostic");
+  json[F("icon")] = F("mdi:access-point-remove");
+  json[F("name")] = F("MQTT Last Disconnection Reason");
+  json[F("object_id")] = F(CUSTOM_APP_MODEL "_mqtt_disco_reason");
+  json[F("state_topic")] = F("~/App");
+  json[F("value_template")] = F("{% set r={0:'No disconnection',-4:'Connection timeout',-3:'Connection lost',-2:'Connect failed',-1:'Disconnected',1:'Bad protocol',2:'Bad client ID',3:'Server unavailable',4:'Bad credentials',5:'Unauthorized'} %}"
+                                "{{ r.get(value_json.mqttdiscoreason|int,'Unknown') }}");
+  ctx.publishEntity(json, F("sensor"), F("MqttDiscoReason"));
+}
+
 void Application::MqttUpdate::subscribe(MQTTMan &mqttMan)
 {
   String topic(mqttMan.getBaseTopic());
