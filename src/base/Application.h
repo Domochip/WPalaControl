@@ -138,8 +138,11 @@ protected:
   static void mqttPublishAllHassDiscovery(HassDiscoveryCtx &ctx);
 
   // Home Assistant birth message: "online" published to <hassDiscoveryPrefix>/status when HA starts
-  static void mqttSubscribeHassStatus(MQTTMan &mqttMan, const char *hassDiscoveryPrefix);
-  static bool isHassOnlineMessage(const char *hassDiscoveryPrefix, const char *topic, const uint8_t *payload, unsigned int length);
+  // (both do nothing when Home Assistant discovery is disabled)
+  // subscribe <hassDiscoveryPrefix>/status, on MQTT connection
+  static void mqttSubscribeHassStatus(MQTTMan &mqttMan, bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix);
+  // true on the birth message: discovery data then states must be published again
+  static bool isHassOnlineMessage(bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix, const char *topic, const uint8_t *payload, unsigned int length);
 
   // Home Assistant main device (Core, WiFi and custom application entities): unique id prefix (<model>_<mac>) and device JSON
   static void hassMainDevice(String &uniqueIdPrefix, String &device);

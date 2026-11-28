@@ -31,18 +31,28 @@ void Application::HassDiscoveryCtx::publishEntity(JsonDocument &json, const Stri
   mqttMan.publish(topic.c_str(), json, true);
 }
 
-void Application::mqttSubscribeHassStatus(MQTTMan &mqttMan, const char *hassDiscoveryPrefix)
+void Application::mqttSubscribeHassStatus(MQTTMan &mqttMan, bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix)
 {
+  if (!hassDiscoveryEnabled)
+    return;
+
   String topic(hassDiscoveryPrefix);
   topic += F("/status");
   mqttMan.subscribe(topic.c_str());
 }
 
-bool Application::isHassOnlineMessage(const char *hassDiscoveryPrefix, const char *topic, const uint8_t *payload, unsigned int length)
+bool Application::isHassOnlineMessage(bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix, const char *topic, const uint8_t *payload, unsigned int length)
 {
+  if (!hassDiscoveryEnabled)
+    return false;
+
   const size_t prefixLen = strlen(hassDiscoveryPrefix);
-  return strncmp(topic, hassDiscoveryPrefix, prefixLen) == 0 && strcmp_P(topic + prefixLen, PSTR("/status")) == 0 &&
-         length == 6 && memcmp_P(payload, PSTR("online"), 6) == 0;
+  if (strncmp(topic, hassDiscoveryPrefix, prefixLen) != 0 || strcmp_P(topic + prefixLen, PSTR("/status")) != 0 ||
+      length != 6 || memcmp_P(payload, PSTR("online"), 6) != 0)
+    return false;
+
+  LOG_SERIAL_PRINTLN(F("Home Assistant online: publish discovery and states"));
+  return true;
 }
 
 void Application::hassMainDevice(String &uniqueIdPrefix, String &device)
