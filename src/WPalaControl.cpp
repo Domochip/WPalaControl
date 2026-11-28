@@ -177,25 +177,12 @@ bool WPalaControl::mqttPublishData(const String &baseTopic, const String &palaCa
 
 bool WPalaControl::mqttPublishHassDiscovery()
 {
-  if (!_mqttMan.connected())
-    return false;
+  // ---------- Main Device (Core, WiFi and WPalaControl entities) ----------
 
-  LOG_SERIAL_PRINTLN(F("Publish Home Assistant Discovery data"));
-
-  // variables
-  JsonDocument json;
   String device;
   String uniqueIdPrefix;
-
-  // ---------- Device ----------
-
-  hassMainDevice(uniqueIdPrefix, device);
-
-  // ----- Generic Entities -----
-
-  HassDiscoveryCtx ctx{_mqttMan, device, uniqueIdPrefix, _ha.mqtt.hassDiscoveryPrefix};
-
-  mqttPublishAllHassDiscovery(ctx);
+  if (!mqttPublishHassMainDevice(_mqttMan, _ha.mqtt.hassDiscoveryPrefix, uniqueIdPrefix, device))
+    return false;
 
   // ---------- Get Stove Device data ----------
 
@@ -220,7 +207,8 @@ bool WPalaControl::mqttPublishHassDiscovery()
   String uniqueIdPrefixStove = F(CUSTOM_APP_MODEL "_");
   uniqueIdPrefixStove += staticData.SN;
 
-  // prepare Stove device JSON
+  // prepare Stove device JSON (via the main device)
+  JsonDocument json;
   deserializeJson(json, F("{"
                           "\"configuration_url\":\"http://" CUSTOM_APP_MODEL ".local\","
                           "\"name\":\"Stove\""
@@ -235,13 +223,9 @@ bool WPalaControl::mqttPublishHassDiscovery()
 
   // ----- Stove Entities -----
 
-  // update ctx content
-  // ctx is using pointer to variables so
-  // device has already been updated
-  // but uniqueIdPrefix still contains the main device prefix
-  uniqueIdPrefix = uniqueIdPrefixStove;
   // when stove is connected the value is 2, so the availabilityJSON is set to "online" when value > 1
-  ctx.availabilityJSON = F("{\"topic\":\"~/connected\",\"value_template\":\"{{ iif((value | int(0)) > 1, 'online', 'offline') }}\"}");
+  HassDiscoveryCtx ctx{_mqttMan, device, uniqueIdPrefixStove, _ha.mqtt.hassDiscoveryPrefix,
+                       F("{\"topic\":\"~/connected\",\"value_template\":\"{{ iif((value | int(0)) > 1, 'online', 'offline') }}\"}")};
 
   mqttPublishStoveHassDiscovery(ctx, staticData, allStatusData);
 
