@@ -834,6 +834,21 @@ void Application::mqttPublishAllHassDiscovery(HassDiscoveryCtx &ctx)
       app->mqttPublishHassDiscovery(ctx);
 }
 
+bool Application::mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, String &uniqueIdPrefix, String &device)
+{
+  if (!mqttMan.connected())
+    return false;
+
+  LOG_SERIAL_PRINTLN(F("Publish Home Assistant Discovery data"));
+
+  hassMainDevice(uniqueIdPrefix, device);
+
+  HassDiscoveryCtx ctx{mqttMan, device, uniqueIdPrefix, hassDiscoveryPrefix};
+  mqttPublishAllHassDiscovery(ctx);
+
+  return true;
+}
+
 bool Application::mqttPublishUpdate(MQTTMan &mqttMan)
 {
   if (!mqttMan.connected())

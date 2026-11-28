@@ -146,6 +146,9 @@ protected:
 
   // Home Assistant main device (Core, WiFi and custom application entities): unique id prefix (<model>_<mac>) and device JSON
   static void hassMainDevice(String &uniqueIdPrefix, String &device);
+  // Home Assistant discovery of the main device: Core, WiFi then custom application entities, to call from the custom application
+  // false when MQTT is not connected; uniqueIdPrefix and device receive the main device values (for other devices published next)
+  static bool mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, String &uniqueIdPrefix, String &device);
   // Home Assistant entities of the MQTT connection (connect count and last disconnection reason),
   // to call from the custom application mqttPublishHassDiscovery (states filled by MQTTMan::fillStatusJSON in its status)
   static void mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx);
