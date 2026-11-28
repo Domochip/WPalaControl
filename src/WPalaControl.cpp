@@ -252,40 +252,8 @@ bool WPalaControl::mqttPublishHassDiscovery()
 
 void WPalaControl::mqttPublishHassDiscovery(HassDiscoveryCtx &ctx)
 {
-  JsonDocument json;
-
-  //
-  // MQTT connection counter entity
-  //
-
-  // prepare payload for mqtt connection counter sensor
-  deserializeJson(json, F("{"
-                          "\"default_entity_id\":\"sensor." CUSTOM_APP_MODEL "_mqtt_connect_count\","
-                          "\"entity_category\":\"diagnostic\","
-                          "\"icon\":\"mdi:counter\","
-                          "\"name\":\"MQTT Connect Count\","
-                          "\"object_id\":\"" CUSTOM_APP_MODEL "_mqtt_connect_count\","
-                          "\"state_topic\":\"~/App\","
-                          "\"value_template\":\"{{ value_json.mqttconnectcount }}\""
-                          "}"));
-  ctx.publishEntity(json, F("sensor"), F("MqttConnectCount"));
-
-  //
-  // MQTT last disconnection reason entity
-  //
-
-  deserializeJson(json, F("{"
-                          "\"default_entity_id\":\"sensor." CUSTOM_APP_MODEL "_mqtt_disco_reason\","
-                          "\"entity_category\":\"diagnostic\","
-                          "\"icon\":\"mdi:access-point-remove\","
-                          "\"name\":\"MQTT Last Disconnection Reason\","
-                          "\"object_id\":\"" CUSTOM_APP_MODEL "_mqtt_disco_reason\","
-                          "\"state_topic\":\"~/App\","
-                          "\"value_template\":\""
-                          "{% set r={0:'No disconnection',-4:'Connection timeout',-3:'Connection lost',-2:'Connect failed',-1:'Disconnected',1:'Bad protocol',2:'Bad client ID',3:'Server unavailable',4:'Bad credentials',5:'Unauthorized'} %}"
-                          "{{ r.get(value_json.mqttdiscoreason|int,'Unknown') }}\""
-                          "}"));
-  ctx.publishEntity(json, F("sensor"), F("MqttDiscoReason"));
+  // MQTT connection entities (connect count and last disconnection reason)
+  mqttPublishHassMqttEntities(ctx);
 }
 
 void WPalaControl::mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzetti::StaticData &staticData, Palazzetti::AllStatusData &allStatusData)
@@ -2350,9 +2318,8 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
     else
       json[F("hamqttlastpublish")] = "";
 
-    // add MQTT connection count for debug and statistic
-    json[F("mqttconnectcount")] = _mqttMan.getConnectionCount();
-    json[F("mqttdiscoreason")] = _mqttMan.getLastDiscoState();
+    // MQTT connection count and last disconnection reason (for debug and statistic)
+    _mqttMan.fillStatusJSON(json);
   }
 }
 
