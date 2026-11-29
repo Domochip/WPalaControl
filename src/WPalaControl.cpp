@@ -2521,7 +2521,7 @@ void WPalaControl::appInitWebServer(WebServer &server)
 // Run for timer
 void WPalaControl::appRun()
 {
-  if (_ha.protocol == HaProtocol::Mqtt)
+  if (_mqttMan.enabled())
   {
     _mqttMan.loop();
 
