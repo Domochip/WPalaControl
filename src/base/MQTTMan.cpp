@@ -171,9 +171,10 @@ MQTTMan::MQTTMan()
 {
     setClient(_wifiClient);
     setSocketTimeout(3); // don't wait more than 3 seconds for a response from the broker
+    setKeepAlive(60);
 }
 
-void MQTTMan::begin(bool enabled, const char *hostname, uint16_t port, const char *username, const char *password, const char *baseTopic, uint16_t keepAlive,
+void MQTTMan::begin(bool enabled, const char *hostname, uint16_t port, const char *username, const char *password, const char *baseTopic,
                     ConnectedCallback connectedCallback, MessageCallback messageCallback, DisconnectedCallback disconnectedCallback)
 {
     disconnect();
@@ -186,7 +187,6 @@ void MQTTMan::begin(bool enabled, const char *hostname, uint16_t port, const cha
     // (about 270 bytes worst-case: max baseTopic + max username/password + will topic).
     // 512 gives a x2 safety margin
     setBufferSize(512);
-    setKeepAlive(keepAlive);
     setServer(hostname, port);
     setBaseTopic(baseTopic);
     _connectedCallBack = connectedCallback;

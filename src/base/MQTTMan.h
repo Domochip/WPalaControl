@@ -59,7 +59,7 @@ public:
 
     // (re)start the connection, to call from appInit: disconnect, then when enabled, configure and connect
     // (connection retried by loop() until disconnect() or the next begin())
-    void begin(bool enabled, const char *hostname, uint16_t port, const char *username, const char *password, const char *baseTopic, uint16_t keepAlive,
+    void begin(bool enabled, const char *hostname, uint16_t port, const char *username, const char *password, const char *baseTopic,
                ConnectedCallback connectedCallback, MessageCallback messageCallback, DisconnectedCallback disconnectedCallback = nullptr);
     bool enabled() const; // MQTT used (begin() called with enabled, no disconnect() since): loop() to call from appRun
     using PubSubClient::connected;
