@@ -55,25 +55,6 @@ bool Application::isHassOnlineMessage(bool hassDiscoveryEnabled, const char *has
   return true;
 }
 
-void Application::hassMainDevice(String &uniqueIdPrefix, String &device)
-{
-  uniqueIdPrefix = F(CUSTOM_APP_MODEL "_");
-  uniqueIdPrefix += WifiMan::getMacAddress();
-  uniqueIdPrefix.replace(":", "");
-
-  // built as a string (no ArduinoJson): uniqueIdPrefix and hostname never need escaping
-  device = F("{"
-             "\"configuration_url\":\"http://" CUSTOM_APP_MODEL ".local\","
-             "\"manufacturer\":\"" CUSTOM_APP_MANUFACTURER "\","
-             "\"model\":\"" CUSTOM_APP_MODEL "\","
-             "\"sw_version\":\"" VERSION "\","
-             "\"identifiers\":[\"");
-  device += uniqueIdPrefix;
-  device += F("\"],\"name\":\"");
-  device += WiFi.getHostname();
-  device += F("\"}");
-}
-
 void Application::mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx)
 {
   // built field by field (no JSON parsing): no ArduinoJson deserializer code in this file
@@ -827,13 +808,6 @@ void Application::mqttPublishAllStatus(MQTTMan &mqttMan)
       app->mqttPublishStatus(mqttMan);
 }
 
-void Application::mqttPublishAllHassDiscovery(HassDiscoveryCtx &ctx)
-{
-  for (Application *app : _applicationList)
-    if (app)
-      app->mqttPublishHassDiscovery(ctx);
-}
-
 bool Application::mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, String &uniqueIdPrefix, String &device)
 {
   if (!mqttMan.connected())
@@ -841,10 +815,28 @@ bool Application::mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDi
 
   LOG_SERIAL_PRINTLN(F("Publish Home Assistant Discovery data"));
 
-  hassMainDevice(uniqueIdPrefix, device);
+  // unique id prefix: <model>_<mac>
+  uniqueIdPrefix = F(CUSTOM_APP_MODEL "_");
+  uniqueIdPrefix += WifiMan::getMacAddress();
+  uniqueIdPrefix.replace(":", "");
 
+  // device JSON, built as a string (no ArduinoJson): uniqueIdPrefix and hostname never need escaping
+  device = F("{"
+             "\"configuration_url\":\"http://" CUSTOM_APP_MODEL ".local\","
+             "\"manufacturer\":\"" CUSTOM_APP_MANUFACTURER "\","
+             "\"model\":\"" CUSTOM_APP_MODEL "\","
+             "\"sw_version\":\"" VERSION "\","
+             "\"identifiers\":[\"");
+  device += uniqueIdPrefix;
+  device += F("\"],\"name\":\"");
+  device += WiFi.getHostname();
+  device += F("\"}");
+
+  // entities of each application
   HassDiscoveryCtx ctx{mqttMan, device, uniqueIdPrefix, hassDiscoveryPrefix};
-  mqttPublishAllHassDiscovery(ctx);
+  for (Application *app : _applicationList)
+    if (app)
+      app->mqttPublishHassDiscovery(ctx);
 
   return true;
 }

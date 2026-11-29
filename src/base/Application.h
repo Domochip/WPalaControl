@@ -39,6 +39,10 @@ private:
 
   static void requestReInit(AppId appId) { _applicationList[appId]->_reInit = true; }
 
+  // internal MQTT publishing, used by mqttPublishAllStatus and MqttUpdate
+  void mqttPublishStatus(MQTTMan &mqttMan);
+  static bool mqttPublishUpdate(MQTTMan &mqttMan);
+
 protected:
   AppId _appId;
   bool _reInit = false;
@@ -98,8 +102,6 @@ protected:
 public:
   Application(AppId appId);
 
-  void mqttPublishStatus(MQTTMan &mqttMan);
-  static bool mqttPublishUpdate(MQTTMan &mqttMan);
   void init();
   void initWebServer(WebServer &server);
   void run();
@@ -133,9 +135,8 @@ public:
   virtual void mqttPublishHassDiscovery(HassDiscoveryCtx &ctx) {};
 
 protected:
-  // MQTT publishing for every application (Core, WiFi then the custom application), to call from the custom application
+  // MQTT status of every application (Core, WiFi then the custom application), to call from the custom application
   static void mqttPublishAllStatus(MQTTMan &mqttMan);
-  static void mqttPublishAllHassDiscovery(HassDiscoveryCtx &ctx);
 
   // Home Assistant birth message: "online" published to <hassDiscoveryPrefix>/status when HA starts
   // (both do nothing when Home Assistant discovery is disabled)
@@ -144,10 +145,9 @@ protected:
   // true on the birth message: discovery data then states must be published again
   static bool isHassOnlineMessage(bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix, const char *topic, const uint8_t *payload, unsigned int length);
 
-  // Home Assistant main device (Core, WiFi and custom application entities): unique id prefix (<model>_<mac>) and device JSON
-  static void hassMainDevice(String &uniqueIdPrefix, String &device);
   // Home Assistant discovery of the main device: Core, WiFi then custom application entities, to call from the custom application
-  // false when MQTT is not connected; uniqueIdPrefix and device receive the main device values (for other devices published next)
+  // false when MQTT is not connected; uniqueIdPrefix (<model>_<mac>) and device (device JSON) receive the main device values,
+  // for other devices published next
   static bool mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, String &uniqueIdPrefix, String &device);
   // Home Assistant entities of the MQTT connection (connect count and last disconnection reason),
   // to call from the custom application mqttPublishHassDiscovery (states filled by MQTTMan::fillStatusJSON in its status)
