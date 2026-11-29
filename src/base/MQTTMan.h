@@ -14,7 +14,7 @@
 class MQTTMan : private PubSubClient
 {
 public:
-    using ConnectedCallback = std::function<void(MQTTMan *mqttMan, bool firstConnection)>;
+    using ConnectedCallback = std::function<void(bool firstConnection)>;
     using MessageCallback = std::function<void(char *topic, uint8_t *payload, unsigned int length)>;
     using DisconnectedCallback = std::function<void()>;
 

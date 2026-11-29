@@ -135,7 +135,7 @@ bool MQTTMan::tryConnect()
 
     // Subscribe to needed topic
     if (_connectedCallBack)
-        _connectedCallBack(this, firstConnection);
+        _connectedCallBack(firstConnection);
 
     return connected();
 }
