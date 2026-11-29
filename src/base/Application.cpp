@@ -4,7 +4,7 @@
 
 Application *Application::_applicationList[AppCount] = {nullptr};
 
-void Application::HassDiscoveryCtx::publishEntity(JsonDocument &json, const String &type, const __FlashStringHelper *uniqueIdSuffix, bool withStandardAvail)
+void Application::HassDiscoveryCtx::publishEntity(JsonDocument &json, const __FlashStringHelper *type, const __FlashStringHelper *uniqueIdSuffix, bool withStandardAvail)
 {
   static const __FlashStringHelper *standardAvailabilityJSON = F("{\"topic\":\"~/connected\",\"value_template\":\"{{ iif((value | int(0)) > 0, 'online', 'offline') }}\"}");
 
@@ -12,7 +12,7 @@ void Application::HassDiscoveryCtx::publishEntity(JsonDocument &json, const Stri
 
   // prepare topic: <hassDiscoveryPrefix>/<type>/<uniqueId>/config
   String topic;
-  topic.reserve(strlen(hassDiscoveryPrefix) + type.length() + uniqueId.length() + 9); // 9 = "/" + "/" + "/config"
+  topic.reserve(strlen(hassDiscoveryPrefix) + strlen_P((PGM_P)type) + uniqueId.length() + 9); // 9 = "/" + "/" + "/config"
   topic += hassDiscoveryPrefix;
   topic += '/';
   topic += type;

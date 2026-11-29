@@ -128,7 +128,7 @@ public:
     const char *hassDiscoveryPrefix;
     const __FlashStringHelper *availabilityJSON;
 
-    void publishEntity(JsonDocument &json, const String &type, const __FlashStringHelper *uniqueIdSuffix, bool withStandardAvail = true);
+    void publishEntity(JsonDocument &json, const __FlashStringHelper *type, const __FlashStringHelper *uniqueIdSuffix, bool withStandardAvail = true);
   };
 
   virtual void fillStatusJSON(JsonVariant json) = 0;
