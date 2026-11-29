@@ -77,12 +77,12 @@ MQTTMan &MQTTMan::setBaseTopic(const char *baseTopicTemplate)
     // prepare base topic with replacements
     prepareTopic(baseTopicTemplate, _baseTopic, sizeof(_baseTopic));
 
-    // build connected/will topic
-    char willTopic[sizeof(_baseTopic) + sizeof("/connected")];
-    snprintf_P(willTopic, sizeof(willTopic), PSTR("%s/connected"), _baseTopic);
-    setConnectedAndWillTopic(willTopic);
-
     return *this;
+}
+
+void MQTTMan::getConnectedTopic(char *topic, size_t topicSize) const
+{
+    snprintf_P(topic, topicSize, PSTR("%s/connected"), _baseTopic);
 }
 
 const char *MQTTMan::getBaseTopic() const
@@ -105,11 +105,11 @@ bool MQTTMan::tryConnect()
     snprintf_P(clientID, sizeof(clientID), PSTR(CUSTOM_APP_MODEL "%s"), Core::getSerialNumber());
 
     // Connect
-    char *username = (_username[0] ? _username : nullptr);
-    char *password = (_username[0] ? _password : nullptr);
-    char *willTopic = (_connectedAndWillTopic[0] ? _connectedAndWillTopic : nullptr);
-    const char *willMessage = (_connectedAndWillTopic[0] ? "0" : nullptr);
-    PubSubClient::connect(clientID, username, password, willTopic, 0, true, willMessage);
+    const char *username = (_username && _username[0] ? _username : nullptr);
+    const char *password = (username ? _password : nullptr);
+    char connectedTopic[sizeof(_baseTopic) + sizeof("/connected")];
+    getConnectedTopic(connectedTopic, sizeof(connectedTopic));
+    PubSubClient::connect(clientID, username, password, connectedTopic, 0, true, "0");
 
     if (!connected())
     {
@@ -125,8 +125,7 @@ bool MQTTMan::tryConnect()
 
     setConnState(ConnState::Connected);
 
-    if (_connectedAndWillTopic[0])
-        publish(_connectedAndWillTopic, "1", true);
+    publish(connectedTopic, "1", true);
 
     _connectionCount++;
 
@@ -155,16 +154,6 @@ void MQTTMan::scheduleRetry()
         LOG_SERIAL_PRINTLN(F(", waiting for WiFi"));
         setConnState(ConnState::WaitWifi);
     }
-}
-
-MQTTMan &MQTTMan::setConnectedAndWillTopic(const char *topic)
-{
-    if (!topic)
-        _connectedAndWillTopic[0] = 0;
-    else if (strlen(topic) < sizeof(_connectedAndWillTopic))
-        strcpy(_connectedAndWillTopic, topic);
-
-    return *this;
 }
 
 MQTTMan::MQTTMan()
@@ -198,21 +187,8 @@ void MQTTMan::begin(bool enabled, const char *hostname, uint16_t port, const cha
 
 bool MQTTMan::connect(const char *username, const char *password /* = nullptr */)
 {
-    // check logins
-    if (username && strlen(username) >= sizeof(_username))
-        return false;
-    if (password && strlen(password) >= sizeof(_password))
-        return false;
-
-    if (username)
-        strcpy(_username, username);
-    else
-        _username[0] = 0;
-
-    if (password)
-        strcpy(_password, password);
-    else
-        _password[0] = 0;
+    _username = username;
+    _password = password;
 
     _firstConnection = true;
 
@@ -241,8 +217,7 @@ void MQTTMan::disconnect()
     if (connected()) // Issue #598 : disconnect() crash if client not yet set
     {
         // publish disconnected just before disconnect...
-        if (_connectedAndWillTopic[0])
-            publish(_connectedAndWillTopic, "0", true);
+        publishToConnectedTopic("0");
 
         PubSubClient::disconnect();
         // call disconnected callback if set
@@ -253,9 +228,9 @@ void MQTTMan::disconnect()
 
 bool MQTTMan::publishToConnectedTopic(const char *payload)
 {
-    if (_connectedAndWillTopic[0])
-        return publish(_connectedAndWillTopic, payload, true);
-    return false;
+    char connectedTopic[sizeof(_baseTopic) + sizeof("/connected")];
+    getConnectedTopic(connectedTopic, sizeof(connectedTopic));
+    return publish(connectedTopic, payload, true);
 }
 
 bool MQTTMan::publish(const char *topic, JsonVariantConst payload, bool retained /* = false */)

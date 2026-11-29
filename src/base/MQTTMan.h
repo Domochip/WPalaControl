@@ -29,9 +29,9 @@ private:
     };
 
     WiFiClient _wifiClient;
-    char _username[32 + 1] = {0};
-    char _password[64 + 1] = {0};
-    char _connectedAndWillTopic[96] = {0};
+    // logins kept as pointers (like the hostname in PubSubClient): they must stay valid (application config)
+    const char *_username = nullptr;
+    const char *_password = nullptr;
     char _baseTopic[64 + 4 + 12 - 7 + sizeof(CUSTOM_APP_MODEL) + 1] = {0};
     ConnState _connState = ConnState::Stopped;
     uint32_t _connStateMillis = 0; // millis() when _connState was last changed
@@ -47,7 +47,7 @@ private:
     bool tryConnect();
     void scheduleRetry();
     MQTTMan &setBaseTopic(const char *baseTopicTemplate);
-    MQTTMan &setConnectedAndWillTopic(const char *topic);
+    void getConnectedTopic(char *topic, size_t topicSize) const; // <baseTopic>/connected (also the will topic)
     bool connect(const char *username = nullptr, const char *password = nullptr);
 
 public:
