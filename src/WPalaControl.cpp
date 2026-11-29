@@ -1007,8 +1007,9 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
       {
         _sse.broadcast(jsonDoc);
 
-        if (_ha.protocol == HaProtocol::Mqtt && _haSendResult)
-          _haSendResult &= mqttPublishData(_mqttMan.getBaseTopic(), palaCategory, jsonDoc);
+        // always publish (publishTick session, MQTT command, stove clock sync), failures are kept for the session result
+        if (_ha.protocol == HaProtocol::Mqtt && !mqttPublishData(_mqttMan.getBaseTopic(), palaCategory, jsonDoc))
+          _haSendFailed = true;
       }
     }
     else
@@ -2119,9 +2120,8 @@ void WPalaControl::publishTick()
       F("GET POWR"),
       F("GET DPRS")};
 
-  // initialize _haSendResult for publish session
-  _haSendResult = true;
-  _haSendDone = true;
+  // start of the publish session (MQTT commands can't run during it: they come from _mqttMan.loop())
+  _haSendFailed = false;
 
   // execute commands
   for (const __FlashStringHelper *cmd : cmdList)
@@ -2131,6 +2131,9 @@ void WPalaControl::publishTick()
     if (!executePalaCmd(cmd, json, true))
       break;
   }
+
+  // session result, for the status
+  _haSendResult = _haSendFailed ? 0 : 1;
 
   broadcastMqttStatus();
 }
@@ -2281,8 +2284,8 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
   {
     json[F("hamqttstatus")] = _mqttMan.getStateString();
 
-    // empty when not connected or before the first publish session (status is published at its start)
-    if (_mqttMan.state() == MQTT_CONNECTED && _haSendDone)
+    // empty when not connected or before the end of the first publish session (status is published at its start)
+    if (_mqttMan.state() == MQTT_CONNECTED && _haSendResult >= 0)
       json[F("hamqttlastpublish")] = (_haSendResult ? F("OK") : F("Failed"));
     else
       json[F("hamqttlastpublish")] = "";

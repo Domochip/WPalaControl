@@ -48,8 +48,8 @@ private:
   };
 
   HomeAutomation _ha;
-  int _haSendResult = 0;
-  bool _haSendDone = false; // a publish session has started since boot (until then, no last publish result)
+  int8_t _haSendResult = -1;  // last publishTick session: -1 none yet, 0 a publish failed, 1 all published
+  bool _haSendFailed = false; // a publish failed since the session started
   MQTTMan _mqttMan;
   SSEServer _sse;
   WiFiUDP _udpServer;
