@@ -2298,7 +2298,7 @@ bool WPalaControl::appInit(bool reInit /* = false */)
   _udpServer.stop();
 
   // (re)start MQTT (only stopped if MQTT is not used)
-  _mqttMan.begin(_ha.protocol == HaProtocol::Mqtt, _ha.hostname, _ha.mqtt.port, _ha.mqtt.username, _ha.mqtt.password, _ha.mqtt.generic.baseTopic, _ha.uploadPeriod + 15,
+  _mqttMan.begin(_ha.protocol == HaProtocol::Mqtt, _ha.hostname, _ha.mqtt.port, _ha.mqtt.username, _ha.mqtt.password, _ha.mqtt.generic.baseTopic,
                  [this](MQTTMan *mqttMan, bool firstConnection)
                  { mqttConnectedCallback(mqttMan, firstConnection); },
                  [this](char *topic, uint8_t *payload, unsigned int length)
