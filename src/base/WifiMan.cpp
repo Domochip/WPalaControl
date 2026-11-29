@@ -461,7 +461,7 @@ void WifiMan::appRun()
 #endif
 }
 
-void WifiMan::mqttPublishHassDiscovery(HassDiscoveryCtx &ctx)
+void WifiMan::mqttPublishHassEntities(HassDiscoveryCtx &ctx)
 {
   JsonDocument json;
 

@@ -859,7 +859,7 @@ bool Application::mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDi
   HassDiscoveryCtx ctx{mqttMan, device, uniqueIdPrefix, hassDiscoveryPrefix};
   for (Application *app : _applicationList)
     if (app)
-      app->mqttPublishHassDiscovery(ctx);
+      app->mqttPublishHassEntities(ctx);
 
   // MQTT connection entities (connect count and last disconnection reason)
   mqttPublishHassMqttEntities(ctx);

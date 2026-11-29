@@ -29,7 +29,7 @@ public:
   static const char *getSerialNumber();
   // to be called before any other web server initialization
   void initWebAuth(WebServer &server);
-  void mqttPublishHassDiscovery(HassDiscoveryCtx &ctx);
+  void mqttPublishHassEntities(HassDiscoveryCtx &ctx) override;
 };
 
 #endif

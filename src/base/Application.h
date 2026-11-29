@@ -132,7 +132,7 @@ public:
   };
 
   virtual void fillStatusJSON(JsonVariant json) = 0;
-  virtual void mqttPublishHassDiscovery(HassDiscoveryCtx &ctx) {};
+  virtual void mqttPublishHassEntities(HassDiscoveryCtx &ctx) {}; // Home Assistant entities of this application (main device)
 
 protected:
   // MQTT status of every application (Core, WiFi then the custom application), to call from the custom application
