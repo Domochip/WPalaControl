@@ -19,21 +19,13 @@ void WPalaControl::broadcastMqttStatus()
 
 void WPalaControl::mqttConnectedCallback(bool firstConnection)
 {
-  // Subscribe command topic --------------------------------
-  String cmdTopic = _mqttMan.getBaseTopic();
-
-  switch (_ha.mqtt.type) // switch on MQTT type
-  {
-  case HaMqttType::Generic:
-  case HaMqttType::GenericJson:
-  case HaMqttType::GenericCategorized:
-    cmdTopic += F("/cmd");
-    break;
-  }
+  // Subscribe command topic (<baseTopic>/cmd, for every MQTT type) ---
+  char cmdTopic[MQTTMan::baseTopicSize + sizeof("/cmd")];
+  snprintf_P(cmdTopic, sizeof(cmdTopic), PSTR("%s/cmd"), _mqttMan.getBaseTopic());
 
   if (firstConnection)
-    _mqttMan.publish(cmdTopic.c_str(), ""); // make empty publish only for firstConnection
-  _mqttMan.subscribe(cmdTopic.c_str());
+    _mqttMan.publish(cmdTopic, ""); // make empty publish only for firstConnection
+  _mqttMan.subscribe(cmdTopic);
 
   // Subscribe to update/install topic -----------------------
   _mqttUpdate.subscribe(_mqttMan);
@@ -54,19 +46,10 @@ void WPalaControl::mqttDisconnectedCallback()
 
 void WPalaControl::mqttCallback(char *topic, uint8_t *payload, unsigned int length)
 {
-  // calculate command topic
-  String cmdTopic = _mqttMan.getBaseTopic();
-
-  switch (_ha.mqtt.type) // switch on MQTT type
-  {
-  case HaMqttType::Generic:
-  case HaMqttType::GenericJson:
-  case HaMqttType::GenericCategorized:
-    cmdTopic += F("/cmd");
-    break;
-  }
-  // if topic is command one
-  if (cmdTopic == topic)
+  // if topic is the command one (<baseTopic>/cmd)
+  const char *baseTopic = _mqttMan.getBaseTopic();
+  const size_t baseTopicLen = strlen(baseTopic);
+  if (strncmp(topic, baseTopic, baseTopicLen) == 0 && strcmp_P(topic + baseTopicLen, PSTR("/cmd")) == 0)
   {
     String cmd;
     JsonDocument json;
@@ -80,10 +63,10 @@ void WPalaControl::mqttCallback(char *topic, uint8_t *payload, unsigned int leng
     // execute Palazzetti command
     executePalaCmd(cmd, json, true);
 
-    // publish json result to MQTT
-    String resTopic = _mqttMan.getBaseTopic();
-    resTopic += F("/result");
-    _mqttMan.publish(resTopic.c_str(), json);
+    // publish json result to MQTT (<baseTopic>/result)
+    char resTopic[MQTTMan::baseTopicSize + sizeof("/result")];
+    snprintf_P(resTopic, sizeof(resTopic), PSTR("%s/result"), baseTopic);
+    _mqttMan.publish(resTopic, json);
     return;
   }
 
