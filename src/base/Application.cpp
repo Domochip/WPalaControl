@@ -31,30 +31,6 @@ void Application::HassDiscoveryCtx::publishEntity(JsonDocument &json, const Stri
   mqttMan.publish(topic.c_str(), json, true);
 }
 
-void Application::mqttSubscribeHassStatus(MQTTMan &mqttMan, bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix)
-{
-  if (!hassDiscoveryEnabled)
-    return;
-
-  String topic(hassDiscoveryPrefix);
-  topic += F("/status");
-  mqttMan.subscribe(topic.c_str());
-}
-
-bool Application::isHassOnlineMessage(bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix, const char *topic, const uint8_t *payload, unsigned int length)
-{
-  if (!hassDiscoveryEnabled)
-    return false;
-
-  const size_t prefixLen = strlen(hassDiscoveryPrefix);
-  if (strncmp(topic, hassDiscoveryPrefix, prefixLen) != 0 || strcmp_P(topic + prefixLen, PSTR("/status")) != 0 ||
-      length != 6 || memcmp_P(payload, PSTR("online"), 6) != 0)
-    return false;
-
-  LOG_SERIAL_PRINTLN(F("Home Assistant online: publish discovery and states"));
-  return true;
-}
-
 void Application::mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx)
 {
   // built field by field (no JSON parsing): no ArduinoJson deserializer code in this file
@@ -160,6 +136,50 @@ void Application::MqttUpdate::run(MQTTMan &mqttMan)
 
   if (_needPublish && mqttPublishUpdate(mqttMan))
     _needPublish = false;
+}
+
+void Application::MqttHassDiscovery::subscribe(MQTTMan &mqttMan, bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix)
+{
+  _enabled = hassDiscoveryEnabled;
+  _prefix = hassDiscoveryPrefix;
+  if (!_enabled)
+    return;
+
+  String topic(_prefix);
+  topic += F("/status");
+  mqttMan.subscribe(topic.c_str());
+
+  _needPublish = true;
+}
+
+bool Application::MqttHassDiscovery::handleMessage(const char *topic, const uint8_t *payload, unsigned int length)
+{
+  if (!_enabled)
+    return false;
+
+  const size_t prefixLen = strlen(_prefix);
+  if (strncmp(topic, _prefix, prefixLen) != 0 || strcmp_P(topic + prefixLen, PSTR("/status")) != 0 ||
+      length != 6 || memcmp_P(payload, PSTR("online"), 6) != 0)
+    return false;
+
+  LOG_SERIAL_PRINTLN(F("Home Assistant online: publish discovery and states"));
+  _needPublish = true;
+  return true;
+}
+
+void Application::MqttHassDiscovery::request()
+{
+  _needPublish = true;
+}
+
+bool Application::MqttHassDiscovery::needPublish() const
+{
+  return _enabled && _needPublish;
+}
+
+void Application::MqttHassDiscovery::published()
+{
+  _needPublish = false;
 }
 
 Application::Application(AppId appId) : _appId(appId)

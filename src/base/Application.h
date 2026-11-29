@@ -138,13 +138,6 @@ protected:
   // MQTT status of every application (Core, WiFi then the custom application), to call from the custom application
   static void mqttPublishAllStatus(MQTTMan &mqttMan);
 
-  // Home Assistant birth message: "online" published to <hassDiscoveryPrefix>/status when HA starts
-  // (both do nothing when Home Assistant discovery is disabled)
-  // subscribe <hassDiscoveryPrefix>/status, on MQTT connection
-  static void mqttSubscribeHassStatus(MQTTMan &mqttMan, bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix);
-  // true on the birth message: discovery data then states must be published again
-  static bool isHassOnlineMessage(bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix, const char *topic, const uint8_t *payload, unsigned int length);
-
   // Home Assistant discovery of the main device: Core, WiFi, custom application then MQTT connection entities,
   // to call from the custom application (MQTT connection states filled by MQTTMan::fillStatusJSON in its status)
   // false when MQTT is not connected; uniqueIdPrefix (<model>_<mac>) and device (device JSON) receive the main device values,
@@ -165,6 +158,28 @@ protected:
   private:
     bool _needPublish = false;
     unsigned long _lastPublishMillis = 0;
+  };
+
+  // Home Assistant discovery publishing (on MQTT connection, Home Assistant restart or application request),
+  // owned by the custom application next to its MQTTMan
+  class MqttHassDiscovery
+  {
+  public:
+    // on MQTT connection: keep the discovery settings (hassDiscoveryPrefix must stay valid: application config),
+    // subscribe <hassDiscoveryPrefix>/status (Home Assistant birth message) and request a publish
+    void subscribe(MQTTMan &mqttMan, bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix);
+    // true on the Home Assistant birth message ("online" on <hassDiscoveryPrefix>/status): a publish is requested
+    bool handleMessage(const char *topic, const uint8_t *payload, unsigned int length);
+    void request(); // publish again (e.g. discovery data changed)
+    // from appRun when MQTT is used: true when a publish is requested (and enabled),
+    // then published() once the publish succeeded (the states must be published again)
+    bool needPublish() const;
+    void published();
+
+  private:
+    bool _enabled = false;
+    const char *_prefix = nullptr;
+    bool _needPublish = false;
   };
 
 private:
