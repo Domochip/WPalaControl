@@ -232,12 +232,6 @@ bool WPalaControl::mqttPublishHassDiscovery()
   return true;
 }
 
-void WPalaControl::mqttPublishHassDiscovery(HassDiscoveryCtx &ctx)
-{
-  // MQTT connection entities (connect count and last disconnection reason)
-  mqttPublishHassMqttEntities(ctx);
-}
-
 void WPalaControl::mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzetti::StaticData &staticData, Palazzetti::AllStatusData &allStatusData)
 {
   JsonDocument json;

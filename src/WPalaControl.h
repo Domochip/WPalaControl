@@ -73,7 +73,6 @@ private:
   void mqttPublishStoveConnected(Palazzetti::CommandResult cmdResult);
   bool mqttPublishData(const String &baseTopic, const String &palaCategory, const JsonDocument &jsonDoc);
   bool mqttPublishHassDiscovery();
-  void mqttPublishHassDiscovery(HassDiscoveryCtx &ctx);
   void mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzetti::StaticData &staticData, Palazzetti::AllStatusData &allStatusData);
 
   bool executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish = false);
