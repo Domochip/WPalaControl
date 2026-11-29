@@ -44,7 +44,7 @@ void WPalaControl::mqttDisconnectedCallback()
   broadcastMqttStatus();
 }
 
-void WPalaControl::mqttCallback(char *topic, uint8_t *payload, unsigned int length)
+void WPalaControl::mqttMessageCallback(char *topic, uint8_t *payload, unsigned int length)
 {
   // if topic is the command one (<baseTopic>/cmd)
   const char *baseTopic = _mqttMan.getBaseTopic();
@@ -2299,7 +2299,7 @@ bool WPalaControl::appInit(bool reInit /* = false */)
                  [this](bool firstConnection)
                  { mqttConnectedCallback(firstConnection); },
                  [this](char *topic, uint8_t *payload, unsigned int length)
-                 { mqttCallback(topic, payload, length); },
+                 { mqttMessageCallback(topic, payload, length); },
                  [this]()
                  { mqttDisconnectedCallback(); });
 

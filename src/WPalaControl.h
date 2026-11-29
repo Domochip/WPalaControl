@@ -70,7 +70,7 @@ private:
   void broadcastMqttStatus();
   void mqttConnectedCallback(bool firstConnection);
   void mqttDisconnectedCallback();
-  void mqttCallback(char *topic, uint8_t *payload, unsigned int length);
+  void mqttMessageCallback(char *topic, uint8_t *payload, unsigned int length);
   void mqttPublishStoveConnected(Palazzetti::CommandResult cmdResult);
   bool mqttPublishData(const __FlashStringHelper *palaCategory, const JsonDocument &jsonDoc);
   bool mqttPublishHassDiscovery();
