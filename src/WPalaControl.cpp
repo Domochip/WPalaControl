@@ -38,11 +38,8 @@ void WPalaControl::mqttConnectedCallback(MQTTMan *mqttMan, bool firstConnection)
   // Subscribe to update/install topic -----------------------
   _mqttUpdate.subscribe(*mqttMan);
 
-  // Subscribe to Home Assistant status topic -----------------
-  mqttSubscribeHassStatus(*mqttMan, _ha.mqtt.hassDiscoveryEnabled, _ha.mqtt.hassDiscoveryPrefix);
-
-  // raise flag to publish Home Assistant discovery data
-  _needPublishHassDiscovery = true;
+  // Subscribe to Home Assistant status topic and request discovery publish
+  _mqttHassDiscovery.subscribe(*mqttMan, _ha.mqtt.hassDiscoveryEnabled, _ha.mqtt.hassDiscoveryPrefix);
 
   // To be removed at 2027-06-12: clean retained message on base topic (used in early versions)
   mqttMan->publish(_mqttMan.getBaseTopic(), "", true);
@@ -94,11 +91,8 @@ void WPalaControl::mqttCallback(char *topic, uint8_t *payload, unsigned int leng
   }
 
   // Home Assistant restarted: republish discovery then states (not retained)
-  if (isHassOnlineMessage(_ha.mqtt.hassDiscoveryEnabled, _ha.mqtt.hassDiscoveryPrefix, topic, payload, length))
-  {
-    _needPublishHassDiscovery = true;
+  if (_mqttHassDiscovery.handleMessage(topic, payload, length))
     return;
-  }
 
   // online firmware update requested on update/install
   _mqttUpdate.handleMessage(_mqttMan, topic, payload, length);
@@ -118,7 +112,7 @@ void WPalaControl::mqttPublishStoveConnected(Palazzetti::CommandResult cmdResult
   if (_stoveConnected != stoveConnected)
   {
     _stoveConnected = stoveConnected;
-    _needPublishHassDiscovery = true;
+    _mqttHassDiscovery.request();
   }
 
   if (_mqttMan.connected() && _publishedStoveConnected != stoveConnected)
@@ -2534,11 +2528,11 @@ void WPalaControl::appRun()
   {
     _mqttMan.loop();
 
-    // if Home Assistant discovery enabled and publish is needed (and publish is successful)
-    if (_ha.mqtt.hassDiscoveryEnabled && _needPublishHassDiscovery && mqttPublishHassDiscovery())
+    // publish Home Assistant discovery data when requested, then force publishTick
+    if (_mqttHassDiscovery.needPublish() && mqttPublishHassDiscovery())
     {
-      _needPublishHassDiscovery = false;
-      _needPublish = true; // force publishTick after discovery
+      _mqttHassDiscovery.published();
+      _needPublish = true;
     }
 
     // publish update information when requested and once a day

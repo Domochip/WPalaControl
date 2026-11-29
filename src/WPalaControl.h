@@ -61,8 +61,8 @@ private:
   unsigned long _lastPublishMillis = 0;
   bool _stoveConnected = false;          // last known stove connection (kept across MQTT reconnections)
   bool _publishedStoveConnected = false; // stove connection published to the connected topic (reset on MQTT disconnection)
-  bool _needPublishHassDiscovery = false;
   MqttUpdate _mqttUpdate;
+  MqttHassDiscovery _mqttHassDiscovery;
   unsigned long _lastStoveTimeSyncMillis = 0;
   unsigned long _stoveTimeSyncInterval = 0; // 0: as soon as NTP is synchronized, then 1 day (1 minute after a failure)
 
