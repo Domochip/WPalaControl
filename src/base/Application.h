@@ -145,13 +145,11 @@ protected:
   // true on the birth message: discovery data then states must be published again
   static bool isHassOnlineMessage(bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix, const char *topic, const uint8_t *payload, unsigned int length);
 
-  // Home Assistant discovery of the main device: Core, WiFi then custom application entities, to call from the custom application
+  // Home Assistant discovery of the main device: Core, WiFi, custom application then MQTT connection entities,
+  // to call from the custom application (MQTT connection states filled by MQTTMan::fillStatusJSON in its status)
   // false when MQTT is not connected; uniqueIdPrefix (<model>_<mac>) and device (device JSON) receive the main device values,
   // for other devices published next
   static bool mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, String &uniqueIdPrefix, String &device);
-  // Home Assistant entities of the MQTT connection (connect count and last disconnection reason),
-  // to call from the custom application mqttPublishHassDiscovery (states filled by MQTTMan::fillStatusJSON in its status)
-  static void mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx);
 
   // Update information (<baseTopic>/update) and online update (<baseTopic>/update/install) on MQTT,
   // owned by the custom application next to its MQTTMan
@@ -168,6 +166,10 @@ protected:
     bool _needPublish = false;
     unsigned long _lastPublishMillis = 0;
   };
+
+private:
+  // Home Assistant entities of the MQTT connection (connect count and last disconnection reason), published by mqttPublishHassMainDevice
+  static void mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx);
 };
 
 #endif
