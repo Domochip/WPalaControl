@@ -2121,6 +2121,7 @@ void WPalaControl::publishTick()
 
   // initialize _haSendResult for publish session
   _haSendResult = true;
+  _haSendDone = true;
 
   // execute commands
   for (const __FlashStringHelper *cmd : cmdList)
@@ -2280,7 +2281,8 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
   {
     json[F("hamqttstatus")] = _mqttMan.getStateString();
 
-    if (_mqttMan.state() == MQTT_CONNECTED)
+    // empty when not connected or before the first publish session (status is published at its start)
+    if (_mqttMan.state() == MQTT_CONNECTED && _haSendDone)
       json[F("hamqttlastpublish")] = (_haSendResult ? F("OK") : F("Failed"));
     else
       json[F("hamqttlastpublish")] = "";

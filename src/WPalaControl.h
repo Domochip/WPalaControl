@@ -49,6 +49,7 @@ private:
 
   HomeAutomation _ha;
   int _haSendResult = 0;
+  bool _haSendDone = false; // a publish session has started since boot (until then, no last publish result)
   MQTTMan _mqttMan;
   SSEServer _sse;
   WiFiUDP _udpServer;
