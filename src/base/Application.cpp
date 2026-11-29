@@ -64,6 +64,9 @@ void Application::MqttUpdate::subscribe(MQTTMan &mqttMan)
   String topic(mqttMan.getBaseTopic());
   topic += F("/update/install");
   mqttMan.subscribe(topic.c_str());
+
+  // To be removed at 2027-06-12: clean retained message on base topic (used in early versions)
+  mqttMan.publish(mqttMan.getBaseTopic(), "", true);
 }
 
 bool Application::MqttUpdate::handleMessage(MQTTMan &mqttMan, const char *topic, const uint8_t *payload, unsigned int length)

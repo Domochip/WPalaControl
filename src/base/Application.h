@@ -149,7 +149,8 @@ protected:
   class MqttUpdate
   {
   public:
-    void subscribe(MQTTMan &mqttMan); // subscribe <baseTopic>/update/install, on MQTT connection
+    // subscribe <baseTopic>/update/install, on MQTT connection
+    void subscribe(MQTTMan &mqttMan);
     // install the requested version, false when topic is not <baseTopic>/update/install
     bool handleMessage(MQTTMan &mqttMan, const char *topic, const uint8_t *payload, unsigned int length);
     void request();             // publish as soon as possible and restart the daily period, at init and reinit
