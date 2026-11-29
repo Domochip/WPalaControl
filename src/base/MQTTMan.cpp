@@ -178,6 +178,7 @@ void MQTTMan::begin(bool enabled, const char *hostname, uint16_t port, const cha
 {
     disconnect();
 
+    _enabled = enabled;
     if (!enabled)
         return;
 
@@ -225,9 +226,15 @@ bool MQTTMan::connect(const char *username, const char *password /* = nullptr */
     return tryConnect();
 }
 
+bool MQTTMan::enabled() const
+{
+    return _enabled;
+}
+
 void MQTTMan::disconnect()
 {
     // Stop MQTT Reconnect
+    _enabled = false;
     setConnState(ConnState::Stopped);
 
     // Disconnect

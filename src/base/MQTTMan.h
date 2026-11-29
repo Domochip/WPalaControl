@@ -36,6 +36,7 @@ private:
     ConnState _connState = ConnState::Stopped;
     uint32_t _connStateMillis = 0; // millis() when _connState was last changed
     bool _firstConnection = true;  // true until the first successful connection after connect(username, password)
+    bool _enabled = false;         // MQTT used: begin() called with enabled, and no disconnect() since
     uint16_t _connectionCount = 0;
     int8_t _lastDiscoState = 0; // last MQTT disconnection state code (0 = no disconnection yet)
 
@@ -60,6 +61,7 @@ public:
     // (connection retried by loop() until disconnect() or the next begin())
     void begin(bool enabled, const char *hostname, uint16_t port, const char *username, const char *password, const char *baseTopic, uint16_t keepAlive,
                ConnectedCallback connectedCallback, MessageCallback messageCallback, DisconnectedCallback disconnectedCallback = nullptr);
+    bool enabled() const; // MQTT used (begin() called with enabled, no disconnect() since): loop() to call from appRun
     using PubSubClient::connected;
     void disconnect();
     using PubSubClient::beginPublish;
