@@ -120,38 +120,47 @@ void WPalaControl::mqttPublishStoveConnected(Palazzetti::CommandResult cmdResult
   }
 }
 
-bool WPalaControl::mqttPublishData(const String &baseTopic, const String &palaCategory, const JsonDocument &jsonDoc)
+// Publish the DATA of a command result, depending on the MQTT type
+// false when MQTT is not connected or when one of the publishes failed
+bool WPalaControl::mqttPublishData(const __FlashStringHelper *palaCategory, const JsonDocument &jsonDoc)
 {
-  bool res = false;
   if (!_mqttMan.connected())
-    return res;
+    return false;
+
+  // category name copied from flash (4 letters: "STAT", "TMPS", ...)
+  char category[8] = {0};
+  strncpy_P(category, (PGM_P)palaCategory, sizeof(category) - 1);
 
   char topicBuf[MQTTMan::baseTopicSize + sizeof("/TIME/STOVE_DATETIME")]; // longest possible topic
+  bool res = true;
 
+  // Generic: one topic per value, <baseTopic>/<key>
   if (_ha.mqtt.type == HaMqttType::Generic)
   {
     for (JsonPairConst kv : jsonDoc["DATA"].as<JsonObjectConst>())
     {
       // prepare topic
-      snprintf(topicBuf, sizeof(topicBuf), "%s/%s", baseTopic.c_str(), kv.key().c_str());
+      snprintf(topicBuf, sizeof(topicBuf), "%s/%s", _mqttMan.getBaseTopic(), kv.key().c_str());
       // prepare value
       const char *val = kv.value().as<const char *>(); // try to get value as string
       // publish to MQTT
-      res = val ? _mqttMan.publish(topicBuf, val) : _mqttMan.publish(topicBuf, kv.value());
+      res &= val ? _mqttMan.publish(topicBuf, val) : _mqttMan.publish(topicBuf, kv.value());
     }
   }
 
+  // GenericJson: the whole DATA object, <baseTopic>/<category>
   if (_ha.mqtt.type == HaMqttType::GenericJson)
   {
     // prepare topic
-    snprintf(topicBuf, sizeof(topicBuf), "%s/%s", baseTopic.c_str(), palaCategory.c_str());
+    snprintf(topicBuf, sizeof(topicBuf), "%s/%s", _mqttMan.getBaseTopic(), category);
     // publish to MQTT
     res = _mqttMan.publish(topicBuf, jsonDoc["DATA"]);
   }
 
+  // GenericCategorized: one topic per value, <baseTopic>/<category>/<key>
   if (_ha.mqtt.type == HaMqttType::GenericCategorized)
   {
-    int prefixLen = snprintf(topicBuf, sizeof(topicBuf), "%s/%s/", baseTopic.c_str(), palaCategory.c_str());
+    int prefixLen = snprintf(topicBuf, sizeof(topicBuf), "%s/%s/", _mqttMan.getBaseTopic(), category);
     for (JsonPairConst kv : jsonDoc["DATA"].as<JsonObjectConst>())
     {
       // prepare topic
@@ -159,7 +168,7 @@ bool WPalaControl::mqttPublishData(const String &baseTopic, const String &palaCa
       // prepare value
       const char *val = kv.value().as<const char *>(); // try to get value as string
       // publish to MQTT
-      res = val ? _mqttMan.publish(topicBuf, val) : _mqttMan.publish(topicBuf, kv.value());
+      res &= val ? _mqttMan.publish(topicBuf, val) : _mqttMan.publish(topicBuf, kv.value());
     }
   }
 
@@ -1003,12 +1012,12 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
       info["RSP"] = F("OK");
       jsonDoc["SUCCESS"] = true;
 
-      if (publish && String(palaCategory).length() > 0)
+      if (publish && strlen_P((PGM_P)palaCategory) > 0)
       {
         _sse.broadcast(jsonDoc);
 
         // always publish (publishTick session, MQTT command, stove clock sync), failures are kept for the session result
-        if (_ha.protocol == HaProtocol::Mqtt && !mqttPublishData(_mqttMan.getBaseTopic(), palaCategory, jsonDoc))
+        if (_ha.protocol == HaProtocol::Mqtt && !mqttPublishData(palaCategory, jsonDoc))
           _haSendFailed = true;
       }
     }

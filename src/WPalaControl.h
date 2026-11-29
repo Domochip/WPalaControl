@@ -72,7 +72,7 @@ private:
   void mqttDisconnectedCallback();
   void mqttCallback(char *topic, uint8_t *payload, unsigned int length);
   void mqttPublishStoveConnected(Palazzetti::CommandResult cmdResult);
-  bool mqttPublishData(const String &baseTopic, const String &palaCategory, const JsonDocument &jsonDoc);
+  bool mqttPublishData(const __FlashStringHelper *palaCategory, const JsonDocument &jsonDoc);
   bool mqttPublishHassDiscovery();
   void mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzetti::StaticData &staticData, Palazzetti::AllStatusData &allStatusData);
 
