@@ -68,7 +68,7 @@ private:
   unsigned long _stoveTimeSyncInterval = 0; // 0: as soon as NTP is synchronized, then 1 day (1 minute after a failure)
 
   void broadcastMqttStatus();
-  void mqttConnectedCallback(MQTTMan *mqttMan, bool firstConnection);
+  void mqttConnectedCallback(bool firstConnection);
   void mqttDisconnectedCallback();
   void mqttCallback(char *topic, uint8_t *payload, unsigned int length);
   void mqttPublishStoveConnected(Palazzetti::CommandResult cmdResult);

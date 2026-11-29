@@ -17,7 +17,7 @@ void WPalaControl::broadcastMqttStatus()
   _sse.broadcast(status);
 }
 
-void WPalaControl::mqttConnectedCallback(MQTTMan *mqttMan, bool firstConnection)
+void WPalaControl::mqttConnectedCallback(bool firstConnection)
 {
   // Subscribe command topic --------------------------------
   String cmdTopic = _mqttMan.getBaseTopic();
@@ -32,14 +32,14 @@ void WPalaControl::mqttConnectedCallback(MQTTMan *mqttMan, bool firstConnection)
   }
 
   if (firstConnection)
-    mqttMan->publish(cmdTopic.c_str(), ""); // make empty publish only for firstConnection
-  mqttMan->subscribe(cmdTopic.c_str());
+    _mqttMan.publish(cmdTopic.c_str(), ""); // make empty publish only for firstConnection
+  _mqttMan.subscribe(cmdTopic.c_str());
 
   // Subscribe to update/install topic -----------------------
-  _mqttUpdate.subscribe(*mqttMan);
+  _mqttUpdate.subscribe(_mqttMan);
 
   // Subscribe to Home Assistant status topic and request discovery publish
-  _mqttHassDiscovery.subscribe(*mqttMan, _ha.mqtt.hassDiscoveryEnabled, _ha.mqtt.hassDiscoveryPrefix);
+  _mqttHassDiscovery.subscribe(_mqttMan, _ha.mqtt.hassDiscoveryEnabled, _ha.mqtt.hassDiscoveryPrefix);
 
   broadcastMqttStatus();
 }
@@ -2313,8 +2313,8 @@ bool WPalaControl::appInit(bool reInit /* = false */)
 
   // (re)start MQTT (only stopped if MQTT is not used)
   _mqttMan.begin(_ha.protocol == HaProtocol::Mqtt, _ha.hostname, _ha.mqtt.port, _ha.mqtt.username, _ha.mqtt.password, _ha.mqtt.generic.baseTopic,
-                 [this](MQTTMan *mqttMan, bool firstConnection)
-                 { mqttConnectedCallback(mqttMan, firstConnection); },
+                 [this](bool firstConnection)
+                 { mqttConnectedCallback(firstConnection); },
                  [this](char *topic, uint8_t *payload, unsigned int length)
                  { mqttCallback(topic, payload, length); },
                  [this]()
