@@ -793,7 +793,7 @@ void WPalaControl::mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzet
     }
 
     // publish
-    ctx.publishEntity(json, ifFan3SwitchEntity ? String(F("switch")) : String(F("number")), F("FAN3"));
+    ctx.publishEntity(json, ifFan3SwitchEntity ? F("switch") : F("number"), F("FAN3"));
   }
 
   //
@@ -833,7 +833,7 @@ void WPalaControl::mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzet
     }
 
     // publish
-    ctx.publishEntity(json, ifFan4SwitchEntity ? String(F("switch")) : String(F("number")), F("FAN4"));
+    ctx.publishEntity(json, ifFan4SwitchEntity ? F("switch") : F("number"), F("FAN4"));
   }
 
   //
