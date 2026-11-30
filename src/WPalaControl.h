@@ -56,7 +56,7 @@ private:
 
   Palazzetti _Pala;
   unsigned long _lastAllStatusRefreshMillis = 0;
-  bool _stoveTimeSync; // set the stove clock from NTP after boot and once a day
+  bool _stoveTimeSync; // check the stove clock against NTP every hour, set it when it drifts too much
 
   bool _needPublish = false;
   unsigned long _lastPublishMillis = 0;
@@ -65,7 +65,7 @@ private:
   MqttUpdate _mqttUpdate;
   MqttHassDiscovery _mqttHassDiscovery;
   unsigned long _lastStoveTimeSyncMillis = 0;
-  unsigned long _stoveTimeSyncInterval = 0; // 0: as soon as NTP is synchronized, then 1 day (1 minute after a failure)
+  unsigned long _stoveTimeSyncInterval = 0; // 0: as soon as NTP is synchronized, then 1 hour (1 minute after a failure)
 
   void broadcastMqttStatus();
   void mqttConnectedCallback(bool firstConnection);

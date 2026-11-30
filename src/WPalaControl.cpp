@@ -2131,13 +2131,40 @@ void WPalaControl::publishTick()
 }
 
 //------------------------------------------
-// Set the stove clock to the local time (NTP must be synchronized, stove communication initialized)
-// through SET TIME, so the new stove time is also published (SSE and MQTT)
+// Compare the stove clock with the local time (NTP must be synchronized, stove communication initialized)
+// and set it through SET TIME only when it drifts more than 60 seconds (or can't be read as a date),
+// so the new stove time is also published (SSE and MQTT)
 bool WPalaControl::stoveTimeSync()
 {
+  const long maxDrift = 60; // seconds
+
+  // read the stove clock ("YYYY-MM-DD HH:MM:SS")
+  Palazzetti::DateTimeData dateTimeData;
+  if (_Pala.getDateTime(dateTimeData) != Palazzetti::CommandResult::OK)
+  {
+    LOG_SERIAL_PRINTLN(F("Stove clock synchronization failed: stove clock not read"));
+    return false;
+  }
+
   time_t now = time(nullptr);
   struct tm tmInfo;
   localtime_r(&now, &tmInfo);
+
+  // same day: compare the times of day (a different day, or an unreadable clock, always sets it)
+  const char *s = dateTimeData.STOVE_DATETIME;
+  if (strlen(s) == 19 && atoi(s) == tmInfo.tm_year + 1900 && atoi(s + 5) == tmInfo.tm_mon + 1 && atoi(s + 8) == tmInfo.tm_mday)
+  {
+    long stoveSeconds = atoi(s + 11) * 3600L + atoi(s + 14) * 60L + atoi(s + 17);
+    long localSeconds = tmInfo.tm_hour * 3600L + tmInfo.tm_min * 60L + tmInfo.tm_sec;
+    long drift = localSeconds - stoveSeconds;
+    if (labs(drift) <= maxDrift)
+    {
+      LOG_SERIAL_PRINTF_P(PSTR("Stove clock synchronization not needed (drift: %lds)\n"), drift);
+      return true;
+    }
+  }
+
+  // set the stove clock to the local time
 
   char cmd[sizeof("SET TIME YYYY-MM-DD HH:MM:SS")];
   snprintf_P(cmd, sizeof(cmd), PSTR("SET TIME %04d-%02d-%02d %02d:%02d:%02d"), tmInfo.tm_year + 1900, tmInfo.tm_mon + 1, tmInfo.tm_mday, tmInfo.tm_hour, tmInfo.tm_min, tmInfo.tm_sec);
@@ -2533,11 +2560,11 @@ void WPalaControl::appRun()
     _mqttUpdate.run(_mqttMan);
   }
 
-  // synchronize the stove clock once NTP and the stove communication are both initialized, then once a day (retried every minute on failure)
+  // check the stove clock once NTP and the stove communication are both initialized, then every hour (retried every minute on failure)
   // (if the stove was not connected at boot, the communication is initialized later by publishTick)
   if (_stoveTimeSync && TimeManager::isNtpSynchronized() && _Pala.isInitialized() && millis() - _lastStoveTimeSyncMillis >= _stoveTimeSyncInterval)
   {
-    _stoveTimeSyncInterval = stoveTimeSync() ? 86400000UL : 60000UL;
+    _stoveTimeSyncInterval = stoveTimeSync() ? 3600000UL : 60000UL;
     _lastStoveTimeSyncMillis = millis();
   }
 
