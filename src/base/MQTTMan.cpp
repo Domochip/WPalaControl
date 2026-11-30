@@ -109,7 +109,12 @@ bool MQTTMan::tryConnect()
     const char *password = (username ? _password : nullptr);
     char connectedTopic[sizeof(_baseTopic) + sizeof("/connected")];
     getConnectedTopic(connectedTopic, sizeof(connectedTopic));
+
+    // short DNS and TCP connection timeouts while connecting (the application is blocked meanwhile),
+    // then the default one again (also used for the writes when publishing)
+    _wifiClient.setTimeout(2000);
     PubSubClient::connect(clientID, username, password, connectedTopic, 0, true, "0");
+    _wifiClient.setTimeout(5000);
 
     if (!connected())
     {
@@ -140,13 +145,19 @@ bool MQTTMan::tryConnect()
     return connected();
 }
 
-// Schedule next attempt: after 20 sec if WiFi is connected, otherwise as soon as WiFi is back
+// Schedule next attempt if WiFi is connected: after 20 sec, +20 sec after each failed retry up to 2 minutes (20, 40, 60 ... 120s)
+// , otherwise as soon as WiFi is back
 // (completes the log line started by the caller with the failure/disconnection reason)
 void MQTTMan::scheduleRetry()
 {
     if (WiFi.isConnected())
     {
-        LOG_SERIAL_PRINTLN(F(", next attempt in 20s"));
+        if (_connState == ConnState::WaitRetry) // a retry failed again
+            _retryDelay = (_retryDelay >= 100000UL ? 120000UL : _retryDelay + 20000UL);
+        else // first failure after begin(), a lost connection or WiFi back
+            _retryDelay = 20000UL;
+
+        LOG_SERIAL_PRINTF_P(PSTR(", next attempt in %lus\n"), (unsigned long)(_retryDelay / 1000));
         setConnState(ConnState::WaitRetry);
     }
     else
@@ -327,7 +338,7 @@ bool MQTTMan::loop()
     case ConnState::WaitRetry:
         if (!WiFi.isConnected())
             setConnState(ConnState::WaitWifi); // WiFi lost while waiting: no retry until it is back
-        else if (millis() - _connStateMillis >= 20000UL)
+        else if (millis() - _connStateMillis >= _retryDelay)
             tryConnect();
         break;
 

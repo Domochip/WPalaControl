@@ -35,6 +35,7 @@ private:
     char _baseTopic[64 + 4 + 12 - 7 + sizeof(CUSTOM_APP_MODEL) + 1] = {0};
     ConnState _connState = ConnState::Stopped;
     uint32_t _connStateMillis = 0; // millis() when _connState was last changed
+    uint32_t _retryDelay = 0;      // WaitRetry duration: 20s, +20s after each failed retry, up to 2 minutes
     bool _firstConnection = true;  // true until the first successful connection after connect(username, password)
     bool _enabled = false;         // MQTT used: begin() called with enabled, and no disconnect() since
     uint16_t _connectionCount = 0;
