@@ -210,12 +210,12 @@ bool WPalaControl::mqttPublishHassDiscovery()
   HassDiscoveryCtx ctx{_mqttMan, device, uniqueIdPrefixStove, _ha.mqtt.hassDiscoveryPrefix,
                        F("{\"topic\":\"~/connected\",\"value_template\":\"{{ iif((value | int(0)) > 1, 'online', 'offline') }}\"}")};
 
-  mqttPublishStoveHassDiscovery(ctx, staticData, allStatusData);
+  mqttPublishStoveHassEntities(ctx, staticData, allStatusData);
 
   return true;
 }
 
-void WPalaControl::mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzetti::StaticData &staticData, Palazzetti::AllStatusData &allStatusData)
+void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Palazzetti::StaticData &staticData, const Palazzetti::AllStatusData &allStatusData)
 {
   JsonDocument json;
 
