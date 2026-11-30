@@ -93,6 +93,19 @@
         return confirm("Please do not power off the device during the update process.");
     }
 
+    // Minimal Markdown to HTML for one-line formatting: **bold**, *italic* / _italic_, `code`.
+    // Text is HTML-escaped first, so the release notes can't inject markup.
+    // As on GitHub: code spans are not formatted, and emphasis can't start or end with a space ("2 * 3 * 4").
+    function markdownInline(text) {
+        const codes = [];
+        return text
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/`([^`\n]+)`/g, (m, code) => '\u0000' + (codes.push(code) - 1) + '\u0000') // code spans kept aside
+            .replace(/\*\*([^*\s](?:[^*\n]*[^*\s])?)\*\*/g, '<b>$1</b>')
+            .replace(/(^|[^\w*])([*_])([^*_\s](?:[^*_\n]*[^*_\s])?)\2(?![\w*])/g, '$1<i>$3</i>')
+            .replace(/\u0000(\d+)\u0000/g, (m, i) => '<code>' + codes[i] + '</code>');
+    }
+
     // Compares two "x.y.z" versions: returns -1 if a < b, 1 if a > b, 0 if equal
     function compareVersions(a, b) {
         const aParts = a.split('.').map(Number);
@@ -153,6 +166,8 @@
             (updateInfo) => {
                 // release summary line breaks are kept by its 'white-space: pre-line' style
                 fillStatus(root, updateInfo);
+                // release summary is Markdown (GitHub release notes): show its bold, italic and code
+                $('[data-k="release_summary"]', root).innerHTML = markdownInline(updateInfo.release_summary || '');
                 // make the release url a working link
                 if (updateInfo.release_url) $('[data-k="release_url"]', root).href = updateInfo.release_url;
 
