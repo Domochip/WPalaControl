@@ -236,7 +236,8 @@ main {
 
 /* Overview: blocks of all parts share one grid, placed by type:
    stat tiles (1), alert (2), "Device" title (5), .dev cards (6), "Application" title (7), application cards (8).
-   .half makes a card half width (full width on phones), in any section */
+   .half makes a card half width (full width on phones), in any section.
+   .stack stacks cards in one block, e.g. <div class="half stack"> for a column of cards */
 #content.overview {
     grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -257,6 +258,12 @@ main {
 #content.overview .section-title.dev { order: 5; }
 #content.overview .dev { order: 6; }
 #content.overview .half { grid-column: span 2; }
+
+.stack {
+    display: grid;
+    gap: 16px; /* same as #content */
+    align-content: start;
+}
 
 .section-title {
     font-size: 12px;
