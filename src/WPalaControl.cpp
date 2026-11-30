@@ -17,38 +17,21 @@ void WPalaControl::broadcastMqttStatus()
   _sse.broadcast(status);
 }
 
-void WPalaControl::mqttConnectedCallback(MQTTMan *mqttMan, bool firstConnection)
+void WPalaControl::mqttConnectedCallback(bool firstConnection)
 {
-  // Subscribe command topic --------------------------------
-  String cmdTopic = _mqttMan.getBaseTopic();
-
-  switch (_ha.mqtt.type) // switch on MQTT type
-  {
-  case HaMqttType::Generic:
-  case HaMqttType::GenericJson:
-  case HaMqttType::GenericCategorized:
-    cmdTopic += F("/cmd");
-    break;
-  }
+  // Subscribe command topic (<baseTopic>/cmd, for every MQTT type) ---
+  char cmdTopic[MQTTMan::baseTopicSize + sizeof("/cmd")];
+  snprintf_P(cmdTopic, sizeof(cmdTopic), PSTR("%s/cmd"), _mqttMan.getBaseTopic());
 
   if (firstConnection)
-    mqttMan->publish(cmdTopic.c_str(), ""); // make empty publish only for firstConnection
-  mqttMan->subscribe(cmdTopic.c_str());
+    _mqttMan.publish(cmdTopic, ""); // make empty publish only for firstConnection
+  _mqttMan.subscribe(cmdTopic);
 
   // Subscribe to update/install topic -----------------------
-  String updateInstalltopic(_mqttMan.getBaseTopic());
-  updateInstalltopic += F("/update/install");
-  mqttMan->subscribe(updateInstalltopic.c_str());
+  _mqttUpdate.subscribe(_mqttMan);
 
-  // Subscribe to Home Assistant status topic -----------------
-  if (_ha.mqtt.hassDiscoveryEnabled)
-    mqttSubscribeHassStatus(*mqttMan, _ha.mqtt.hassDiscoveryPrefix);
-
-  // raise flag to publish Home Assistant discovery data
-  _needPublishHassDiscovery = true;
-
-  // To be removed at 2027-06-12: clean retained message on base topic (used in early versions)
-  mqttMan->publish(_mqttMan.getBaseTopic(), "", true);
+  // Subscribe to Home Assistant status topic and request discovery publish
+  _mqttHassDiscovery.subscribe(_mqttMan, _ha.mqtt.hassDiscoveryEnabled, _ha.mqtt.hassDiscoveryPrefix);
 
   broadcastMqttStatus();
 }
@@ -61,21 +44,12 @@ void WPalaControl::mqttDisconnectedCallback()
   broadcastMqttStatus();
 }
 
-void WPalaControl::mqttCallback(char *topic, uint8_t *payload, unsigned int length)
+void WPalaControl::mqttMessageCallback(char *topic, uint8_t *payload, unsigned int length)
 {
-  // calculate command topic
-  String cmdTopic = _mqttMan.getBaseTopic();
-
-  switch (_ha.mqtt.type) // switch on MQTT type
-  {
-  case HaMqttType::Generic:
-  case HaMqttType::GenericJson:
-  case HaMqttType::GenericCategorized:
-    cmdTopic += F("/cmd");
-    break;
-  }
-  // if topic is command one
-  if (cmdTopic == topic)
+  // if topic is the command one (<baseTopic>/cmd)
+  const char *baseTopic = _mqttMan.getBaseTopic();
+  const size_t baseTopicLen = strlen(baseTopic);
+  if (strncmp(topic, baseTopic, baseTopicLen) == 0 && strcmp_P(topic + baseTopicLen, PSTR("/cmd")) == 0)
   {
     String cmd;
     JsonDocument json;
@@ -89,71 +63,19 @@ void WPalaControl::mqttCallback(char *topic, uint8_t *payload, unsigned int leng
     // execute Palazzetti command
     executePalaCmd(cmd, json, true);
 
-    // publish json result to MQTT
-    String resTopic = _mqttMan.getBaseTopic();
-    resTopic += F("/result");
-    _mqttMan.publish(resTopic.c_str(), json);
+    // publish json result to MQTT (<baseTopic>/result)
+    char resTopic[MQTTMan::baseTopicSize + sizeof("/result")];
+    snprintf_P(resTopic, sizeof(resTopic), PSTR("%s/result"), baseTopic);
+    _mqttMan.publish(resTopic, json);
     return;
   }
 
   // Home Assistant restarted: republish discovery then states (not retained)
-  if (_ha.mqtt.hassDiscoveryEnabled && isHassOnlineMessage(_ha.mqtt.hassDiscoveryPrefix, topic, payload, length))
-  {
-    LOG_SERIAL_PRINTLN(F("Home Assistant online: publish discovery and states"));
-    _needPublishHassDiscovery = true;
+  if (_mqttHassDiscovery.handleMessage(topic, payload, length))
     return;
-  }
 
-  // if topic ends with "/update/install"
-  const size_t topicLen = strlen(topic);
-  if (topicLen >= 15 && memcmp_P(topic + topicLen - 15, PSTR("/update/install"), 15) == 0)
-  {
-    String version;
-    String retMsg;
-    unsigned long lastProgressPublish = 0;
-
-    // result topic is topic without the last 8 characters ("/install")
-    String resTopic(topic);
-    resTopic.remove(resTopic.length() - 8);
-
-    if (length > 10)
-      retMsg = F("Version is too long");
-    else
-    {
-      // convert payload to String
-      version.concat((char *)payload, length);
-
-      // Define the progress callback function
-      std::function<void(size_t, size_t)> progressCallback = [this, &resTopic, &lastProgressPublish](size_t progress, size_t total)
-      {
-        // if last progress publish is less than 500ms ago then return
-        if (millis() - lastProgressPublish < 500)
-          return;
-        lastProgressPublish = millis();
-
-        uint8_t percent = (progress * 100) / total;
-        LOG_SERIAL_PRINTF_P(PSTR("Progress: %d%%\n"), percent);
-        String payload = String(F("{\"update_percentage\":")) + percent + '}';
-        _mqttMan.publish(resTopic.c_str(), payload.c_str(), true);
-      };
-
-      SystemState::shouldReboot = updateFirmware(version.c_str(), retMsg, progressCallback);
-    }
-
-    if (SystemState::shouldReboot)
-      retMsg = F("{\"update_percentage\":null,\"in_progress\":true}");
-    else
-    {
-      LOG_SERIAL_PRINTF_P(PSTR("Update failed: %s\n"), retMsg.c_str());
-      retMsg = F("{\"in_progress\":false}");
-
-      // mark that we need to publish the update status again
-      _needPublishUpdate = true;
-    }
-
-    // publish result
-    _mqttMan.publish(resTopic.c_str(), retMsg.c_str(), true);
-  }
+  // online firmware update requested on update/install
+  _mqttUpdate.handleMessage(_mqttMan, topic, payload, length);
 }
 
 // Update the connected topic from the result of a stove command
@@ -164,47 +86,64 @@ void WPalaControl::mqttPublishStoveConnected(Palazzetti::CommandResult cmdResult
     return;
 
   bool stoveConnected = (cmdResult == Palazzetti::CommandResult::OK);
+
+  // stove connection changed: publish Home Assistant discovery data again (stove device and entities)
+  // (not on MQTT reconnection, the connection itself already requests it)
+  if (_stoveConnected != stoveConnected)
+  {
+    _stoveConnected = stoveConnected;
+    _mqttHassDiscovery.request();
+  }
+
   if (_mqttMan.connected() && _publishedStoveConnected != stoveConnected)
   {
     // if Stove is connected, publish 2 to connected topic otherwise fallback to 1
     _mqttMan.publishToConnectedTopic((stoveConnected ? "2" : "1"));
-    _needPublishHassDiscovery = true; // raise flag to publish Home Assistant discovery data
     _publishedStoveConnected = stoveConnected;
   }
 }
 
-bool WPalaControl::mqttPublishData(const String &baseTopic, const String &palaCategory, const JsonDocument &jsonDoc)
+// Publish the DATA of a command result, depending on the MQTT type
+// false when MQTT is not connected or when one of the publishes failed
+bool WPalaControl::mqttPublishData(const __FlashStringHelper *palaCategory, const JsonDocument &jsonDoc)
 {
-  bool res = false;
   if (!_mqttMan.connected())
-    return res;
+    return false;
+
+  // category name copied from flash (4 letters: "STAT", "TMPS", ...)
+  char category[8] = {0};
+  strncpy_P(category, (PGM_P)palaCategory, sizeof(category) - 1);
 
   char topicBuf[MQTTMan::baseTopicSize + sizeof("/TIME/STOVE_DATETIME")]; // longest possible topic
+  bool res = true;
 
+  // Generic: one topic per value, <baseTopic>/<key>
   if (_ha.mqtt.type == HaMqttType::Generic)
   {
     for (JsonPairConst kv : jsonDoc["DATA"].as<JsonObjectConst>())
     {
       // prepare topic
-      snprintf(topicBuf, sizeof(topicBuf), "%s/%s", baseTopic.c_str(), kv.key().c_str());
+      snprintf(topicBuf, sizeof(topicBuf), "%s/%s", _mqttMan.getBaseTopic(), kv.key().c_str());
       // prepare value
       const char *val = kv.value().as<const char *>(); // try to get value as string
       // publish to MQTT
-      res = val ? _mqttMan.publish(topicBuf, val) : _mqttMan.publish(topicBuf, kv.value());
+      res &= val ? _mqttMan.publish(topicBuf, val) : _mqttMan.publish(topicBuf, kv.value());
     }
   }
 
+  // GenericJson: the whole DATA object, <baseTopic>/<category>
   if (_ha.mqtt.type == HaMqttType::GenericJson)
   {
     // prepare topic
-    snprintf(topicBuf, sizeof(topicBuf), "%s/%s", baseTopic.c_str(), palaCategory.c_str());
+    snprintf(topicBuf, sizeof(topicBuf), "%s/%s", _mqttMan.getBaseTopic(), category);
     // publish to MQTT
     res = _mqttMan.publish(topicBuf, jsonDoc["DATA"]);
   }
 
+  // GenericCategorized: one topic per value, <baseTopic>/<category>/<key>
   if (_ha.mqtt.type == HaMqttType::GenericCategorized)
   {
-    int prefixLen = snprintf(topicBuf, sizeof(topicBuf), "%s/%s/", baseTopic.c_str(), palaCategory.c_str());
+    int prefixLen = snprintf(topicBuf, sizeof(topicBuf), "%s/%s/", _mqttMan.getBaseTopic(), category);
     for (JsonPairConst kv : jsonDoc["DATA"].as<JsonObjectConst>())
     {
       // prepare topic
@@ -212,7 +151,7 @@ bool WPalaControl::mqttPublishData(const String &baseTopic, const String &palaCa
       // prepare value
       const char *val = kv.value().as<const char *>(); // try to get value as string
       // publish to MQTT
-      res = val ? _mqttMan.publish(topicBuf, val) : _mqttMan.publish(topicBuf, kv.value());
+      res &= val ? _mqttMan.publish(topicBuf, val) : _mqttMan.publish(topicBuf, kv.value());
     }
   }
 
@@ -221,43 +160,12 @@ bool WPalaControl::mqttPublishData(const String &baseTopic, const String &palaCa
 
 bool WPalaControl::mqttPublishHassDiscovery()
 {
-  if (!_mqttMan.connected())
-    return false;
+  // ---------- Main Device (Core, WiFi and WPalaControl entities) ----------
 
-  LOG_SERIAL_PRINTLN(F("Publish Home Assistant Discovery data"));
-
-  // variables
-  JsonDocument json;
   String device;
   String uniqueIdPrefix;
-
-  // ---------- Device ----------
-
-  // prepare unique id prefix
-  uniqueIdPrefix = F(CUSTOM_APP_MODEL "_");
-  uniqueIdPrefix += WifiMan::getMacAddress();
-  uniqueIdPrefix.replace(":", "");
-
-  // prepare device JSON
-  deserializeJson(json, F("{"
-                          "\"configuration_url\":\"http://" CUSTOM_APP_MODEL ".local\","
-                          "\"manufacturer\":\"" CUSTOM_APP_MANUFACTURER "\","
-                          "\"model\":\"" CUSTOM_APP_MODEL "\","
-                          "\"sw_version\":\"" VERSION "\""
-                          "}"));
-  json[F("identifiers")][0] = uniqueIdPrefix;
-  json[F("name")] = WiFi.getHostname();
-  serializeJson(json, device); // serialize to device String
-
-  json.clear();
-
-  // ----- Generic Entities -----
-
-  HassDiscoveryCtx ctx{_mqttMan, device, uniqueIdPrefix, _ha.mqtt.hassDiscoveryPrefix};
-
-  _applicationList[CoreApp]->mqttPublishHassDiscovery(ctx);
-  _applicationList[WifiManApp]->mqttPublishHassDiscovery(ctx);
-  mqttPublishHassDiscovery(ctx);
+  if (!mqttPublishHassMainDevice(_mqttMan, _ha.mqtt.hassDiscoveryPrefix, uniqueIdPrefix, device))
+    return false;
 
   // ---------- Get Stove Device data ----------
 
@@ -282,7 +190,8 @@ bool WPalaControl::mqttPublishHassDiscovery()
   String uniqueIdPrefixStove = F(CUSTOM_APP_MODEL "_");
   uniqueIdPrefixStove += staticData.SN;
 
-  // prepare Stove device JSON
+  // prepare Stove device JSON (via the main device)
+  JsonDocument json;
   deserializeJson(json, F("{"
                           "\"configuration_url\":\"http://" CUSTOM_APP_MODEL ".local\","
                           "\"name\":\"Stove\""
@@ -297,58 +206,16 @@ bool WPalaControl::mqttPublishHassDiscovery()
 
   // ----- Stove Entities -----
 
-  // update ctx content
-  // ctx is using pointer to variables so
-  // device has already been updated
-  // but uniqueIdPrefix still contains the main device prefix
-  uniqueIdPrefix = uniqueIdPrefixStove;
   // when stove is connected the value is 2, so the availabilityJSON is set to "online" when value > 1
-  ctx.availabilityJSON = F("{\"topic\":\"~/connected\",\"value_template\":\"{{ iif((value | int(0)) > 1, 'online', 'offline') }}\"}");
+  HassDiscoveryCtx ctx{_mqttMan, device, uniqueIdPrefixStove, _ha.mqtt.hassDiscoveryPrefix,
+                       F("{\"topic\":\"~/connected\",\"value_template\":\"{{ iif((value | int(0)) > 1, 'online', 'offline') }}\"}")};
 
-  mqttPublishStoveHassDiscovery(ctx, staticData, allStatusData);
+  mqttPublishStoveHassEntities(ctx, staticData, allStatusData);
 
   return true;
 }
 
-void WPalaControl::mqttPublishHassDiscovery(HassDiscoveryCtx &ctx)
-{
-  JsonDocument json;
-
-  //
-  // MQTT connection counter entity
-  //
-
-  // prepare payload for mqtt connection counter sensor
-  deserializeJson(json, F("{"
-                          "\"default_entity_id\":\"sensor." CUSTOM_APP_MODEL "_mqtt_connect_count\","
-                          "\"entity_category\":\"diagnostic\","
-                          "\"icon\":\"mdi:counter\","
-                          "\"name\":\"MQTT Connect Count\","
-                          "\"object_id\":\"" CUSTOM_APP_MODEL "_mqtt_connect_count\","
-                          "\"state_topic\":\"~/App\","
-                          "\"value_template\":\"{{ value_json.mqttconnectcount }}\""
-                          "}"));
-  ctx.publishEntity(json, F("sensor"), F("MqttConnectCount"));
-
-  //
-  // MQTT last disconnection reason entity
-  //
-
-  deserializeJson(json, F("{"
-                          "\"default_entity_id\":\"sensor." CUSTOM_APP_MODEL "_mqtt_disco_reason\","
-                          "\"entity_category\":\"diagnostic\","
-                          "\"icon\":\"mdi:access-point-remove\","
-                          "\"name\":\"MQTT Last Disconnection Reason\","
-                          "\"object_id\":\"" CUSTOM_APP_MODEL "_mqtt_disco_reason\","
-                          "\"state_topic\":\"~/App\","
-                          "\"value_template\":\""
-                          "{% set r={0:'No disconnection',-4:'Connection timeout',-3:'Connection lost',-2:'Connect failed',-1:'Disconnected',1:'Bad protocol',2:'Bad client ID',3:'Server unavailable',4:'Bad credentials',5:'Unauthorized'} %}"
-                          "{{ r.get(value_json.mqttdiscoreason|int,'Unknown') }}\""
-                          "}"));
-  ctx.publishEntity(json, F("sensor"), F("MqttDiscoReason"));
-}
-
-void WPalaControl::mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzetti::StaticData &staticData, Palazzetti::AllStatusData &allStatusData)
+void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Palazzetti::StaticData &staticData, const Palazzetti::AllStatusData &allStatusData)
 {
   JsonDocument json;
 
@@ -449,10 +316,27 @@ void WPalaControl::mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzet
                           "\"object_id\":\"stove_status_text\""
                           "}"));
   json[F("state_topic")] = getStateTopic(F("STAT"), F("STATUS"));
-  setTemplateField(F("value_template"), F("STATUS"), F("{% set ns = namespace(found=false) %}{% set statusList=[([0],'Off'),([1],'Off Timer'),([2],'Test Fire'),([3,4,5],'Ignition'),([6],'Burning'),([9],'Cool'),([10],'Fire Stop'),([11],'Clean Fire'),([12],'Cool'),([239],'MFDoor Alarm'),([240],'Fire Error'),([241],'Chimney Alarm'),([243],'Grate Error'),([244],'NTC2 Alarm'),([245],'NTC3 Alarm'),([247],'Door Alarm'),([248],'Pressure Alarm'),([249],'NTC1 Alarm'),([250],'TC1 Alarm'),([252],'Gas Alarm'),([253],'No Pellet Alarm')] %}{% for num,text in statusList %}{% if int({v}) in num %}{{ text }}{% set ns.found = true %}{% break %}{% endif %}{% endfor %}{% if not ns.found %}Unknown STATUS code {{ {v} }}{% endif %}"));
+  setTemplateField(F("value_template"), F("STATUS"), F("{% set ns = namespace(found=false) %}{% set statusList=[([0],'Off'),([1],'Off Timer'),([2],'Test Fire'),([3,4,5],'Ignition'),([6],'Burning'),([7],'Burning (Modulating)'),([8],'Burning (Flue Gas Limit)'),([9],'Cool'),([10],'Fire Stop'),([11],'Clean Fire'),([12],'Cool'),([17],'Keep Fire'),([239],'MFDoor Alarm'),([240],'Fire Error'),([241],'Chimney Alarm'),([243],'Grate Error'),([244],'NTC2 Alarm'),([245],'NTC3 Alarm'),([246],'TC2 Alarm'),([247],'Door Alarm'),([248],'Pressure Alarm'),([249],'NTC1 Alarm'),([250],'TC1 Alarm'),([252],'Gas Alarm'),([253],'No Pellet Alarm'),([254],'Config Alarm')] %}{% for num,text in statusList %}{% if int({v}) in num %}{{ text }}{% set ns.found = true %}{% break %}{% endif %}{% endfor %}{% if not ns.found %}Unknown STATUS code {{ {v} }}{% endif %}"));
 
   // publish
   ctx.publishEntity(json, F("sensor"), F("STATUS_Text"));
+
+  //
+  // Alarm entity
+  //
+
+  // prepare payload for Stove alarm binary sensor: STATUS codes from 239 are alarms
+  deserializeJson(json, F("{"
+                          "\"default_entity_id\":\"binary_sensor.stove_alarm\","
+                          "\"device_class\":\"problem\","
+                          "\"name\":\"Alarm\","
+                          "\"object_id\":\"stove_alarm\""
+                          "}"));
+  json[F("state_topic")] = getStateTopic(F("STAT"), F("STATUS"));
+  setTemplateField(F("value_template"), F("STATUS"), F("{{ iif(({v} | int(0)) >= 239, 'ON', 'OFF') }}"));
+
+  // publish
+  ctx.publishEntity(json, F("binary_sensor"), F("Alarm"));
 
   //
   // Thermostat entity
@@ -486,7 +370,7 @@ void WPalaControl::mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzet
 
   // burner_status attribute for VTherm Pellet Stove (labels must match VTherm and stay consistent with mode/action)
   json[F("json_attributes_topic")] = getStateTopic(F("STAT"), F("STATUS"));
-  setTemplateField(F("json_attributes_template"), F("STATUS"), F("{% set s = ({v} | int(-1)) %}{% set b = 'Off' if s == 0 else 'Flame On' if s in [6,7,11] else 'Eco idle' if s in [9,51] else 'Cooling down' if s in [10,12,50] else 'Unknown' %}{{ {'burner_status': b} | tojson }}"));
+  setTemplateField(F("json_attributes_template"), F("STATUS"), F("{% set s = ({v} | int(-1)) %}{% set b = 'Off' if s == 0 else 'Flame On' if s in [6,7,8,11] else 'Eco idle' if s in [9,17,51] else 'Cooling down' if s in [10,12,50] else 'Unknown' %}{{ {'burner_status': b} | tojson }}"));
 
   if (_ha.mqtt.type == HaMqttType::GenericJson)
     json[F("current_temperature_template")] = String(F("{{ value_json.")) + probeField + F(" }}");
@@ -909,7 +793,7 @@ void WPalaControl::mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzet
     }
 
     // publish
-    ctx.publishEntity(json, ifFan3SwitchEntity ? String(F("switch")) : String(F("number")), F("FAN3"));
+    ctx.publishEntity(json, ifFan3SwitchEntity ? F("switch") : F("number"), F("FAN3"));
   }
 
   //
@@ -949,7 +833,7 @@ void WPalaControl::mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzet
     }
 
     // publish
-    ctx.publishEntity(json, ifFan4SwitchEntity ? String(F("switch")) : String(F("number")), F("FAN4"));
+    ctx.publishEntity(json, ifFan4SwitchEntity ? F("switch") : F("number"), F("FAN4"));
   }
 
   //
@@ -1111,12 +995,13 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
       info["RSP"] = F("OK");
       jsonDoc["SUCCESS"] = true;
 
-      if (publish && String(palaCategory).length() > 0)
+      if (publish && strlen_P((PGM_P)palaCategory) > 0)
       {
         _sse.broadcast(jsonDoc);
 
-        if (_ha.protocol == HaProtocol::Mqtt && _haSendResult)
-          _haSendResult &= mqttPublishData(_mqttMan.getBaseTopic(), palaCategory, jsonDoc);
+        // always publish (publishTick session, MQTT command, stove clock sync), failures are kept for the session result
+        if (_ha.protocol == HaProtocol::Mqtt && !mqttPublishData(palaCategory, jsonDoc))
+          _haSendFailed = true;
       }
     }
     else
@@ -2213,10 +2098,7 @@ void WPalaControl::publishTick()
   // if MQTT protocol is enabled and connected then publish Core, Wifi and WPalaControl status
   if (_ha.protocol == HaProtocol::Mqtt && _mqttMan.connected())
   {
-    // Call each application's mqttPublishStatus method
-    _applicationList[CoreApp]->mqttPublishStatus(_mqttMan);
-    _applicationList[WifiManApp]->mqttPublishStatus(_mqttMan);
-    mqttPublishStatus(_mqttMan);
+    mqttPublishAllStatus(_mqttMan);
   }
 
   // array of commands to execute
@@ -2230,8 +2112,8 @@ void WPalaControl::publishTick()
       F("GET POWR"),
       F("GET DPRS")};
 
-  // initialize _haSendResult for publish session
-  _haSendResult = true;
+  // start of the publish session (MQTT commands can't run during it: they come from _mqttMan.loop())
+  _haSendFailed = false;
 
   // execute commands
   for (const __FlashStringHelper *cmd : cmdList)
@@ -2242,17 +2124,47 @@ void WPalaControl::publishTick()
       break;
   }
 
+  // session result, for the status
+  _haSendResult = _haSendFailed ? 0 : 1;
+
   broadcastMqttStatus();
 }
 
 //------------------------------------------
-// Set the stove clock to the local time (NTP must be synchronized, stove communication initialized)
-// through SET TIME, so the new stove time is also published (SSE and MQTT)
+// Compare the stove clock with the local time (NTP must be synchronized, stove communication initialized)
+// and set it through SET TIME only when it drifts more than 60 seconds (or can't be read as a date),
+// so the new stove time is also published (SSE and MQTT)
 bool WPalaControl::stoveTimeSync()
 {
+  const long maxDrift = 60; // seconds
+
+  // read the stove clock ("YYYY-MM-DD HH:MM:SS")
+  Palazzetti::DateTimeData dateTimeData;
+  if (_Pala.getDateTime(dateTimeData) != Palazzetti::CommandResult::OK)
+  {
+    LOG_SERIAL_PRINTLN(F("Stove clock synchronization failed: stove clock not read"));
+    return false;
+  }
+
   time_t now = time(nullptr);
   struct tm tmInfo;
   localtime_r(&now, &tmInfo);
+
+  // same day: compare the times of day (a different day, or an unreadable clock, always sets it)
+  const char *s = dateTimeData.STOVE_DATETIME;
+  if (strlen(s) == 19 && atoi(s) == tmInfo.tm_year + 1900 && atoi(s + 5) == tmInfo.tm_mon + 1 && atoi(s + 8) == tmInfo.tm_mday)
+  {
+    long stoveSeconds = atoi(s + 11) * 3600L + atoi(s + 14) * 60L + atoi(s + 17);
+    long localSeconds = tmInfo.tm_hour * 3600L + tmInfo.tm_min * 60L + tmInfo.tm_sec;
+    long drift = localSeconds - stoveSeconds;
+    if (labs(drift) <= maxDrift)
+    {
+      LOG_SERIAL_PRINTF_P(PSTR("Stove clock synchronization not needed (drift: %lds)\n"), drift);
+      return true;
+    }
+  }
+
+  // set the stove clock to the local time
 
   char cmd[sizeof("SET TIME YYYY-MM-DD HH:MM:SS")];
   snprintf_P(cmd, sizeof(cmd), PSTR("SET TIME %04d-%02d-%02d %02d:%02d:%02d"), tmInfo.tm_year + 1900, tmInfo.tm_mon + 1, tmInfo.tm_mday, tmInfo.tm_hour, tmInfo.tm_min, tmInfo.tm_sec);
@@ -2391,14 +2303,14 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
   {
     json[F("hamqttstatus")] = _mqttMan.getStateString();
 
-    if (_mqttMan.state() == MQTT_CONNECTED)
+    // empty when not connected or before the end of the first publish session (status is published at its start)
+    if (_mqttMan.state() == MQTT_CONNECTED && _haSendResult >= 0)
       json[F("hamqttlastpublish")] = (_haSendResult ? F("OK") : F("Failed"));
     else
       json[F("hamqttlastpublish")] = "";
 
-    // add MQTT connection count for debug and statistic
-    json[F("mqttconnectcount")] = _mqttMan.getConnectionCount();
-    json[F("mqttdiscoreason")] = _mqttMan.getLastDiscoState();
+    // MQTT connection count and last disconnection reason (for debug and statistic)
+    _mqttMan.fillStatusJSON(json);
   }
 }
 
@@ -2409,30 +2321,14 @@ bool WPalaControl::appInit(bool reInit /* = false */)
   // Stop UdpServer
   _udpServer.stop();
 
-  // Stop MQTT
-  _mqttMan.disconnect();
-
-  // if MQTT used so configure it
-  if (_ha.protocol == HaProtocol::Mqtt)
-  {
-    // setup MQTT
-    // the largest packet that must fully fit in the buffer is the MQTT CONNECT packet
-    // (≈267 bytes worst-case: max baseTopic + max username/password + will topic).
-    // 512 gives a ×2 safety margin
-    _mqttMan.setBufferSize(512);
-    _mqttMan.setKeepAlive(_ha.uploadPeriod + 15);
-    _mqttMan.setClient(_wifiClient).setServer(_ha.hostname, _ha.mqtt.port);
-    _mqttMan.setBaseTopic(_ha.mqtt.generic.baseTopic);
-    _mqttMan.setConnectedCallback([this](MQTTMan *mqttMan, bool firstConnection)
-                                  { mqttConnectedCallback(mqttMan, firstConnection); });
-    _mqttMan.setDisconnectedCallback([this]()
-                                     { mqttDisconnectedCallback(); });
-    _mqttMan.setCallback([this](char *topic, uint8_t *payload, unsigned int length)
-                         { mqttCallback(topic, payload, length); });
-
-    // Connect
-    _mqttMan.connect(_ha.mqtt.username, _ha.mqtt.password);
-  }
+  // (re)start MQTT (only stopped if MQTT is not used)
+  _mqttMan.begin(_ha.protocol == HaProtocol::Mqtt, _ha.hostname, _ha.mqtt.port, _ha.mqtt.username, _ha.mqtt.password, _ha.mqtt.generic.baseTopic,
+                 [this](bool firstConnection)
+                 { mqttConnectedCallback(firstConnection); },
+                 [this](char *topic, uint8_t *payload, unsigned int length)
+                 { mqttMessageCallback(topic, payload, length); },
+                 [this]()
+                 { mqttDisconnectedCallback(); });
 
   LOG_SERIAL_PRINT(F("Connecting to Stove..."));
 
@@ -2468,9 +2364,8 @@ bool WPalaControl::appInit(bool reInit /* = false */)
   // restart the publish period
   _lastPublishMillis = millis();
 
-  // flag to force publish update (init and reinit) and restart the daily period
-  _needPublishUpdate = true;
-  _lastPublishUpdateMillis = millis();
+  // publish update information (init and reinit) and restart the daily period
+  _mqttUpdate.request();
 
   // synchronize the stove clock as soon as possible (boot, or the option just enabled)
   _stoveTimeSyncInterval = 0;
@@ -2650,33 +2545,26 @@ void WPalaControl::appInitWebServer(WebServer &server)
 // Run for timer
 void WPalaControl::appRun()
 {
-  if (_ha.protocol == HaProtocol::Mqtt)
+  if (_mqttMan.enabled())
   {
     _mqttMan.loop();
 
-    // if Home Assistant discovery enabled and publish is needed (and publish is successful)
-    if (_ha.mqtt.hassDiscoveryEnabled && _needPublishHassDiscovery && mqttPublishHassDiscovery())
+    // publish Home Assistant discovery data when requested, then force publishTick
+    if (_mqttHassDiscovery.needPublish() && mqttPublishHassDiscovery())
     {
-      _needPublishHassDiscovery = false;
-      _needPublish = true; // force publishTick after discovery
+      _mqttHassDiscovery.published();
+      _needPublish = true;
     }
 
-    // request a publish update once a day
-    if (millis() - _lastPublishUpdateMillis >= 86400000UL)
-    {
-      _lastPublishUpdateMillis += 86400000UL;
-      _needPublishUpdate = true;
-    }
-
-    if (_needPublishUpdate && mqttPublishUpdate(_mqttMan))
-      _needPublishUpdate = false;
+    // publish update information when requested and once a day
+    _mqttUpdate.run(_mqttMan);
   }
 
-  // synchronize the stove clock once NTP and the stove communication are both initialized, then once a day (retried every minute on failure)
+  // check the stove clock once NTP and the stove communication are both initialized, then every hour (retried every minute on failure)
   // (if the stove was not connected at boot, the communication is initialized later by publishTick)
   if (_stoveTimeSync && TimeManager::isNtpSynchronized() && _Pala.isInitialized() && millis() - _lastStoveTimeSyncMillis >= _stoveTimeSyncInterval)
   {
-    _stoveTimeSyncInterval = stoveTimeSync() ? 86400000UL : 60000UL;
+    _stoveTimeSyncInterval = stoveTimeSync() ? 3600000UL : 60000UL;
     _lastStoveTimeSyncMillis = millis();
   }
 

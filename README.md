@@ -10,6 +10,8 @@
 - 🔌 Native HTTP API compatible with existing Palazzetti/Fumis apps and plugins
 - 📡 MQTT with Home Assistant auto-discovery
 - ⬆️ Online firmware update from GitHub (also as a Home Assistant Update entity)
+- 🕒 Optional stove clock synchronization (NTP)
+- 💾 Configuration backup and restore
 - 🔒 Optional password protection of the web interface
 
 ## Contents
@@ -116,14 +118,20 @@ Once the module is connected to your Wi-Fi network, it is reachable at 👉 <htt
 
 ### Config
 
-![Config page: System and WiFi](img/config.png)
+![Config page: System, Backup / Restore, Maintenance and WiFi](img/config.png)
 
 #### System
 
 - **NTP Timezone**: your timezone, used for the module local time (default: Europe/Paris)
+- **NTP Server**: time server used by the module (IP or DNS name). Leave empty to use `pool.ntp.org` (default)
 - **Web Password**: protects the web interface with a password (user: `admin`). Leave empty to disable authentication (default). The password is never requested from devices connected to the module's own Wi-Fi network (AP mode). The HTTP API used by home automation systems stays reachable without password for compatibility reasons (see [HTTP](#http))
-- **Reboot**: restart the module
-- **Reset Configuration**: erase all settings (System, WiFi, PalaControl) and restart the module with its default configuration (after a confirmation). The module then starts its own Wi-Fi network (AP mode, see [First boot](#first-boot)) and is reachable at <http://192.168.4.1>
+- **Backup / Restore**:
+  - **Backup**: downloads the configuration in a JSON file named after the module serial number, firmware version and date (e.g. `WPalaControl_1a2b3c4d_3.11.0_20261130-1015.json`). WiFi settings are not included
+  - **Restore**: select a backup file, check the summary of the settings that will be replaced, then confirm. The module restarts with the restored configuration; its WiFi settings are kept as they are
+  - ⚠ The backup contains the **Web Password** (and the MQTT password): keep the file in a safe place. Restoring it also replaces the current Web Password, or removes it if the backup has none
+- **Maintenance**:
+  - **Reboot**: restart the module
+  - **Reset Configuration**: erase all settings (System, WiFi, PalaControl) and restart the module with its default configuration (after a confirmation). The module then starts its own Wi-Fi network (AP mode, see [First boot](#first-boot)) and is reachable at <http://192.168.4.1>
 
 #### WiFi
 
@@ -138,6 +146,7 @@ Leave the SSID empty to keep the module in AP mode (reachable at <http://192.168
 
 #### PalaControl - Home Automation
 
+- **Clock synchronization**: keeps the stove clock on time (useful for chrono programs). The stove clock is compared with the module local time (NTP) after boot, then every hour, and set only when it drifts more than 1 minute (daylight saving time changes included)
 - **Type**: enable/disable MQTT communication
 - **Upload Period**: refresh interval of stove information (15 to 300 seconds)
 - **Hostname, Port, Username, Password**: MQTT broker details (username and password are optional)
@@ -146,7 +155,7 @@ Leave the SSID empty to keep the module in AP mode (reachable at <http://192.168
   - **Generic**: raw values under the base topic (e.g. `{baseTopic}/T1` = `20.00`)
   - **Generic JSON**: a JSON per category (e.g. `{baseTopic}/TMPS` = `{"INFO":{"CMD":"GET TMPS","RSP":"OK"},...}`)
   - **Generic Categorized**: raw values under a category topic (e.g. `{baseTopic}/TMPS/T1` = `20.00`)
-- **Home Assistant Discovery**: enable/disable Home Assistant auto-discovery
+- **Home Assistant Discovery**: enable/disable Home Assistant auto-discovery. Discovery data and states are published again when Home Assistant restarts
   - **0.2° SetPoint step**: Set Point is adjusted in Home Assistant by 0.2°C steps (using `SET+STPF`) instead of 1°C steps (using `SET+SETP`). Only shown if Home Assistant Discovery is enabled and the stove supports it (air stoves)
 
 ### Firmware
@@ -305,7 +314,8 @@ Values published automatically every "Upload Period":
 | Wrong Wi-Fi settings, module unreachable | If it can't connect, the module starts its own access point: connect to it and go to <http://192.168.4.1>. You can also press the RST button 3 times to start in [Recovery Mode](#recovery-mode) |
 | Web Password forgotten | Press the RST button 3 times to start in [Recovery Mode](#recovery-mode): the password is not requested, so you can change it in **Config** → **System** |
 | Online Update fails | The module needs Internet access. If you configured a static IP, make sure Gateway and DNS are set (not needed with DHCP) |
-| Nothing published on MQTT | **Status** page → **Home Automation Status** shows the connection state and the last publish result |
+| Nothing published on MQTT | **Status** page → **Home Automation Status** shows the connection state and the last publish result. When the broker can't be reached, the module tries again after 20 seconds, then waits 20 seconds more after each failed attempt (up to 2 minutes) |
+| Stove clock is wrong | Enable **Clock synchronization** in **Config** → **PalaControl** (the NTP server must be reachable: Internet access, or a local server set in **Config** → **System**) |
 
 ## Recovery Mode
 

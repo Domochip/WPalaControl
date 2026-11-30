@@ -4,7 +4,7 @@
         <div class="card-h"><h2>Stove<span id="l" class="ld">Loading...</span></h2></div>
         <div class="card-b fields">
             <label class="switch">
-                <span class="txt"><b>Synchronize stove clock</b><span>Sets the stove clock from network time (NTP) at startup, then once a day, using the timezone of the System settings.</span></span>
+                <span class="txt"><b>Synchronize stove clock</b><span>Checks the stove clock against network time (NTP) at startup, then every hour, and sets it when it drifts more than 1 minute, using the timezone of the System settings.</span></span>
                 <input id="tsync" name="tsync" type="checkbox">
             </label>
         </div>

@@ -430,7 +430,7 @@ void Core::appInitWebServer(WebServer &server)
         server.client().stop();
       });
 }
-void Core::mqttPublishHassDiscovery(HassDiscoveryCtx &ctx)
+void Core::mqttPublishHassEntities(HassDiscoveryCtx &ctx)
 {
   JsonDocument json;
 

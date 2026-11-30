@@ -48,34 +48,33 @@ private:
   };
 
   HomeAutomation _ha;
-  int _haSendResult = 0;
-  WiFiClient _wifiClient;
+  int8_t _haSendResult = -1;  // last publishTick session: -1 none yet, 0 a publish failed, 1 all published
+  bool _haSendFailed = false; // a publish failed since the session started
   MQTTMan _mqttMan;
   SSEServer _sse;
   WiFiUDP _udpServer;
 
   Palazzetti _Pala;
   unsigned long _lastAllStatusRefreshMillis = 0;
-  bool _stoveTimeSync; // set the stove clock from NTP after boot and once a day
+  bool _stoveTimeSync; // check the stove clock against NTP every hour, set it when it drifts too much
 
   bool _needPublish = false;
   unsigned long _lastPublishMillis = 0;
-  bool _publishedStoveConnected = false;
-  bool _needPublishHassDiscovery = false;
-  bool _needPublishUpdate = false;
-  unsigned long _lastPublishUpdateMillis = 0;
+  bool _stoveConnected = false;          // last known stove connection (kept across MQTT reconnections)
+  bool _publishedStoveConnected = false; // stove connection published to the connected topic (reset on MQTT disconnection)
+  MqttUpdate _mqttUpdate;
+  MqttHassDiscovery _mqttHassDiscovery;
   unsigned long _lastStoveTimeSyncMillis = 0;
-  unsigned long _stoveTimeSyncInterval = 0; // 0: as soon as NTP is synchronized, then 1 day (1 minute after a failure)
+  unsigned long _stoveTimeSyncInterval = 0; // 0: as soon as NTP is synchronized, then 1 hour (1 minute after a failure)
 
   void broadcastMqttStatus();
-  void mqttConnectedCallback(MQTTMan *mqttMan, bool firstConnection);
+  void mqttConnectedCallback(bool firstConnection);
   void mqttDisconnectedCallback();
-  void mqttCallback(char *topic, uint8_t *payload, unsigned int length);
+  void mqttMessageCallback(char *topic, uint8_t *payload, unsigned int length);
   void mqttPublishStoveConnected(Palazzetti::CommandResult cmdResult);
-  bool mqttPublishData(const String &baseTopic, const String &palaCategory, const JsonDocument &jsonDoc);
+  bool mqttPublishData(const __FlashStringHelper *palaCategory, const JsonDocument &jsonDoc);
   bool mqttPublishHassDiscovery();
-  void mqttPublishHassDiscovery(HassDiscoveryCtx &ctx);
-  void mqttPublishStoveHassDiscovery(HassDiscoveryCtx &ctx, Palazzetti::StaticData &staticData, Palazzetti::AllStatusData &allStatusData);
+  void mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Palazzetti::StaticData &staticData, const Palazzetti::AllStatusData &allStatusData);
 
   bool executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish = false);
   Palazzetti::CommandResult executePalaCmdCmd(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed);

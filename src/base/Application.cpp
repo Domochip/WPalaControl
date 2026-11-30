@@ -1,9 +1,10 @@
 #include "Application.h"
 #include "WebAuth.h"
+#include "WifiMan.h"
 
-Application *Application::_applicationList[3] = {nullptr, nullptr, nullptr};
+Application *Application::_applicationList[AppCount] = {nullptr};
 
-void Application::HassDiscoveryCtx::publishEntity(JsonDocument &json, const String &type, const __FlashStringHelper *uniqueIdSuffix, bool withStandardAvail)
+void Application::HassDiscoveryCtx::publishEntity(JsonDocument &json, const __FlashStringHelper *type, const __FlashStringHelper *uniqueIdSuffix, bool withStandardAvail)
 {
   static const __FlashStringHelper *standardAvailabilityJSON = F("{\"topic\":\"~/connected\",\"value_template\":\"{{ iif((value | int(0)) > 0, 'online', 'offline') }}\"}");
 
@@ -11,7 +12,7 @@ void Application::HassDiscoveryCtx::publishEntity(JsonDocument &json, const Stri
 
   // prepare topic: <hassDiscoveryPrefix>/<type>/<uniqueId>/config
   String topic;
-  topic.reserve(strlen(hassDiscoveryPrefix) + type.length() + uniqueId.length() + 9); // 9 = "/" + "/" + "/config"
+  topic.reserve(strlen(hassDiscoveryPrefix) + strlen_P((PGM_P)type) + uniqueId.length() + 9); // 9 = "/" + "/" + "/config"
   topic += hassDiscoveryPrefix;
   topic += '/';
   topic += type;
@@ -30,18 +31,159 @@ void Application::HassDiscoveryCtx::publishEntity(JsonDocument &json, const Stri
   mqttMan.publish(topic.c_str(), json, true);
 }
 
-void Application::mqttSubscribeHassStatus(MQTTMan &mqttMan, const char *hassDiscoveryPrefix)
+void Application::mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx)
 {
-  String topic(hassDiscoveryPrefix);
-  topic += F("/status");
-  mqttMan.subscribe(topic.c_str());
+  // built field by field (no JSON parsing): no ArduinoJson deserializer code in this file
+  JsonDocument json;
+
+  // MQTT connection counter
+  json[F("default_entity_id")] = F("sensor." CUSTOM_APP_MODEL "_mqtt_connect_count");
+  json[F("entity_category")] = F("diagnostic");
+  json[F("icon")] = F("mdi:counter");
+  json[F("name")] = F("MQTT Connect Count");
+  json[F("object_id")] = F(CUSTOM_APP_MODEL "_mqtt_connect_count");
+  json[F("state_topic")] = F("~/App");
+  json[F("value_template")] = F("{{ value_json.mqttconnectcount }}");
+  ctx.publishEntity(json, F("sensor"), F("MqttConnectCount"));
+
+  // MQTT last disconnection reason
+  json.clear();
+  json[F("default_entity_id")] = F("sensor." CUSTOM_APP_MODEL "_mqtt_disco_reason");
+  json[F("entity_category")] = F("diagnostic");
+  json[F("icon")] = F("mdi:access-point-remove");
+  json[F("name")] = F("MQTT Last Disconnection Reason");
+  json[F("object_id")] = F(CUSTOM_APP_MODEL "_mqtt_disco_reason");
+  json[F("state_topic")] = F("~/App");
+  json[F("value_template")] = F("{% set r={0:'No disconnection',-4:'Connection timeout',-3:'Connection lost',-2:'Connect failed',-1:'Disconnected',1:'Bad protocol',2:'Bad client ID',3:'Server unavailable',4:'Bad credentials',5:'Unauthorized'} %}"
+                                "{{ r.get(value_json.mqttdiscoreason|int,'Unknown') }}");
+  ctx.publishEntity(json, F("sensor"), F("MqttDiscoReason"));
 }
 
-bool Application::isHassOnlineMessage(const char *hassDiscoveryPrefix, const char *topic, const uint8_t *payload, unsigned int length)
+void Application::MqttUpdate::subscribe(MQTTMan &mqttMan)
 {
-  const size_t prefixLen = strlen(hassDiscoveryPrefix);
-  return strncmp(topic, hassDiscoveryPrefix, prefixLen) == 0 && strcmp_P(topic + prefixLen, PSTR("/status")) == 0 &&
-         length == 6 && memcmp_P(payload, PSTR("online"), 6) == 0;
+  String topic(mqttMan.getBaseTopic());
+  topic += F("/update/install");
+  mqttMan.subscribe(topic.c_str());
+
+  // To be removed at 2027-06-12: clean retained message on base topic (used in early versions)
+  mqttMan.publish(mqttMan.getBaseTopic(), "", true);
+}
+
+bool Application::MqttUpdate::handleMessage(MQTTMan &mqttMan, const char *topic, const uint8_t *payload, unsigned int length)
+{
+  // topic must be exactly <baseTopic>/update/install
+  const char *baseTopic = mqttMan.getBaseTopic();
+  const size_t baseTopicLen = strlen(baseTopic);
+  if (strncmp(topic, baseTopic, baseTopicLen) != 0 || strcmp_P(topic + baseTopicLen, PSTR("/update/install")) != 0)
+    return false;
+
+  String version;
+  String retMsg;
+  unsigned long lastProgressPublish = 0;
+
+  // result topic is topic without the last 8 characters ("/install")
+  String resTopic(topic);
+  resTopic.remove(resTopic.length() - 8);
+
+  if (length > 10)
+    retMsg = F("Version is too long");
+  else
+  {
+    // convert payload to String
+    version.concat((char *)payload, length);
+
+    // publish the progress at most every 500ms
+    SystemState::shouldReboot = updateFirmware(version.c_str(), retMsg,
+                                               [&mqttMan, &resTopic, &lastProgressPublish](size_t progress, size_t total)
+                                               {
+                                                 if (millis() - lastProgressPublish < 500)
+                                                   return;
+                                                 lastProgressPublish = millis();
+
+                                                 uint8_t percent = (progress * 100) / total;
+                                                 LOG_SERIAL_PRINTF_P(PSTR("Progress: %d%%\n"), percent);
+                                                 String payload = String(F("{\"update_percentage\":")) + percent + '}';
+                                                 mqttMan.publish(resTopic.c_str(), payload.c_str(), true);
+                                               });
+  }
+
+  if (SystemState::shouldReboot)
+    retMsg = F("{\"update_percentage\":null,\"in_progress\":true}");
+  else
+  {
+    LOG_SERIAL_PRINTF_P(PSTR("Update failed: %s\n"), retMsg.c_str());
+    retMsg = F("{\"in_progress\":false}");
+
+    // publish the update information again
+    _needPublish = true;
+  }
+
+  // publish result
+  mqttMan.publish(resTopic.c_str(), retMsg.c_str(), true);
+  return true;
+}
+
+void Application::MqttUpdate::request()
+{
+  _needPublish = true;
+  _lastPublishMillis = millis();
+}
+
+void Application::MqttUpdate::run(MQTTMan &mqttMan)
+{
+  // request a publish once a day
+  if (millis() - _lastPublishMillis >= 86400000UL)
+  {
+    _lastPublishMillis += 86400000UL;
+    _needPublish = true;
+  }
+
+  if (_needPublish && mqttPublishUpdate(mqttMan))
+    _needPublish = false;
+}
+
+void Application::MqttHassDiscovery::subscribe(MQTTMan &mqttMan, bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix)
+{
+  _enabled = hassDiscoveryEnabled;
+  _prefix = hassDiscoveryPrefix;
+  if (!_enabled)
+    return;
+
+  String topic(_prefix);
+  topic += F("/status");
+  mqttMan.subscribe(topic.c_str());
+
+  _needPublish = true;
+}
+
+bool Application::MqttHassDiscovery::handleMessage(const char *topic, const uint8_t *payload, unsigned int length)
+{
+  if (!_enabled)
+    return false;
+
+  const size_t prefixLen = strlen(_prefix);
+  if (strncmp(topic, _prefix, prefixLen) != 0 || strcmp_P(topic + prefixLen, PSTR("/status")) != 0 ||
+      length != 6 || memcmp_P(payload, PSTR("online"), 6) != 0)
+    return false;
+
+  LOG_SERIAL_PRINTLN(F("Home Assistant online: publish discovery and states"));
+  _needPublish = true;
+  return true;
+}
+
+void Application::MqttHassDiscovery::request()
+{
+  _needPublish = true;
+}
+
+bool Application::MqttHassDiscovery::needPublish() const
+{
+  return _enabled && _needPublish;
+}
+
+void Application::MqttHassDiscovery::published()
+{
+  _needPublish = false;
 }
 
 Application::Application(AppId appId) : _appId(appId)
@@ -683,6 +825,49 @@ void Application::mqttPublishStatus(MQTTMan &mqttMan)
   mqttMan.publish(topic.c_str(), json, true);
 }
 
+void Application::mqttPublishAllStatus(MQTTMan &mqttMan)
+{
+  for (Application *app : _applicationList)
+    if (app)
+      app->mqttPublishStatus(mqttMan);
+}
+
+bool Application::mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, String &uniqueIdPrefix, String &device)
+{
+  if (!mqttMan.connected())
+    return false;
+
+  LOG_SERIAL_PRINTLN(F("Publish Home Assistant Discovery data"));
+
+  // unique id prefix: <model>_<mac>
+  uniqueIdPrefix = F(CUSTOM_APP_MODEL "_");
+  uniqueIdPrefix += WifiMan::getMacAddress();
+  uniqueIdPrefix.replace(":", "");
+
+  // device JSON, built as a string (no ArduinoJson): uniqueIdPrefix and hostname never need escaping
+  device = F("{"
+             "\"configuration_url\":\"http://" CUSTOM_APP_MODEL ".local\","
+             "\"manufacturer\":\"" CUSTOM_APP_MANUFACTURER "\","
+             "\"model\":\"" CUSTOM_APP_MODEL "\","
+             "\"sw_version\":\"" VERSION "\","
+             "\"identifiers\":[\"");
+  device += uniqueIdPrefix;
+  device += F("\"],\"name\":\"");
+  device += WiFi.getHostname();
+  device += F("\"}");
+
+  // entities of each application
+  HassDiscoveryCtx ctx{mqttMan, device, uniqueIdPrefix, hassDiscoveryPrefix};
+  for (Application *app : _applicationList)
+    if (app)
+      app->mqttPublishHassEntities(ctx);
+
+  // MQTT connection entities (connect count and last disconnection reason)
+  mqttPublishHassMqttEntities(ctx);
+
+  return true;
+}
+
 bool Application::mqttPublishUpdate(MQTTMan &mqttMan)
 {
   if (!mqttMan.connected())
@@ -789,7 +974,7 @@ void Application::initWebServer(WebServer &server)
               if (SystemState::recoveryMode)
               {
                 SystemState::recoveryMode = false;
-                _applicationList[WifiManApp]->_reInit = true;
+                requestReInit(WifiManApp);
               }
             });
 

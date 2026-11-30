@@ -73,6 +73,19 @@
         return filenamePattern1.test(file.name) || (filenamePattern2 && filenamePattern2.test(file.name));
     }
 
+    // Minimal Markdown to HTML for one-line formatting: **bold**, *italic* / _italic_, `code`.
+    // Text is HTML-escaped first, so the release notes can't inject markup.
+    // As on GitHub: code spans are not formatted, and emphasis can't start or end with a space ("2 * 3 * 4").
+    function markdownInline(text) {
+        const codes = [];
+        return text
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/`([^`\n]+)`/g, (m, code) => '\u0000' + (codes.push(code) - 1) + '\u0000') // code spans kept aside
+            .replace(/\*\*([^*\s](?:[^*\n]*[^*\s])?)\*\*/g, '<b>$1</b>')
+            .replace(/(^|[^\w*])([*_])([^*_\s](?:[^*_\n]*[^*_\s])?)\2(?![\w*])/g, '$1<i>$3</i>')
+            .replace(/\u0000(\d+)\u0000/g, (m, i) => '<code>' + codes[i] + '</code>');
+    }
+
     // Compares two "x.y.z" versions: returns -1 if a < b, 1 if a > b, 0 if equal
     function compareVersions(a, b) {
         const aParts = a.split('.').map(Number);
@@ -165,15 +178,16 @@
     const uploadProgress = $('#uploadProgress', root);
 
     // Release summary: a bullet list when every line is a "- " or "* " item, plain text otherwise
+    // (Markdown from the GitHub release notes: bold, italic and code are shown)
     function showSummary(text) {
         const lines = text.split('\n').map(line => line.trim()).filter(Boolean);
         const summary = $('#summary', root);
         if (lines.length && lines.every(line => /^[-*] /.test(line))) {
             const list = document.createElement('ul');
-            for (const line of lines) list.append(Object.assign(document.createElement('li'), { textContent: line.substring(2) }));
+            for (const line of lines) list.append(Object.assign(document.createElement('li'), { innerHTML: markdownInline(line.substring(2)) }));
             summary.replaceChildren(list);
         } else {
-            summary.textContent = text; // line breaks kept by 'white-space: pre-line' (.sum)
+            summary.innerHTML = markdownInline(text); // line breaks kept by 'white-space: pre-line' (.sum)
         }
     }
 

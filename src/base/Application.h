@@ -30,11 +30,20 @@ protected:
   {
     CoreApp = 0,
     WifiManApp = 1,
-    CustomApp = 2
+    CustomApp = 2,
+    AppCount // number of applications
   } AppId;
 
-  static Application *_applicationList[3]; // static list of all applications
+private:
+  static Application *_applicationList[AppCount]; // static list of all applications
 
+  static void requestReInit(AppId appId) { _applicationList[appId]->_reInit = true; }
+
+  // internal MQTT publishing, used by mqttPublishAllStatus and MqttUpdate
+  void mqttPublishStatus(MQTTMan &mqttMan);
+  static bool mqttPublishUpdate(MQTTMan &mqttMan);
+
+protected:
   AppId _appId;
   bool _reInit = false;
 
@@ -93,8 +102,6 @@ protected:
 public:
   Application(AppId appId);
 
-  void mqttPublishStatus(MQTTMan &mqttMan);
-  bool mqttPublishUpdate(MQTTMan &mqttMan);
   void init();
   void initWebServer(WebServer &server);
   void run();
@@ -121,16 +128,64 @@ public:
     const char *hassDiscoveryPrefix;
     const __FlashStringHelper *availabilityJSON;
 
-    void publishEntity(JsonDocument &json, const String &type, const __FlashStringHelper *uniqueIdSuffix, bool withStandardAvail = true);
+    void publishEntity(JsonDocument &json, const __FlashStringHelper *type, const __FlashStringHelper *uniqueIdSuffix, bool withStandardAvail = true);
   };
 
   virtual void fillStatusJSON(JsonVariant json) = 0;
-  virtual void mqttPublishHassDiscovery(HassDiscoveryCtx &ctx) {};
+  virtual void mqttPublishHassEntities(HassDiscoveryCtx &ctx) {}; // Home Assistant entities of this application (main device)
 
 protected:
-  // Home Assistant birth message: "online" published to <hassDiscoveryPrefix>/status when HA starts
-  static void mqttSubscribeHassStatus(MQTTMan &mqttMan, const char *hassDiscoveryPrefix);
-  static bool isHassOnlineMessage(const char *hassDiscoveryPrefix, const char *topic, const uint8_t *payload, unsigned int length);
+  // MQTT status of every application (Core, WiFi then the custom application), to call from the custom application
+  static void mqttPublishAllStatus(MQTTMan &mqttMan);
+
+  // Home Assistant discovery of the main device: Core, WiFi, custom application then MQTT connection entities,
+  // to call from the custom application (MQTT connection states filled by MQTTMan::fillStatusJSON in its status)
+  // false when MQTT is not connected; uniqueIdPrefix (<model>_<mac>) and device (device JSON) receive the main device values,
+  // for other devices published next
+  static bool mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, String &uniqueIdPrefix, String &device);
+
+  // Update information (<baseTopic>/update) and online update (<baseTopic>/update/install) on MQTT,
+  // owned by the custom application next to its MQTTMan
+  class MqttUpdate
+  {
+  public:
+    // subscribe <baseTopic>/update/install, on MQTT connection
+    void subscribe(MQTTMan &mqttMan);
+    // install the requested version, false when topic is not <baseTopic>/update/install
+    bool handleMessage(MQTTMan &mqttMan, const char *topic, const uint8_t *payload, unsigned int length);
+    void request();             // publish as soon as possible and restart the daily period, at init and reinit
+    void run(MQTTMan &mqttMan); // publish when requested and once a day, from appRun when MQTT is used
+
+  private:
+    bool _needPublish = false;
+    unsigned long _lastPublishMillis = 0;
+  };
+
+  // Home Assistant discovery publishing (on MQTT connection, Home Assistant restart or application request),
+  // owned by the custom application next to its MQTTMan
+  class MqttHassDiscovery
+  {
+  public:
+    // on MQTT connection: keep the discovery settings (hassDiscoveryPrefix must stay valid: application config),
+    // subscribe <hassDiscoveryPrefix>/status (Home Assistant birth message) and request a publish
+    void subscribe(MQTTMan &mqttMan, bool hassDiscoveryEnabled, const char *hassDiscoveryPrefix);
+    // true on the Home Assistant birth message ("online" on <hassDiscoveryPrefix>/status): a publish is requested
+    bool handleMessage(const char *topic, const uint8_t *payload, unsigned int length);
+    void request(); // publish again (e.g. discovery data changed)
+    // from appRun when MQTT is used: true when a publish is requested (and enabled),
+    // then published() once the publish succeeded (the states must be published again)
+    bool needPublish() const;
+    void published();
+
+  private:
+    bool _enabled = false;
+    const char *_prefix = nullptr;
+    bool _needPublish = false;
+  };
+
+private:
+  // Home Assistant entities of the MQTT connection (connect count and last disconnection reason), published by mqttPublishHassMainDevice
+  static void mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx);
 };
 
 #endif

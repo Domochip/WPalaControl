@@ -14,7 +14,8 @@
 class MQTTMan : private PubSubClient
 {
 public:
-    using ConnectedCallback = std::function<void(MQTTMan *mqttMan, bool firstConnection)>;
+    using ConnectedCallback = std::function<void(bool firstConnection)>;
+    using MessageCallback = std::function<void(char *topic, uint8_t *payload, unsigned int length)>;
     using DisconnectedCallback = std::function<void()>;
 
 private:
@@ -27,13 +28,16 @@ private:
         Connected  // connected to the broker
     };
 
-    char _username[32 + 1] = {0};
-    char _password[64 + 1] = {0};
-    char _connectedAndWillTopic[96] = {0};
+    WiFiClient _wifiClient;
+    // logins kept as pointers (like the hostname in PubSubClient): they must stay valid (application config)
+    const char *_username = nullptr;
+    const char *_password = nullptr;
     char _baseTopic[64 + 4 + 12 - 7 + sizeof(CUSTOM_APP_MODEL) + 1] = {0};
     ConnState _connState = ConnState::Stopped;
     uint32_t _connStateMillis = 0; // millis() when _connState was last changed
+    uint32_t _retryDelay = 0;      // WaitRetry duration: 20s, +20s after each failed retry, up to 2 minutes
     bool _firstConnection = true;  // true until the first successful connection after connect(username, password)
+    bool _enabled = false;         // MQTT used: begin() called with enabled, and no disconnect() since
     uint16_t _connectionCount = 0;
     int8_t _lastDiscoState = 0; // last MQTT disconnection state code (0 = no disconnection yet)
 
@@ -43,23 +47,22 @@ private:
     void setConnState(ConnState state);
     bool tryConnect();
     void scheduleRetry();
+    MQTTMan &setBaseTopic(const char *baseTopicTemplate);
+    void getConnectedTopic(char *topic, size_t topicSize) const; // <baseTopic>/connected (also the will topic)
+    bool connect(const char *username = nullptr, const char *password = nullptr);
 
 public:
-    MQTTMan() { setSocketTimeout(3); } // don't wait more than 3 seconds for a response from the broker
+    MQTTMan();
 
     static constexpr size_t baseTopicSize = 64 + 4 + 12 - 7 + sizeof(CUSTOM_APP_MODEL) + 1; // usual baseTopic length + one of each placeholder (+4 sn) (+12 mac) (+X model)
     static void prepareTopic(const char *topicTemplate, char *result, size_t resultSize);
-    MQTTMan &setBaseTopic(const char *baseTopicTemplate);
     const char *getBaseTopic() const;
 
-    using PubSubClient::setClient;
-    using PubSubClient::setKeepAlive;
-    using PubSubClient::setServer;
-    MQTTMan &setConnectedAndWillTopic(const char *topic);
-    MQTTMan &setConnectedCallback(ConnectedCallback connectedCallback);
-    MQTTMan &setDisconnectedCallback(DisconnectedCallback disconnectedCallback);
-    using PubSubClient::setCallback;
-    bool connect(const char *username = nullptr, const char *password = nullptr);
+    // (re)start the connection, to call from appInit: disconnect, then when enabled, configure and connect
+    // (connection retried by loop() until disconnect() or the next begin())
+    void begin(bool enabled, const char *hostname, uint16_t port, const char *username, const char *password, const char *baseTopic,
+               ConnectedCallback connectedCallback, MessageCallback messageCallback, DisconnectedCallback disconnectedCallback = nullptr);
+    bool enabled() const; // MQTT used (begin() called with enabled, no disconnect() since): loop() to call from appRun
     using PubSubClient::connected;
     void disconnect();
     using PubSubClient::beginPublish;
@@ -72,8 +75,7 @@ public:
     const __FlashStringHelper *getStateString();
     uint16_t getConnectionCount() const;
     int8_t getLastDiscoState() const;
-    using PubSubClient::getBufferSize;
-    using PubSubClient::setBufferSize;
+    void fillStatusJSON(JsonVariant json); // connection count and last disconnection reason (Home Assistant MQTT entities states)
     using PubSubClient::subscribe;
     bool loop();
 };
