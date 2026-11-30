@@ -71,9 +71,10 @@ void Application::MqttUpdate::subscribe(MQTTMan &mqttMan)
 
 bool Application::MqttUpdate::handleMessage(MQTTMan &mqttMan, const char *topic, const uint8_t *payload, unsigned int length)
 {
-  // topic must end with "/update/install"
-  const size_t topicLen = strlen(topic);
-  if (topicLen < 15 || memcmp_P(topic + topicLen - 15, PSTR("/update/install"), 15) != 0)
+  // topic must be exactly <baseTopic>/update/install
+  const char *baseTopic = mqttMan.getBaseTopic();
+  const size_t baseTopicLen = strlen(baseTopic);
+  if (strncmp(topic, baseTopic, baseTopicLen) != 0 || strcmp_P(topic + baseTopicLen, PSTR("/update/install")) != 0)
     return false;
 
   String version;
