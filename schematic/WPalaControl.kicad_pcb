@@ -2871,7 +2871,7 @@
 				)
 			)
 		)
-		(property "FT Position Offset" "0,1.2"
+		(property "FT Position Offset" "0,1.3"
 			(at 0 0 180)
 			(unlocked yes)
 			(layer "F.Fab")
