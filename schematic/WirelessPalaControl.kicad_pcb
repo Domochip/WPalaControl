@@ -137,12 +137,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C49678"
+		(property "LCSC Part #" "C49678"
 			(at 0 0 270)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "a2011777-1957-40f3-9385-5b9bb9c027f3")
+			(uuid "36491ce5-5d91-4d4e-b709-260c930d028d")
 			(effects
 				(font
 					(size 1 1)
@@ -358,12 +358,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C84256"
+		(property "LCSC Part #" "C84256"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "c4846524-0aae-422d-bbd9-ddb4636257c8")
+			(uuid "99ee239f-3e0a-4b9e-b181-bfe3733b8842")
 			(effects
 				(font
 					(size 1 1)
@@ -601,12 +601,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C84256"
+		(property "LCSC Part #" "C84256"
 			(at 0 0 270)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "1fee30fd-2afe-47c9-8f33-69a55a76ea49")
+			(uuid "92faf96c-6eb8-43ca-8f7b-5a2a3c8d9bdc")
 			(effects
 				(font
 					(size 1 1)
@@ -844,12 +844,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C17557"
+		(property "LCSC Part #" "C17557"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "590d2a75-bbc5-4617-a46e-6ea0a1e0dda5")
+			(uuid "ca88b45e-6e3c-4747-84fa-ee93aeef0200")
 			(effects
 				(font
 					(size 1 1)
@@ -1065,12 +1065,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C17513"
+		(property "LCSC Part #" "C17513"
 			(at 0 0 180)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "107a1d5b-41d8-41d2-851e-1f7f4049aacf")
+			(uuid "9a187fe9-a0b4-4d8e-9eff-7cba515cedd8")
 			(effects
 				(font
 					(size 1 1)
@@ -1284,12 +1284,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C7010821"
+		(property "LCSC Part #" "C7010821"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "d4fbd7f2-9cb2-434f-96eb-3a80aaeadfc4")
+			(uuid "a0ec9ed5-3801-422c-9b91-10c25e9e8981")
 			(effects
 				(font
 					(size 1 1)
@@ -1609,12 +1609,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C8678"
+		(property "LCSC Part #" "C8678"
 			(at 0 0 90)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "a8675d10-1543-4ad3-a1b1-caf7c4cc8bf5")
+			(uuid "7d0313f6-bb62-4b88-b380-1e2edc6eacac")
 			(effects
 				(font
 					(size 1 1)
@@ -2186,12 +2186,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C17557"
+		(property "LCSC Part #" "C17557"
 			(at 0 0 180)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "b475722d-00af-4d33-80e5-2ebcc474563f")
+			(uuid "a05940c6-f5a7-4a71-b206-5f1e8f9e8375")
 			(effects
 				(font
 					(size 1 1)
@@ -2407,12 +2407,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C17604"
+		(property "LCSC Part #" "C17604"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "030fa0f5-c1a3-457b-92f3-0ba649de9f7f")
+			(uuid "909c2de7-8369-484a-a889-511571aacb29")
 			(effects
 				(font
 					(size 1 1)
@@ -2628,12 +2628,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C49678"
+		(property "LCSC Part #" "C49678"
 			(at 0 0 270)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "cd846405-62cb-47e4-88ad-b650e36a19a3")
+			(uuid "808f5799-1f9c-489e-b314-888939953c6a")
 			(effects
 				(font
 					(size 1 1)
@@ -2845,12 +2845,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C189749"
+		(property "LCSC Part #" "C189749"
 			(at 0 0 180)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "215c73f1-30ad-4546-864d-5d2caf41a836")
+			(uuid "ae69509a-2352-4cdb-b0cb-fa29b9f7138f")
 			(effects
 				(font
 					(size 1 1)
@@ -2858,12 +2858,12 @@
 				)
 			)
 		)
-		(property "JlcRotOffset" "180"
+		(property "FT Rotation Offset" "180"
 			(at 0 0 180)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "dda25693-dda4-4163-aba6-d041936fefb8")
+			(uuid "32d2fb99-b1f1-40fb-92f0-634a45901de4")
 			(effects
 				(font
 					(size 1 1)
@@ -2871,12 +2871,12 @@
 				)
 			)
 		)
-		(property "JlcPosOffset" "0,3.07"
+		(property "FT Position Offset" "0,1.2"
 			(at 0 0 180)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "369fbb73-f289-46ab-b732-d3fcc80802c1")
+			(uuid "9141f9c8-52d1-4e53-a8db-6f7519b10e00")
 			(effects
 				(font
 					(size 1 1)
@@ -3096,12 +3096,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C17513"
+		(property "LCSC Part #" "C17513"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "ce6e5044-4714-4d9b-8881-1d81673edfba")
+			(uuid "4a7bf4ec-1380-4d26-90e6-4862baba2352")
 			(effects
 				(font
 					(size 1 1)
@@ -3317,12 +3317,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C17604"
+		(property "LCSC Part #" "C17604"
 			(at 0 0 180)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "d0926288-f50f-4f5d-915f-c4653d2f0b5f")
+			(uuid "1bd7b04f-d5ee-4056-9b4a-4db0e7c9e8fd")
 			(effects
 				(font
 					(size 1 1)
@@ -3538,12 +3538,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C17414"
+		(property "LCSC Part #" "C17414"
 			(at 0 0 90)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "f8e6b3e7-6c46-40db-9dc4-e4ae67bf375a")
+			(uuid "9ea46ade-0d5e-40aa-b21a-14eb39176278")
 			(effects
 				(font
 					(size 1 1)
@@ -3759,12 +3759,12 @@
 				)
 			)
 		)
-		(property "LCSC" "C17604"
+		(property "LCSC Part #" "C17604"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "d6506514-3b1d-48a0-b7e2-4d0b69a87477")
+			(uuid "849f6499-9582-4ba4-bc16-d3924f9b2db6")
 			(effects
 				(font
 					(size 1 1)
@@ -3983,12 +3983,12 @@
 				(justify mirror)
 			)
 		)
-		(property "LCSC" "C7509515"
+		(property "LCSC Part #" "C7509515"
 			(at 0 0 180)
 			(unlocked yes)
 			(layer "B.Fab")
 			(hide yes)
-			(uuid "2f4cbcee-2005-458f-8392-353b9ba274af")
+			(uuid "0562a537-ac36-4409-8f61-d6b733f3e90f")
 			(effects
 				(font
 					(size 1 1)
@@ -4328,12 +4328,12 @@
 				(justify mirror)
 			)
 		)
-		(property "LCSC" "C7509515"
+		(property "LCSC Part #" "C7509515"
 			(at 0 0 180)
 			(unlocked yes)
 			(layer "B.Fab")
 			(hide yes)
-			(uuid "447eec17-1c54-4abc-a9e0-28af95b6d6aa")
+			(uuid "0336f6e6-6f18-4735-8895-f189d9a2c39b")
 			(effects
 				(font
 					(size 1 1)
