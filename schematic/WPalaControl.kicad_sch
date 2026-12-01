@@ -3334,7 +3334,7 @@
 			(uuid "ee5401dc-c3c4-49e9-9b87-28cbaff20534")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "U1")
 					(unit 1)
@@ -3421,7 +3421,7 @@
 			(uuid "d553ea00-1e47-4c79-b68e-2423893cbc9e")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "J2")
 					(unit 1)
@@ -3539,7 +3539,7 @@
 			(uuid "6ca70eb8-1d83-419f-8fe3-a2b11fdeaef2")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "J1")
 					(unit 1)
@@ -3629,7 +3629,7 @@
 			(uuid "a213c6ad-4afc-4b0f-971d-f8eac330cf6f")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "D1")
 					(unit 1)
@@ -3719,7 +3719,7 @@
 			(uuid "e9a2d11b-31d3-428c-aed2-dff5eaf718c3")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "R1")
 					(unit 1)
@@ -3809,7 +3809,7 @@
 			(uuid "f1c41b05-8bcf-4cba-8af8-e406aa85434d")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "R3")
 					(unit 1)
@@ -3899,7 +3899,7 @@
 			(uuid "54f02561-6eb7-48cd-a271-1275ea016078")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "R2")
 					(unit 1)
@@ -3989,7 +3989,7 @@
 			(uuid "8f49d095-525d-4439-badb-1a0e37737259")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "R7")
 					(unit 1)
@@ -4079,7 +4079,7 @@
 			(uuid "0b1c4b3c-8da5-41c3-baf3-87942d3fbb09")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "R6")
 					(unit 1)
@@ -4171,7 +4171,7 @@
 			(uuid "41d08ef4-97af-4c30-b009-63bcc909691a")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "D3")
 					(unit 1)
@@ -4263,7 +4263,7 @@
 			(uuid "fb7e101a-840c-4b08-8a17-8f7b96ab096f")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "C1")
 					(unit 1)
@@ -4355,7 +4355,7 @@
 			(uuid "f8b4af1b-d548-4bc7-85e8-ab619b738972")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "C2")
 					(unit 1)
@@ -4447,7 +4447,7 @@
 			(uuid "b3469cd6-ca5b-4c8b-9ea6-7f30c790edbd")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "R8")
 					(unit 1)
@@ -4537,7 +4537,7 @@
 			(uuid "42c949d0-d5b8-4330-bc47-2d86f78199ca")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "D2")
 					(unit 1)
@@ -4615,7 +4615,7 @@
 			(uuid "b1d2060b-b9a7-4847-ba64-3497cb2b1f0a")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#FLG03")
 					(unit 1)
@@ -4693,7 +4693,7 @@
 			(uuid "e60c0741-1357-44c5-bd07-3f549ef74c09")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#FLG01")
 					(unit 1)
@@ -4783,7 +4783,7 @@
 			(uuid "240f716b-6f32-49b3-a639-57be819f3847")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "R5")
 					(unit 1)
@@ -4860,7 +4860,7 @@
 			(uuid "f39efcbb-87f4-412b-a7b1-4d24d6a32d37")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR02")
 					(unit 1)
@@ -4937,7 +4937,7 @@
 			(uuid "e36d8e08-c3c8-425f-a208-60b0200999b2")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR01")
 					(unit 1)
@@ -5014,7 +5014,7 @@
 			(uuid "2cf95b8a-80b7-44ac-bc19-78af6174b552")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR07")
 					(unit 1)
@@ -5091,7 +5091,7 @@
 			(uuid "d4db990c-e708-4ff6-95e6-001790d003eb")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR010")
 					(unit 1)
@@ -5168,7 +5168,7 @@
 			(uuid "7a1bc8c1-c18c-4bd5-b509-3ea50e4c9696")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR020")
 					(unit 1)
@@ -5245,7 +5245,7 @@
 			(uuid "753b5aa7-8bac-4430-a23f-bce4972d112b")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR09")
 					(unit 1)
@@ -5322,7 +5322,7 @@
 			(uuid "f5b1e6b1-0d7a-4ae3-a18c-0dd9416cb4d9")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR05")
 					(unit 1)
@@ -5432,7 +5432,7 @@
 			(uuid "3137e22a-4fbd-46f5-8d15-874b316ba76e")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "J4")
 					(unit 1)
@@ -5509,7 +5509,7 @@
 			(uuid "00133526-e1fe-4b7d-8e3a-c22a6e063ae8")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR019")
 					(unit 1)
@@ -5586,7 +5586,7 @@
 			(uuid "5182bcf4-4f9e-4746-8202-c076699c610b")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR04")
 					(unit 1)
@@ -5663,7 +5663,7 @@
 			(uuid "88c6663b-4023-41e7-9991-cb52992e2396")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR022")
 					(unit 1)
@@ -5740,7 +5740,7 @@
 			(uuid "4220d72e-06d2-4b82-b07c-ab61fee26ef5")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR011")
 					(unit 1)
@@ -5850,7 +5850,7 @@
 			(uuid "0624c824-ce41-43a4-9409-f38b5bca817e")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "J3")
 					(unit 1)
@@ -5927,7 +5927,7 @@
 			(uuid "43ace99d-9174-429e-ab1f-e0c2432ba11d")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR017")
 					(unit 1)
@@ -6004,7 +6004,7 @@
 			(uuid "a7cda2fa-6508-497f-a0de-d0756dc85120")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR013")
 					(unit 1)
@@ -6082,7 +6082,7 @@
 			(uuid "e0335608-c491-420b-af5b-bae601b44fff")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#FLG02")
 					(unit 1)
@@ -6159,7 +6159,7 @@
 			(uuid "502fd70b-3b5d-4029-85d1-f80faefe06b3")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR018")
 					(unit 1)
@@ -6236,7 +6236,7 @@
 			(uuid "5dc96a4f-35fd-429b-af77-6b2a56c447c8")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR012")
 					(unit 1)
@@ -6313,7 +6313,7 @@
 			(uuid "3f313c0e-6533-4a15-8bd2-2638f5d73fb1")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR014")
 					(unit 1)
@@ -6390,7 +6390,7 @@
 			(uuid "3df0b803-5587-47dd-83a3-8b4628148075")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR015")
 					(unit 1)
@@ -6467,7 +6467,7 @@
 			(uuid "9d1ecde6-0bd7-4947-9780-465e10c43da4")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR03")
 					(unit 1)
@@ -6544,7 +6544,7 @@
 			(uuid "c26acab6-114f-415f-a151-f8770f154209")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR08")
 					(unit 1)
@@ -6621,7 +6621,7 @@
 			(uuid "613f0c71-17ce-4517-80df-6655b166025d")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR021")
 					(unit 1)
@@ -6698,7 +6698,7 @@
 			(uuid "c7396f54-e1f3-4061-a1ef-dab686cf8a54")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR016")
 					(unit 1)
@@ -6775,7 +6775,7 @@
 			(uuid "71f20127-cdff-4fac-b651-7b0e2ca88ba4")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "#PWR06")
 					(unit 1)
@@ -6865,7 +6865,7 @@
 			(uuid "eeaa0483-7ca6-496c-a479-a1c6fad16a38")
 		)
 		(instances
-			(project "WirelessPalaControl"
+			(project "WPalaControl"
 				(path "/7b732a5c-181e-4123-b888-9221491b7bcc"
 					(reference "R4")
 					(unit 1)

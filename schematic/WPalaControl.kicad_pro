@@ -498,7 +498,7 @@
     "pinned_symbol_libs": []
   },
   "meta": {
-    "filename": "WirelessPalaControl.kicad_pro",
+    "filename": "WPalaControl.kicad_pro",
     "version": 3
   },
   "net_settings": {
@@ -599,7 +599,7 @@
     "last_paths": {
       "gencad": "",
       "idf": "",
-      "netlist": "WirelessPalaControl.net",
+      "netlist": "WPalaControl.net",
       "plot": "WPalaControl-gerber/",
       "pos_files": "",
       "specctra_dsn": "",
@@ -737,8 +737,8 @@
     "subpart_id_separator": 0,
     "top_level_sheets": [
       {
-        "filename": "WirelessPalaControl.kicad_sch",
-        "name": "WirelessPalaControl",
+        "filename": "WPalaControl.kicad_sch",
+        "name": "WPalaControl",
         "uuid": "7b732a5c-181e-4123-b888-9221491b7bcc"
       }
     ],

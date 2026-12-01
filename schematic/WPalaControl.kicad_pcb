@@ -153,7 +153,7 @@
 		(property ki_fp_filters "C_*")
 		(path "/00000000-0000-0000-0000-00005dbe758e")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -374,7 +374,7 @@
 		(property ki_fp_filters "LED* LED_SMD:* LED_THT:*")
 		(path "/00000000-0000-0000-0000-00005dbe38db")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -617,7 +617,7 @@
 		(property ki_fp_filters "LED* LED_SMD:* LED_THT:*")
 		(path "/00000000-0000-0000-0000-00005dbe6de7")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -860,7 +860,7 @@
 		(property ki_fp_filters "R_*")
 		(path "/00000000-0000-0000-0000-00005dbe57f8")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -1081,7 +1081,7 @@
 		(property ki_fp_filters "R_*")
 		(path "/00000000-0000-0000-0000-00005dbe6ab3")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -1300,7 +1300,7 @@
 		(property ki_fp_filters "SOIC-8*3.9x4.9mm*P1.27mm*")
 		(path "/00000000-0000-0000-0000-00005dbda3a1")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -1625,7 +1625,7 @@
 		(property ki_fp_filters "TO-???* *_Diode_* *SingleDiode* D_*")
 		(path "/00000000-0000-0000-0000-00005e12036b")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -1905,7 +1905,7 @@
 		(property ki_fp_filters "Connector*:*_1x??_*")
 		(path "/00000000-0000-0000-0000-00005dbdccbf")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -2202,7 +2202,7 @@
 		(property ki_fp_filters "R_*")
 		(path "/00000000-0000-0000-0000-00005dbe6561")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -2423,7 +2423,7 @@
 		(property ki_fp_filters "R_*")
 		(path "/00000000-0000-0000-0000-00005dbe9481")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -2644,7 +2644,7 @@
 		(property ki_fp_filters "C_*")
 		(path "/00000000-0000-0000-0000-00005dbe868e")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -2887,7 +2887,7 @@
 		(property ki_fp_filters "6P4C* RJ13* RJ14*")
 		(path "/00000000-0000-0000-0000-00005dbe0a8d")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -3112,7 +3112,7 @@
 		(property ki_fp_filters "R_*")
 		(path "/00000000-0000-0000-0000-00005dbe4456")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -3333,7 +3333,7 @@
 		(property ki_fp_filters "R_*")
 		(path "/faad16f9-ebd7-422a-b5c9-dc81580ffd0f")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -3554,7 +3554,7 @@
 		(property ki_fp_filters "R_*")
 		(path "/07f36287-5be9-46e0-aa98-d3b80d9c09c9")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -3775,7 +3775,7 @@
 		(property ki_fp_filters "R_*")
 		(path "/00000000-0000-0000-0000-00005dbe4b78")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -3999,7 +3999,7 @@
 		)
 		(path "/71210f49-5dbb-4659-852d-9762839b2609")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
@@ -4344,7 +4344,7 @@
 		)
 		(path "/54b5b7cb-890f-4466-8ed2-e10cfe402aea")
 		(sheetname "/")
-		(sheetfile "WirelessPalaControl.kicad_sch")
+		(sheetfile "WPalaControl.kicad_sch")
 		(units
 			(unit
 				(name "A")
