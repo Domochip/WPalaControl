@@ -25,11 +25,14 @@
   - [Connect it to the stove](#connect-it-to-the-stove)
   - [First boot](#first-boot)
   - [Web interface](#web-interface)
-    - [Status](#status)
-    - [Config](#config)
-      - [System](#system)
+    - [Overview](#overview)
+    - [Settings](#settings)
       - [WiFi](#wifi)
-      - [PalaControl - Home Automation](#palacontrol---home-automation)
+      - [System](#system)
+      - [Stove](#stove)
+      - [Home Automation](#home-automation)
+      - [Backup \& Restore](#backup--restore)
+      - [Maintenance](#maintenance)
     - [Firmware](#firmware)
   - [Use it](#use-it)
     - [HTTP](#http)
@@ -44,7 +47,7 @@
 1. Check that your stove has a [Fumis controller](#stove-compatibility)
 2. Plug the module into the stove with the provided cable (or the [right one](#connect-it-to-the-stove) if you built it yourself)
 3. Connect to the `WPalaControl` Wi-Fi network (password: `password`)
-4. In **Config**, enter your Wi-Fi credentials and save
+4. In **Settings**, enter your Wi-Fi credentials and click **Save & apply**
 5. Open <http://wpalacontrol.local>, then configure MQTT / Home Assistant if needed
 
 ## Stove compatibility
@@ -106,75 +109,95 @@ Once the module is connected to your Wi-Fi network, it is reachable at 👉 <htt
 
 ## Web interface
 
-### Status
+The web interface has three pages (**Overview**, **Settings** and **Firmware**), works on phones and has a light and a dark theme (button at the top right).
 
-<img src="img/status.png" alt="Status page, top" width="400" style="vertical-align: top;"><img src="img/status2.png" alt="Status page, stove values" width="400">
+### Overview
 
-- **System**: module serial number, firmware version, uptime, local time (NTP) and free memory. Logged crashes are listed if any
-- **WiFi**: MAC address, Access Point status (and IP), Station status with connection state, IP, IP source (DHCP or Static IP), BSSID and signal strength (RSSI)
-- **WPalaControl**:
-  - **Stove infos**: the stove SN appears first, then all stove values are refreshed live every "Upload Period" (values that changed are shown in bold)
-  - **Home Automation Status**: protocol, MQTT connection state and result of the last publish
+![Overview page](img/overview.png)
 
-### Config
+- **WiFi signal, Free heap, Uptime, Local time**: main module values at a glance
+- **Device**:
+  - **System**: module serial number, firmware version, timezone and free stack. Logged crashes are shown above, with Download and Clear buttons
+  - **Network**: connection state, SSID and signal, IP address (DHCP or Static IP), MAC address, BSSID, Access Point state and last disconnection reason
+- **Application**:
+  - **Stove**: stove values, refreshed live every "Upload Period" when Home Automation is configured (values that change flash briefly). The stove SN appears first
+  - **Home Automation**: protocol, MQTT connection state, result of the last publish and number of connections
 
-![Config page: System, Backup / Restore, Maintenance and WiFi](img/config.png)
+Values are updated live while the page is open. A module serves live updates to 2 pages at a time: when more are open, the page shows **Too many pages** and tries again automatically.
 
-#### System
+### Settings
 
-- **NTP Timezone**: your timezone, used for the module local time (default: Europe/Paris)
-- **NTP Server**: time server used by the module (IP or DNS name). Leave empty to use `pool.ntp.org` (default)
-- **Web Password**: protects the web interface with a password (user: `admin`). Leave empty to disable authentication (default). The password is never requested from devices connected to the module's own Wi-Fi network (AP mode). The HTTP API used by home automation systems stays reachable without password for compatibility reasons (see [HTTP](#http))
-- **Backup / Restore**:
-  - **Backup**: downloads the configuration in a JSON file named after the module serial number, firmware version and date (e.g. `WPalaControl_1a2b3c4d_3.11.0_20261130-1015.json`). WiFi settings are not included
-  - **Restore**: select a backup file, check the summary of the settings that will be replaced, then confirm. The module restarts with the restored configuration; its WiFi settings are kept as they are
-  - ⚠ The backup contains the **Web Password** (and the MQTT password): keep the file in a safe place. Restoring it also replaces the current Web Password, or removes it if the backup has none
-- **Maintenance**:
-  - **Reboot**: restart the module
-  - **Reset Configuration**: erase all settings (System, WiFi, PalaControl) and restart the module with its default configuration (after a confirmation). The module then starts its own Wi-Fi network (AP mode, see [First boot](#first-boot)) and is reachable at <http://192.168.4.1>
+Settings are grouped into **Device**, **Application** and **Maintenance** (list on the left on wide screens). Changed settings are kept until you click **Save & apply** in the bar at the bottom of the page (or **Discard**).
+
+![Settings page: Device](img/settings-device.png)
 
 #### WiFi
 
-- **SSID & Password**: credentials of your Wi-Fi network. Nearby networks are listed in the dropdown next to the SSID field (strongest signal first)
+- **Network**: nearby networks (strongest signal first). Click one to fill in the SSID
+- **SSID & Password**: credentials of your Wi-Fi network
 - **Hostname**: name of the module on the network
-- **Static IP**: check to use a fixed IP configuration instead of DHCP
-  - **IP, NetMask, Gateway, DNS 1 & 2**: fixed IP configuration (IP is required)
+- **Static IP**: use a fixed IP configuration instead of DHCP
+  - **IP address, Netmask, Gateway, DNS 1 & 2**: fixed IP configuration (IP address is required)
 
 Leave the SSID empty to keep the module in AP mode (reachable at <http://192.168.4.1>).
 
-![Config page: PalaControl](img/configMQTT.png)
+#### System
 
-#### PalaControl - Home Automation
+- **Timezone**: your timezone, used for the module local time (default: Europe/Paris)
+- **NTP server**: time server used by the module (IP or DNS name). Leave empty to use `pool.ntp.org` (default)
+- **Web password**: protects the web interface with a password (user: `admin`). Leave empty to disable authentication (default). The password is never requested from devices connected to the module's own Wi-Fi network (AP mode). The HTTP API used by home automation systems stays reachable without password for compatibility reasons (see [HTTP](#http)). After setting a new password, the page reloads and asks for it
 
-- **Clock synchronization**: keeps the stove clock on time (useful for chrono programs). The stove clock is compared with the module local time (NTP) after boot, then every hour, and set only when it drifts more than 1 minute (daylight saving time changes included)
-- **Type**: enable/disable MQTT communication
-- **Upload Period**: refresh interval of stove information (15 to 300 seconds)
-- **Hostname, Port, Username, Password**: MQTT broker details (username and password are optional)
-- **Base Topic**: prefix of all WPalaControl topics
-- **MQTT Type**: defines MQTT topics and data structure:
+![Settings page: Application](img/settings-application.png)
+
+#### Stove
+
+- **Synchronize stove clock**: keeps the stove clock on time (useful for chrono programs). The stove clock is compared with the module local time (NTP) after boot, then every hour, and set only when it drifts more than 1 minute (daylight saving time changes included)
+
+#### Home Automation
+
+- **Protocol**: enable/disable MQTT communication
+- **Broker, Port, Username, Password**: MQTT broker details (username and password are optional)
+- **Base topic**: prefix of all WPalaControl topics (placeholders: `$sn$`, `$mac$`, `$model$`)
+- **Upload period**: refresh interval of stove information (15 to 300 seconds)
+- **MQTT type**: defines MQTT topics and data structure:
   - **Generic**: raw values under the base topic (e.g. `{baseTopic}/T1` = `20.00`)
   - **Generic JSON**: a JSON per category (e.g. `{baseTopic}/TMPS` = `{"INFO":{"CMD":"GET TMPS","RSP":"OK"},...}`)
   - **Generic Categorized**: raw values under a category topic (e.g. `{baseTopic}/TMPS/T1` = `20.00`)
-- **Home Assistant Discovery**: enable/disable Home Assistant auto-discovery. Discovery data and states are published again when Home Assistant restarts
-  - **0.2° SetPoint step**: Set Point is adjusted in Home Assistant by 0.2°C steps (using `SET+STPF`) instead of 1°C steps (using `SET+SETP`). Only shown if Home Assistant Discovery is enabled and the stove supports it (air stoves)
+- **Home Assistant discovery**: enable/disable Home Assistant auto-discovery. Discovery data and states are published again when Home Assistant restarts
+  - **0.2° setpoint step**: Set Point is adjusted in Home Assistant by 0.2°C steps (using `SET+STPF`) instead of 1°C steps (using `SET+SETP`). Only shown if Home Assistant discovery is enabled and the stove supports it (air stoves)
+
+![Settings page: Maintenance](img/settings-maintenance.png)
+
+#### Backup & Restore
+
+- **Backup**: downloads the configuration in a JSON file named after the module serial number, firmware version and date (e.g. `WPalaControl_1a2b3c4d_4.0.0_20261201-1015.json`). WiFi settings are not included
+- **Restore**: select a backup file, check the summary of the settings that will be replaced, then confirm. The module restarts with the restored configuration; its WiFi settings are kept as they are
+
+> [!WARNING]
+> The backup contains the **Web password** (and the MQTT password): keep the file in a safe place. Restoring it also replaces the current Web password, or removes it if the backup has none.
+
+#### Maintenance
+
+- **Restart**: restart the module
+- **Recovery Mode**: reminder of how to start the module in [Recovery Mode](#recovery-mode)
+- **Reset configuration**: erase all settings (System, WiFi, Application) and restart the module with its default configuration (after a confirmation). The module then starts its own Wi-Fi network (AP mode, see [First boot](#first-boot)) and is reachable at <http://192.168.4.1>
 
 ### Firmware
 
 ![Firmware page](img/firmware.png)
 
-- **Current Firmware**: version installed on the module
-- **Online Update**: latest release published on [GitHub](https://github.com/Domochip/WPalaControl/releases) (version, title, date, summary and link)
-  - **Refresh**: check GitHub again for the latest release
-  - **Update**: download and install the latest release (enabled only if a newer version is available)
-- **Manual Update**: upload a firmware file downloaded from the [releases page](https://github.com/Domochip/WPalaControl/releases)
+- **Installed / Available**: version installed on the module and latest release published on [GitHub](https://github.com/Domochip/WPalaControl/releases), with its title, date, summary and link
+  - **Check again**: check GitHub again for the latest release
+  - **Update**: download and install the latest release (shown as **Up to date** when there is no newer version)
+- **Manual update**: drop a firmware file downloaded from the [releases page](https://github.com/Domochip/WPalaControl/releases), or click to browse
   - Expected file name: `WPalaControl.x.y.z.bin`
   - Older `WirelessPalaControl.*.bin` files are also accepted
 
 > [!CAUTION]
 > Do not power off the module during the update. It reboots automatically when the update is done.
 
-- ℹ️ Online Update requires Internet access from the module (not available in AP mode). If you configured a static IP, make sure Gateway and DNS are set (not needed with DHCP).
-- 🏠 With MQTT and Home Assistant Discovery enabled, a firmware **Update** entity is also available in Home Assistant (checked once a day).
+- ℹ️ Online update requires Internet access from the module (not available in AP mode). If you configured a static IP, make sure Gateway and DNS are set (not needed with DHCP).
+- 🏠 With MQTT and Home Assistant discovery enabled, a firmware **Update** entity is also available in Home Assistant (checked once a day).
 
 ## Use it
 
@@ -214,7 +237,7 @@ Other topics published by the module:
 | Topic | Content |
 | --- | --- |
 | `{baseTopic}/connected` | `0`: not connected / `1`: connected but no communication with the stove / `2`: module and stove connected |
-| `{baseTopic}/Core` | Module status in JSON (manufacturer, model, sn, version, uptime, localtime, freeheap), refreshed every "Upload Period" |
+| `{baseTopic}/Core` | Module status in JSON (manufacturer, model, sn, version, uptime in seconds, localtime, freeheap), refreshed every "Upload Period" |
 | `{baseTopic}/WiFi` | Wi-Fi status in JSON (apmode, stationmode, stationip, bssid, rssi, ...), refreshed every "Upload Period" |
 | `{baseTopic}/App` | WPalaControl status in JSON (MQTT status, last publish result, ...), refreshed every "Upload Period" |
 | `{baseTopic}/update` | Latest available firmware update information |
@@ -309,13 +332,13 @@ Values published automatically every "Upload Period":
 
 | Problem | What to check |
 | --- | --- |
-| Stove SN never appears on the Status page | Use the provided cable. If you built it yourself, check the cable type: **crossed** for hardware V1.x, **straight** for V2.x |
+| Stove SN never appears on the Overview page | Use the provided cable. If you built it yourself, check the cable type: **crossed** for hardware V1.x, **straight** for V2.x |
 | `wpalacontrol.local` does not open | Some devices (e.g. Android, some Windows setups) don't support mDNS: use the module IP address (shown in your router) |
 | Wrong Wi-Fi settings, module unreachable | If it can't connect, the module starts its own access point: connect to it and go to <http://192.168.4.1>. You can also press the RST button 3 times to start in [Recovery Mode](#recovery-mode) |
-| Web Password forgotten | Press the RST button 3 times to start in [Recovery Mode](#recovery-mode): the password is not requested, so you can change it in **Config** → **System** |
+| Web Password forgotten | Press the RST button 3 times to start in [Recovery Mode](#recovery-mode): the password is not requested, so you can change it in **Settings** → **System** |
 | Online Update fails | The module needs Internet access. If you configured a static IP, make sure Gateway and DNS are set (not needed with DHCP) |
-| Nothing published on MQTT | **Status** page → **Home Automation Status** shows the connection state and the last publish result. When the broker can't be reached, the module tries again after 20 seconds, then waits 20 seconds more after each failed attempt (up to 2 minutes) |
-| Stove clock is wrong | Enable **Clock synchronization** in **Config** → **PalaControl** (the NTP server must be reachable: Internet access, or a local server set in **Config** → **System**) |
+| Nothing published on MQTT | **Overview** page → **Home Automation** shows the connection state and the last publish result. When the broker can't be reached, the module tries again after 20 seconds, then waits 20 seconds more after each failed attempt (up to 2 minutes) |
+| Stove clock is wrong | Enable **Synchronize stove clock** in **Settings** → **Stove** (the NTP server must be reachable: Internet access, or a local server set in **Settings** → **System**) |
 
 ## Recovery Mode
 
@@ -337,5 +360,5 @@ Recovery Mode gives you access to the module when you can't reach it normally, w
 
 **Leave Recovery Mode**:
 
-- save any configuration section (e.g. **Config** → **WiFi** or **Config** → **System**), after a confirmation: the module goes back to normal operation immediately (connection to your Wi-Fi network, **Web Password** if set). Reconnect your device to your Wi-Fi network and open the module address
+- save the settings (e.g. **Settings** → **WiFi** or **Settings** → **System**), after a confirmation: the module goes back to normal operation immediately (connection to your Wi-Fi network, **Web Password** if set). Reconnect your device to your Wi-Fi network and open the module address
 - or reboot the module: it starts normally with its stored configuration
