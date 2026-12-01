@@ -275,6 +275,7 @@
                     }
                     fillForm(form, data);
                     options.afterLoad?.(form, data);
+                    entry.savedPassword = form.elements.wp?.value; // web password as loaded (empty: none set)
                     entry.loaded = true;
                     fadeOut(loading);
                 },
@@ -313,6 +314,13 @@
                 if (!confirmed) return;
             }
 
+            // a new web password is asked by the browser for every request the open page sends:
+            // the page reloads instead, so the browser asks for it once
+            const passwordSet = pending.some(entry => {
+                const wp = entry.form.elements.wp;
+                return wp && wp.value !== '' && wp.value !== entry.savedPassword;
+            });
+
             saving = true;
             $('#saveBtn').disabled = true;
             let reconnectUrl = null;
@@ -333,6 +341,10 @@
                     } else if (reconnectUrl) {
                         if (reconnectUrl === location.origin) sessionStorage.setItem('activeTab', '#menuConfig');
                         waitForDevice(reconnectUrl, 30000, 'Applying settings', 'The device is reconnecting to WiFi...');
+                    } else if (passwordSet) {
+                        sessionStorage.setItem('activeTab', '#menuConfig');
+                        notice('Web password set', 'The page reloads: sign in with the user name admin and the new password.');
+                        setTimeout(() => location.reload(), 2500);
                     } else {
                         toast('Settings saved and applied');
                     }
@@ -342,6 +354,7 @@
                 post('/sc' + entry.id, formToJson(entry.form),
                     () => {
                         entry.dirty = false;
+                        entry.savedPassword = entry.form.elements.wp?.value;
                         if (entry.options.redirectUrl) reconnectUrl = entry.options.redirectUrl(entry.form) || location.origin;
                         saveNext();
                     },
