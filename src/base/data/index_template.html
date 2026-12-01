@@ -565,10 +565,13 @@
             };
         }
 
-        // Live / Paused pill: <span class="pill"><span class="dot"></span><span>Waiting</span></span>
-        function setLiveState(pill, isLive) {
-            pill.lastElementChild.textContent = isLive ? 'Live' : 'Paused';
-            pill.className = 'pill' + (isLive ? ' ok live' : '');
+        // Live / Paused / Too many pages pill: <span class="pill"><span class="dot"></span><span>Waiting</span></span>
+        // state: true (live), false (paused) or 'busy' (the device refused this page: too many pages open)
+        function setLiveState(pill, state) {
+            const busy = state === 'busy';
+            pill.lastElementChild.textContent = busy ? 'Too many pages' : state ? 'Live' : 'Paused';
+            pill.className = 'pill' + (busy ? ' warn' : state ? ' ok live' : '');
+            pill.title = busy ? 'The module sends live updates to a few open pages only. Close another page of this module: this one tries again every 20 seconds.' : '';
         }
 
         // Calls fn every ms milliseconds while the browser tab is visible: paused when the tab is hidden,
@@ -592,10 +595,16 @@
 
         // Receives the server-sent events of part id (/statusEvt<id>) as parsed JSON, while the browser tab is visible.
         // livePill (optional) shows the connection state. Returns the cleanup function to return from the part.
+        // The device accepts a few live-update pages only (SSE_SERVER_MAX_CLIENTS) and refuses the next ones:
+        // the page then says so and tries again every 20 seconds.
         function connectEvents(id, onMessage, livePill) {
             let source;
-            const setState = isLive => { if (livePill) setLiveState(livePill, isLive); };
+            let retryTimer = null;
+            let busyToastShown = false;
+            const setState = state => { if (livePill) setLiveState(livePill, state); };
             const close = () => {
+                clearTimeout(retryTimer);
+                retryTimer = null;
                 if (source && source.readyState !== EventSource.CLOSED) source.close();
                 setState(false);
             };
@@ -604,7 +613,17 @@
                 if (source && source.readyState !== EventSource.CLOSED) return;
                 source = new EventSource('/statusEvt' + id);
                 source.addEventListener('open', () => setState(true));
-                source.addEventListener('error', () => setState(false));
+                source.addEventListener('error', () => {
+                    // a lost connection is retried by the browser (CONNECTING), a refused one is closed for good (CLOSED)
+                    if (source.readyState !== EventSource.CLOSED) return setState(false);
+                    setState('busy');
+                    if (!busyToastShown) {
+                        busyToastShown = true;
+                        toast('Live updates: too many pages are open on this module. Close another one, this page tries again automatically.', true);
+                    }
+                    clearTimeout(retryTimer);
+                    retryTimer = setTimeout(() => { retryTimer = null; connect(); }, 20000);
+                });
                 source.addEventListener('message', evt => {
                     setState(true);
                     onMessage(JSON.parse(evt.data));
