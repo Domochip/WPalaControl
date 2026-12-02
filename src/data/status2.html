@@ -57,7 +57,7 @@
     details.all[open] summary svg { transform: rotate(90deg); }
     details.all .kv { margin-top: 12px; grid-template-columns: 1fr 1fr; column-gap: 28px; }
 
-    /* stove not answering: controls disabled, values dimmed */
+    /* stove not answered yet, or not answering: controls disabled, values dimmed */
     .nostove .thermo button, .nostove .thermo select, .nostove .ctl-list button, .nostove .ctl-list input { pointer-events: none; opacity: .45; }
     .nostove .dial, .nostove #stoveValues dd, .nostove .big-status { opacity: .45; }
     @media (max-width: 760px) { details.all .kv { grid-template-columns: 1fr; } }
@@ -154,6 +154,7 @@
     $('#appTitle').firstChild.textContent = 'Stove ';
 
     const age = ageLabel($('#lastRefresh', root));
+    root.classList.add('nostove'); // until the stove answered (see parseLiveData)
 
     // -- Stove commands -------------------------------------------------------------
 
@@ -184,6 +185,11 @@
 
     let stove = null;   // what the stove has, see describeStove
     let values = {};    // last value of each key received from the stove
+    // Kept in memory while the page is open, shared by the tabs (cleared by a page reload):
+    //   stdt                : GET STDT answer, the stove description (doesn't change), also used by the Chrono tab
+    //   alls, values, fine  : what the previous visit of the Overview knew (GET ALLS answer, values, fine setpoint option):
+    //                         coming back from another tab shows the stove cards right away, while they are loaded again
+    const kept = window.stoveKept ??= {};
 
     function describeStove(stdt, alls) {
         const hydro = [2, 4, 6].includes(stdt.STOVETYPE);
@@ -462,16 +468,18 @@
             fadeOut($('#l', root));
             if (alls.SUCCESS !== true) return parseLiveData(alls);
             if (!stove) {
+                kept.alls = alls.DATA;
                 stove = describeStove(stdt, alls.DATA);
                 buildControls();
             }
             parseLiveData({ ...alls, DATA: liveNames(alls.DATA) });
             counters();
         }, failed);
-        if (stove) return allStatus();
+        if (stove || kept.stdt) return allStatus(kept.stdt); // stove description already read (here or by the Chrono tab)
         getJSON('/cgi-bin/sendmsg.lua?cmd=GET+STDT', stdt => {
             if (load !== stoveLoad) return;
             if (stdt.SUCCESS !== true) { parseLiveData(stdt); fadeOut($('#l', root)); return; }
+            kept.stdt = stdt.DATA;
             allStatus(stdt.DATA);
         }, failed);
     }
@@ -484,21 +492,32 @@
             $('#lastPublish', root).className = 'pill ' + (status.hamqttlastpublish === 'OK' ? 'ok' : 'err');
     }
 
+    // back on the Overview: the stove as it was at the previous visit, until its values are loaded again (Loading... shown meanwhile)
+    if (kept.alls) {
+        fineSetPoint = kept.fine;
+        stove = describeStove(kept.stdt, kept.alls);
+        buildControls();
+        showValues(kept.values);
+        loadStove(); // no need to wait for the configuration: the stove is already described
+    }
+
     // status values (/gs2 or SSE event, both send the full status) are displayed with data-k / data-show
     loadStatus(root, id, { afterLoad: colorPills });
 
-    // protocol name and fine setpoint option come from the configuration (haproto 0:Disabled, 1:MQTT)
+    // protocol name and fine setpoint option come from the configuration (haproto 0:Disabled, 1:MQTT),
+    // the first stove load waits for it (the fine setpoint option is part of the stove description)
     getJSON('/gc' + id,
         config => {
             config ??= {};
             $('#haproto', root).textContent = ['Disabled', 'MQTT'][config.haproto] ?? config.haproto;
             $('#liveHint', root).hidden = config.haproto > 0;
             fineSetPoint = !!config.hamhassfsp;
-            loadStove();
+            if (!kept.alls) loadStove();
+            else if (stove) stove.fine = fineSetPoint && kept.stdt.FLUID === 0; // option changed in the settings meanwhile
         },
         () => {
             showError($('#haproto', root));
-            loadStove();
+            if (!kept.alls) loadStove();
         }
     );
 
@@ -520,6 +539,7 @@
         stopEvents();
         stoveLoad++; // stops a stove values load in progress
         clearTimeout(spEditing);
+        if (stove) Object.assign(kept, { values, fine: fineSetPoint });
         age.stop();
     };
 </script>

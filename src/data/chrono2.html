@@ -29,8 +29,9 @@
     .chrono-off .tl i { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 35%, transparent) 0 5px, color-mix(in srgb, var(--c) 12%, transparent) 5px 10px); box-shadow: inset 0 0 0 1.5px var(--c); opacity: 1; }
     .chrono-off .tl .now { display: none; }
     @media (max-width: 760px) { .off-note { flex-wrap: wrap; } }
-    .save-row { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 4px; }
-    .save-row span { font-size: 13px; color: var(--muted); margin-right: auto; }
+    /* shown but inactive until the stove answered (empty on the first visit, the previous visit's chrono after) */
+    /* card contents greyed out, titles kept (Loading..., read time), like the Overview; the title buttons are contents */
+    #chronoMain[inert], #chronoBody[inert] :is(.card-b, .off-note, .card-h .btn) { opacity: .5; transition: opacity .2s; }
     @media (max-width: 760px) {
         .day { grid-template-columns: 1fr 1fr 1fr; }
         .day b, .day .tl { grid-column: 1 / -1; }
@@ -46,7 +47,7 @@
 
 <div class="card">
     <div class="card-h"><h2>Chrono<span id="l" class="ld">Loading...</span></h2><span class="sub" id="readAt"></span></div>
-    <div class="card-b">
+    <div class="card-b" id="chronoMain" inert>
         <label class="switch"><span class="txt"><b>Chrono enabled</b><span>The stove follows the weekly schedule below</span></span><input type="checkbox" id="chronoOn" disabled></label>
         <!-- the schedule runs on the stove clock -->
         <div class="clock">
@@ -60,7 +61,7 @@
     </div>
 </div>
 
-<div id="chronoBody" style="display:grid;gap:16px" hidden>
+<div id="chronoBody" style="display:grid;gap:16px" inert>
     <div class="off-note">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>
         <div class="t"><b>Chrono is off:</b> the stove doesn't follow this schedule. You can still edit and save it, it is used as soon as Chrono is turned on.</div>
@@ -82,11 +83,6 @@
                 <div class="day hd"><span>Day</span><span>Slot 1</span><span>Slot 2</span><span>Slot 3</span><div class="tl-scale"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div></div>
             </div>
         </div>
-    </div>
-    <div class="save-row">
-        <span id="saveInfo">Changes are sent to the stove only when saved.</span>
-        <button type="button" class="btn ghost" id="discard" disabled>Discard</button>
-        <button type="button" class="btn primary" id="save" disabled>Save to stove</button>
     </div>
 </div>
 
@@ -129,6 +125,11 @@
     let edited = null;  // as shown on the page
     let limits = { min: 7, max: 40 };
     const clone = c => JSON.parse(JSON.stringify(c));
+    // Kept in memory while the page is open, shared by the tabs (see stoveKept in the Overview):
+    //   stdt             : GET STDT answer (setpoint limits)
+    //   chrono, chronoAt : the chrono as the previous visit of this tab left it (saved), and when it was read from the stove:
+    //                      coming back to the tab shows it right away, while it is read again
+    const kept = window.stoveKept ??= {};
 
     function fromCHRD(d) {
         return {
@@ -156,8 +157,8 @@
             row.querySelectorAll('select').forEach(sel => sel.value = edited.week[d][sel.dataset.s]);
             $('#week', root).append(row);
         });
-        $('#chronoOn', root).checked = edited.on;
-        $('#chronoBody', root).classList.toggle('chrono-off', !edited.on);
+        $('#chronoOn', root).checked = !!edited.on;
+        $('#chronoBody', root).classList.toggle('chrono-off', edited.on === false); // null: not read yet
         drawTimelines();
         updateDirty();
     }
@@ -192,9 +193,7 @@
     }
     function updateDirty() {
         const { progs, slots } = changes();
-        const count = progs.length + slots.length;
-        $('#save', root).disabled = $('#discard', root).disabled = !count;
-        $('#saveInfo', root).textContent = count ? `${count} unsaved change${count > 1 ? 's' : ''}` : 'Changes are sent to the stove only when saved.';
+        setUnsaved(progs.length + slots.length);
     }
 
     $('#chronoBody', root).addEventListener('input', evt => {
@@ -208,15 +207,13 @@
         edited.week = edited.week.map(() => [...edited.week[0]]);
         buildTables();
     });
-    $('#discard', root).addEventListener('click', () => { edited = clone(saved); buildTables(); });
 
-    // Save: one SET CPRD per changed program, then one SET CDAY per changed day slot, one after the other
-    $('#save', root).addEventListener('click', async () => {
+    // Save (save bar of the page, like the Settings): one SET CPRD per changed program, then one SET CDAY per changed day slot,
+    // one after the other. Stops at the first refused command (toast), what was saved before stays saved.
+    async function save() {
         const invalid = $('#chronoBody', root).querySelector('input:invalid');
         if (invalid) { invalid.reportValidity(); return; }
         const { progs, slots } = changes();
-        $('#save', root).disabled = $('#discard', root).disabled = true;
-        $('#saveInfo', root).textContent = 'Saving...';
         for (const i of progs) {
             const [start, stop, setp] = edited.progs[i];
             const r = await stoveCmdAsync(`SET CPRD ${i + 1} ${setp} ${start.replace(':', ' ')} ${stop.replace(':', ' ')}`);
@@ -230,7 +227,8 @@
         }
         updateDirty();
         toast('Chrono saved to the stove');
-    });
+    }
+    const setUnsaved = saveBar({ name: 'Chrono', save, discard: () => { edited = clone(saved); buildTables(); } });
 
     // "Turn Chrono on" of the Chrono off note: same as the switch
     $('#turnOn', root).addEventListener('click', () => { const sw = $('#chronoOn', root); sw.checked = true; sw.dispatchEvent(new Event('change')); });
@@ -304,26 +302,50 @@
             $('#chronoErrorTitle', root).textContent = f.title ? f.title + '.' : 'Chrono not available:';
             $('#chronoErrorMsg', root).textContent = f.advice;
         };
-        stoveCmd('GET STDT', stdt => {
+        // setpoint limits from the stove description (GET STDT), read once and kept in memory for the tabs
+        const description = done => kept.stdt ? done() : stoveCmd('GET STDT', stdt => {
             if (current !== loading) return;
             if (!stdt.SUCCESS) return notAvailable(stdt); // no need to wait for GET CHRD to fail too
-            limits = { min: stdt.DATA.SPLMIN, max: stdt.DATA.SPLMAX };
+            kept.stdt = stdt.DATA;
+            done();
+        });
+        description(() => {
+            limits = { min: kept.stdt.SPLMIN, max: kept.stdt.SPLMAX };
             stoveCmd('GET CHRD', r => {
                 if (current !== loading) return;
                 if (r.SUCCESS !== true) return notAvailable(r);
                 fadeOut($('#l', root));
-                saved = fromCHRD(r.DATA);
-                edited = clone(saved);
+                const read = fromCHRD(r.DATA);
+                kept.chronoAt = new Date().toLocaleTimeString();
+                $('#readAt', root).textContent = 'read from the stove at ' + kept.chronoAt;
+                if (JSON.stringify(read) !== JSON.stringify(saved)) {
+                    saved = read;
+                    edited = clone(saved);
+                    buildTables();
+                }
                 $('#chronoOn', root).disabled = false;
-                $('#chronoBody', root).hidden = false;
-                $('#readAt', root).textContent = 'read from the stove at ' + new Date().toLocaleTimeString();
-                buildTables();
+                $('#chronoMain', root).inert = $('#chronoBody', root).inert = false;
                 loadClocks();
             });
         });
     }
     $('#retry', root).addEventListener('click', load);
+
+    // Until the stove answered, the programs and week are shown inactive: as the previous visit of this tab left them,
+    // or empty on the first visit
+    if (kept.chrono && kept.stdt) {
+        limits = { min: kept.stdt.SPLMIN, max: kept.stdt.SPLMAX };
+        saved = clone(kept.chrono);
+        edited = clone(saved);
+        $('#readAt', root).textContent = 'read from the stove at ' + kept.chronoAt;
+    }
+    else edited = { on: null, progs: Array.from({ length: 6 }, () => ['', '', '']), week: Array.from({ length: 7 }, () => [0, 0, 0]) };
+    buildTables();
     load();
 
-    return () => { loading++; };
+    // leaving the tab: stops a load in progress, keeps the chrono for the next visit (unsaved edits are dropped)
+    return () => {
+        loading++;
+        if (saved) kept.chrono = saved;
+    };
 </script>
