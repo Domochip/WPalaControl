@@ -1056,24 +1056,6 @@ main {
     color: var(--muted);
 }
 
-.file-chip {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 14px;
-    padding: 10px 14px;
-    border: 1px solid var(--line);
-    border-radius: 11px;
-}
-
-.file-chip .nm {
-    flex: 1;
-    font-family: var(--mono);
-    font-size: 13.5px;
-    overflow-wrap: anywhere;
-}
-
 /* -- Save bar, overlay, toasts --------------------------------------------- */
 
 .savebar {

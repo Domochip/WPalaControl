@@ -35,13 +35,8 @@
             <b>Drop a firmware file here</b>
             <span>or click to browse · <span class="mono" id="expectedName"></span> expected</span>
         </label>
-        <div class="file-chip" id="fileChip" hidden>
-            <span class="nm" id="fileName"></span>
-            <span class="pill ok">Valid</span>
-            <button type="submit" id="uploadButton" class="btn primary sm">Flash</button>
-        </div>
-        <!-- manual upload progress -->
-        <div class="progress" id="uploadProgress" hidden style="padding:14px 0 0">
+        <!-- manual upload progress, shown in place of the drop zone -->
+        <div class="progress" id="uploadProgress" hidden>
             <div class="bar"><i></i></div>
             <div class="lbl"><span class="txt"></span><span class="pct">0%</span></div>
         </div>
@@ -146,13 +141,11 @@
         busy = true;
         $('#refreshButton', root).disabled = true;
         $('#updateButton', root).disabled = true;
-        $('#uploadButton', root).disabled = true;
     }
 
     function resetButtons() {
         busy = false;
         $('#refreshButton', root).disabled = false;
-        $('#uploadButton', root).disabled = false;
 
         const installedVersion = $('[data-k="installed_version"]', root).textContent;
         const latestVersion = $('[data-k="latest_version"]', root).textContent;
@@ -281,21 +274,54 @@
             });
     });
 
-    // Manual update: file chosen by click or drag & drop, checked by name, then uploaded
+    // Manual update: file chosen by click or drag & drop, checked by name, confirmed in a dialog, then uploaded
+    // (the upload progress replaces the drop zone)
     const fileInput = $('#firmwareFile', root);
     const drop = $('#drop', root);
 
-    function pickFile() {
+    async function pickFile() {
         const file = fileInput.files[0];
-        $('#fileChip', root).hidden = true;
-        if (!file) return;
+        if (!file || busy) return;
         if (!isValidFirmwareFile(file)) {
             toast(`${file.name} is not a firmware for ${model} (${model}.1.2.3.bin expected)`, true);
             fileInput.value = '';
             return;
         }
-        $('#fileName', root).textContent = `${file.name} · ${Math.round(file.size / 1024)} KB`;
-        $('#fileChip', root).hidden = false;
+        // version and target from the file name: WBase.esp32.1.2.3.bin
+        const version = (/\.(\d+\.\d+\.\d+)/.exec(file.name) || [])[1] || '';
+        const confirmed = await confirmFlash('Flash firmware file', version, [
+            ['File', file.name],
+            ['Size', Math.round(file.size / 1024) + ' KB'],
+            // file name: Model[.esp32].x.y.z[.dev][.debug].bin (see pio_pre_define_PROGNAME.py)
+            ['Build', (/\.esp32/i.test(file.name) ? 'ESP32' : 'ESP8266')
+                + (/\.dev(\.|$)/i.test(file.name) ? ' · developer' : '')
+                + (/\.debug(\.|$)/i.test(file.name) ? ' · debug' : '')],
+        ], 'Flash');
+        if (!confirmed || busy) {
+            fileInput.value = ''; // the same file can be chosen again
+            return;
+        }
+        disableAllButtons();
+        drop.hidden = true;
+        showProgress(uploadProgress, 'Uploading firmware...', 0);
+
+        post('/fw',
+            new FormData($('#f', root)),
+            () => {
+                waitForDevice(location.origin, 60000, 'Flashing firmware', 'Upload complete, the device is rebooting...');
+            },
+            (responseText) => {
+                hideProgress(uploadProgress);
+                drop.hidden = false;
+                toast(responseText || 'Upload failed', true); // firmware message already reads "Update failed: <reason>"
+                fileInput.value = '';
+                resetButtons();
+            },
+            30000,
+            function (evt) {
+                if (evt.lengthComputable) showProgress(uploadProgress, 'Uploading firmware...', Math.round((evt.loaded / evt.total) * 100));
+            }
+        );
     }
 
     fileInput.addEventListener('change', pickFile);
@@ -314,41 +340,5 @@
     });
     // no new file while an update or upload is running
     drop.addEventListener('click', evt => { if (busy) evt.preventDefault(); });
-
-    $("#f", root).addEventListener('submit', async (evt) => {
-        evt.preventDefault();
-        const file = fileInput.files[0];
-        if (busy || !file) return;
-        // version and target from the file name: WBase.esp32.1.2.3.bin
-        const version = (/\.(\d+\.\d+\.\d+)/.exec(file.name) || [])[1] || '';
-        const confirmed = await confirmFlash('Flash firmware file', version, [
-            ['File', file.name],
-            ['Size', Math.round(file.size / 1024) + ' KB'],
-            // file name: Model[.esp32].x.y.z[.dev][.debug].bin (see pio_pre_define_PROGNAME.py)
-            ['Build', (/\.esp32/i.test(file.name) ? 'ESP32' : 'ESP8266')
-                + (/\.dev(\.|$)/i.test(file.name) ? ' · developer' : '')
-                + (/\.debug(\.|$)/i.test(file.name) ? ' · debug' : '')],
-        ], 'Flash');
-        if (!confirmed || busy) return;
-        disableAllButtons();
-        showProgress(uploadProgress, 'Uploading firmware...', 0);
-
-        post('/fw',
-            new FormData($('#f', root)),
-            () => {
-                waitForDevice(location.origin, 60000, 'Flashing firmware', 'Upload complete, the device is rebooting...');
-            },
-            (responseText) => {
-                hideProgress(uploadProgress);
-                toast(responseText || 'Upload failed', true); // firmware message already reads "Update failed: <reason>"
-                $('#f', root).reset();
-                $('#fileChip', root).hidden = true;
-                resetButtons();
-            },
-            30000,
-            function (evt) {
-                if (evt.lengthComputable) showProgress(uploadProgress, 'Uploading firmware...', Math.round((evt.loaded / evt.total) * 100));
-            }
-        );
-    });
+    $('#f', root).addEventListener('submit', evt => evt.preventDefault());
 </script>
