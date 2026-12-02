@@ -340,6 +340,7 @@
 
     // a target change is sent 0.8 s after the last click / drag, so several clicks make one command
     function changeSetpoint(v) {
+        if (!stove?.hasSetPoint || sp === null) return; // stove (or its setpoint) not loaded yet
         sp = clampSp(v);
         drawTemp();
         showState();
