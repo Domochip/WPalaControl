@@ -493,6 +493,7 @@ main {
 .pill.ok { background: var(--ok-soft); color: var(--ok); }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .pill.err { background: var(--err-soft); color: var(--err); }
+.pill.click { cursor: pointer; }
 
 .dot {
     width: 7px;
@@ -563,6 +564,12 @@ main {
 .lv.flash {
     background: var(--accent-soft);
     transition: none;
+}
+
+/* live updates paused (see connectEvents): values are dimmed, their ages are frozen */
+[data-part].stale .kv dd,
+[data-part].stale .lv .v {
+    opacity: .45;
 }
 
 /* -- Alert card ------------------------------------------------------------ */

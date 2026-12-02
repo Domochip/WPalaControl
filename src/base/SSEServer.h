@@ -20,6 +20,7 @@ class SSEServer
 private:
 #if SSE_SERVER_ENABLED
     WiFiClient _clients[SSE_SERVER_MAX_CLIENTS];
+    unsigned long _subscribedMillis[SSE_SERVER_MAX_CLIENTS]; // when each client subscribed: the oldest is replaced when all slots are used
 
     void handleSubscription(WebServer &server);
     void forEach(std::function<void(WiFiClient &, uint8_t)> action);

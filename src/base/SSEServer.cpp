@@ -21,9 +21,26 @@ void SSEServer::handleSubscription(WebServer &server)
         while (subPos < SSE_SERVER_MAX_CLIENTS && _clients[subPos])
             subPos++;
 
-        // If there is no more slot available
+        // If there is no more slot available, the newest page wins: replace the oldest subscription
+        // the replaced page is told so it doesn't reconnect by itself
         if (subPos == SSE_SERVER_MAX_CLIENTS)
-            return server.send(500);
+        {
+            subPos = 0;
+            for (uint8_t i = 1; i < SSE_SERVER_MAX_CLIENTS; i++)
+                if (millis() - _subscribedMillis[i] > millis() - _subscribedMillis[subPos])
+                    subPos = i;
+
+            _clients[subPos].print(F("event: replaced\ndata: {}\n\n"));
+#ifdef ESP8266
+            _clients[subPos].flush(50); // let the event leave before closing (ESP32 sends it right away)
+#endif
+            _clients[subPos].stop();
+
+#if DEVELOPPER_MODE
+            LOG_SERIAL_PRINTF_P(PSTR("statusSSEHandler - client #%d replaced by a newer page\n"), subPos);
+#endif
+        }
+        _subscribedMillis[subPos] = millis();
     }
 
     // create/update subscription

@@ -1,6 +1,6 @@
 #ifndef Version_h
 #define Version_h
 
-#define BASE_VERSION "3.0.0"
+#define BASE_VERSION "3.1.0"
 
 #endif

@@ -549,12 +549,12 @@
             }
         }
 
-        // "updated just now" / "updated 12s ago" in el, refreshed every second.
+        // "updated just now" / "updated 12s ago" in el, refreshed every second (frozen while live updates are paused).
         // Returns { touch() : call on each update, stop() : call when leaving the page }
         function ageLabel(el) {
             let last = 0;
             const show = () => {
-                if (!last) return;
+                if (!last || el.closest('.stale')) return;
                 const seconds = Math.floor((Date.now() - last) / 1000);
                 el.textContent = seconds < 2 ? 'updated just now' : `updated ${seconds}s ago`;
             };
@@ -565,13 +565,13 @@
             };
         }
 
-        // Live / Paused / Too many pages pill: <span class="pill"><span class="dot"></span><span>Waiting</span></span>
-        // state: true (live), false (paused) or 'busy' (the device refused this page: too many pages open)
+        // Live / Paused pill: <span class="pill"><span class="dot"></span><span>Waiting</span></span>
+        // state: true (live), false (paused) or 'replaced' (a newer page of this module took the live updates: click to resume)
         function setLiveState(pill, state) {
-            const busy = state === 'busy';
-            pill.lastElementChild.textContent = busy ? 'Too many pages' : state ? 'Live' : 'Paused';
-            pill.className = 'pill' + (busy ? ' warn' : state ? ' ok live' : '');
-            pill.title = busy ? 'The module sends live updates to a few open pages only. Close another page of this module: this one tries again every 20 seconds.' : '';
+            const replaced = state === 'replaced';
+            pill.lastElementChild.textContent = state === true ? 'Live' : 'Paused';
+            pill.className = 'pill' + (replaced ? ' warn click' : state ? ' ok live' : '');
+            pill.title = replaced ? 'The module sends live updates to a few pages only, and a newer page took them. Click to resume here.' : '';
         }
 
         // Calls fn every ms milliseconds while the browser tab is visible: paused when the tab is hidden,
@@ -594,14 +594,22 @@
         }
 
         // Receives the server-sent events of part id (/statusEvt<id>) as parsed JSON, while the browser tab is visible.
-        // livePill (optional) shows the connection state. Returns the cleanup function to return from the part.
-        // The device accepts a few live-update pages only (SSE_SERVER_MAX_CLIENTS) and refuses the next ones:
-        // the page then says so and tries again every 20 seconds.
-        function connectEvents(id, onMessage, livePill) {
+        // livePill (optional) shows the connection state. onReconnect (optional) is called each time the connection
+        // opens again (tab shown again, resumed, network back): the part reloads the values it missed meanwhile.
+        // Returns the cleanup function to return from the part.
+        // The device sends live updates to a few pages only (SSE_SERVER_MAX_CLIENTS): a new page replaces the oldest one,
+        // which then shows "Paused" until it is clicked or its tab is shown again.
+        // While not live, the part has the "stale" class: its values are dimmed and their ages stop counting.
+        function connectEvents(id, onMessage, livePill, onReconnect) {
             let source;
             let retryTimer = null;
-            let busyToastShown = false;
-            const setState = state => { if (livePill) setLiveState(livePill, state); };
+            let opened = false;   // the connection already opened once (the next openings are reconnections)
+            let replaced = false; // a newer page took the live updates
+            const part = livePill?.closest('[data-part]');
+            const setState = state => {
+                if (livePill) setLiveState(livePill, state);
+                part?.classList.toggle('stale', state !== true);
+            };
             const close = () => {
                 clearTimeout(retryTimer);
                 retryTimer = null;
@@ -611,18 +619,26 @@
             const connect = () => {
                 if (!window.EventSource || document.hidden) return;
                 if (source && source.readyState !== EventSource.CLOSED) return;
+                replaced = false;
                 source = new EventSource('/statusEvt' + id);
-                source.addEventListener('open', () => setState(true));
+                source.addEventListener('open', () => {
+                    setState(true);
+                    if (opened) onReconnect?.();
+                    opened = true;
+                });
                 source.addEventListener('error', () => {
-                    // a lost connection is retried by the browser (CONNECTING), a refused one is closed for good (CLOSED)
-                    if (source.readyState !== EventSource.CLOSED) return setState(false);
-                    setState('busy');
-                    if (!busyToastShown) {
-                        busyToastShown = true;
-                        toast('Live updates: too many pages are open on this module. Close another one, this page tries again automatically.', true);
-                    }
+                    if (replaced) return;
+                    setState(false);
+                    // a lost connection is retried by the browser (CONNECTING), a refused one (error answer) is closed for good
+                    if (source.readyState !== EventSource.CLOSED) return;
                     clearTimeout(retryTimer);
                     retryTimer = setTimeout(() => { retryTimer = null; connect(); }, 20000);
+                });
+                // a newer page took the live updates: stop here (no automatic reconnection, it would take them back)
+                source.addEventListener('replaced', () => {
+                    replaced = true;
+                    source.close();
+                    setState('replaced');
                 });
                 source.addEventListener('message', evt => {
                     setState(true);
@@ -630,11 +646,14 @@
                 });
             };
             const onVisibilityChange = () => document.hidden ? close() : connect();
+            const onPillClick = () => { if (replaced) connect(); };
 
             document.addEventListener('visibilitychange', onVisibilityChange);
+            livePill?.addEventListener('click', onPillClick);
             connect();
             return () => {
                 document.removeEventListener('visibilitychange', onVisibilityChange);
+                livePill?.removeEventListener('click', onPillClick);
                 close();
             };
         }
