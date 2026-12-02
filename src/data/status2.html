@@ -346,6 +346,8 @@
         showState();
         clearTimeout(spEditing);
         spEditing = setTimeout(() => {
+            if (dragging) return; // the button is still held on the scale: sent when it is released
+            if (sp === Number(values.SETP)) { spEditing = null; return; } // back to the stove value: nothing to send
             stoveCmd(stove.fine ? 'SET STPF ' + sp.toFixed(1) : 'SET SETP ' + sp, response => {
                 spEditing = null;
                 if (response.SUCCESS) showValues(response.DATA);
@@ -356,20 +358,36 @@
     $('#spUp', root).addEventListener('click', () => changeSetpoint(sp + step()));
     $('#spDown', root).addEventListener('click', () => changeSetpoint(sp - step()));
 
-    // drag on the scale
+    // drag on the scale: the target follows the pointer, nothing is sent until the button is released
+    let dragging = false;
     (function () {
         const scale = $('#scale', root);
-        let dragging = false;
         const fromEvent = evt => {
             const r = scale.getBoundingClientRect();
             sp = clampSp(stove.min + (evt.clientX - r.left) / r.width * (stove.max - stove.min));
             drawTemp();
+            showState();
             clearTimeout(spEditing);
             spEditing = -1; // dragging: not sent yet
         };
-        scale.addEventListener('pointerdown', evt => { if (!stove?.hasSetPoint || sp === null) return; dragging = true; scale.setPointerCapture(evt.pointerId); fromEvent(evt); });
-        scale.addEventListener('pointermove', evt => dragging && fromEvent(evt));
-        scale.addEventListener('pointerup', () => { if (!dragging) return; dragging = false; changeSetpoint(sp); });
+        // end of the drag, however it ends (released, released outside the page, capture lost, cancelled): send the new target
+        const release = () => {
+            if (!dragging) return;
+            dragging = false;
+            changeSetpoint(sp);
+        };
+        scale.addEventListener('pointerdown', evt => {
+            if (!stove?.hasSetPoint || sp === null || evt.button !== 0) return;
+            dragging = true;
+            scale.setPointerCapture(evt.pointerId);
+            fromEvent(evt);
+        });
+        scale.addEventListener('pointermove', evt => {
+            if (!dragging) return;
+            if (evt.pointerType === 'mouse' && !(evt.buttons & 1)) return release(); // button released without a pointerup
+            fromEvent(evt);
+        });
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) scale.addEventListener(type, release);
     })();
 
     // -- On / Off, power, fans ------------------------------------------------------------
