@@ -34,7 +34,7 @@
 
     const age = ageLabel($('#lastRefresh', root));
 
-    // Displays stove values (from GET SERN or an SSE event) as tiles (see the live data helpers in index_template.html).
+    // Displays stove values (from a GET command or an SSE event) as tiles (see the live data helpers in index_template.html).
     // A failed command shows its message instead.
     function parseLiveData(response) {
         if (response.SUCCESS !== true) {
@@ -70,25 +70,43 @@
         }
     );
 
-    getJSON("/cgi-bin/sendmsg.lua?cmd=GET+SERN",
-        parseLiveData,
-        function () {
-            parseLiveData({ SUCCESS: false, INFO: { MSG: 'request failed' } });
-        }
-    );
+    // stove values right away, then live updates every upload period: SN, then the commands of each upload (publishTick),
+    // one after the other, so the tiles have the same names and order as the live updates.
+    // A new load (reconnection) or leaving the page stops the previous one; a failed command stops it too (stove not answering).
+    const stoveCommands = ['SERN', 'STAT', 'TMPS', 'FAND', 'CNTR', 'TIME', 'SETP', 'POWR', 'DPRS'];
+    let stoveLoad = 0;
+    function loadStoveValues(index = 0, load = ++stoveLoad) {
+        if (load !== stoveLoad || index >= stoveCommands.length) return;
+        getJSON("/cgi-bin/sendmsg.lua?cmd=GET+" + stoveCommands[index],
+            response => {
+                if (load !== stoveLoad) return;
+                parseLiveData(response);
+                if (response.SUCCESS === true) loadStoveValues(index + 1, load);
+            },
+            function () {
+                if (load === stoveLoad) parseLiveData({ SUCCESS: false, INFO: { MSG: 'request failed' } });
+            }
+        );
+    }
+    loadStoveValues();
 
-    // live updates while the page is shown: status update (no SUCCESS key) or stove values
+    // live updates while the page is shown: status update (no SUCCESS key) or stove values;
+    // after a reconnection (tab shown again, resumed), the values missed meanwhile are loaded again
     const stopEvents = connectEvents(id, msg => {
         if (!('SUCCESS' in msg)) {
             fillStatus(root, msg);
             colorPills(msg);
         }
         else parseLiveData(msg);
-    }, $('#liveState', root));
+    }, $('#liveState', root), () => {
+        loadStatus(root, id, { afterLoad: colorPills });
+        loadStoveValues();
+    });
 
     // cleanup called by unloadPage() when leaving this page
     return function () {
         stopEvents();
+        stoveLoad++; // stops a stove values load in progress
         age.stop();
     };
 </script>
