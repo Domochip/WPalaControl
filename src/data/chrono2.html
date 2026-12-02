@@ -40,7 +40,7 @@
 
 <div class="card alert" id="chronoError" hidden>
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
-    <div class="t"><b>Chrono not available</b> <span id="chronoErrorMsg"></span>. The stove did not answer, or it has no chrono.</div>
+    <div class="t"><b id="chronoErrorTitle"></b> <span id="chronoErrorMsg"></span></div>
     <button type="button" class="btn sm" id="retry">Retry</button>
 </div>
 
@@ -98,16 +98,26 @@
     const COLORS = ['#2f6fed', '#17a35a', '#d9822b', '#7a5af8', '#d64545', '#1aa3b8'];
     const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-    // Sends a command to the stove, calls done(response).
+    // Why a stove command failed, worded the same on every page: { title, advice }.
+    // RSP TIMEOUT: the module answered but the stove didn't; noModule: the module itself didn't answer (request failed)
+    function stoveFailure(response) {
+        if (response.noModule) return { title: 'Module not answering', advice: 'Check that it is powered and connected to the WiFi.' };
+        if (response.INFO?.RSP === 'TIMEOUT') return { title: 'Stove not answering', advice: 'Check the cable and that the stove is powered.' };
+        return { title: null, advice: response.INFO?.MSG || 'Command refused' };
+    }
+    // short form for toasts and value rows: "stove not answering", "module not answering" or the stove message
+    const failureText = response => { const f = stoveFailure(response); return f.title ? f.title.toLowerCase() : f.advice; };
+
+    // Sends a command to the stove, calls done(response) ({ SUCCESS: false, noModule: true } when the module didn't answer).
     // A refused or failed change (SET, CMD) shows a toast; failed reads (GET) are shown by the page itself
     function stoveCmd(cmd, done) {
-        const report = cmd.startsWith('GET ') ? () => {} : msg => toast(cmd + ' failed' + msg, true);
+        const failed = response => {
+            if (!cmd.startsWith('GET ')) toast(cmd + ' failed: ' + failureText(response), true);
+            done?.(response);
+        };
         getJSON('/cgi-bin/sendmsg.lua?cmd=' + encodeURIComponent(cmd).replace(/%20/g, '+'), // "GET+STDT", like the Connection Box URLs
-            response => {
-                if (response.SUCCESS !== true) report(response.INFO?.MSG ? ': ' + response.INFO.MSG : '');
-                done?.(response);
-            },
-            () => { report(': no answer'); done?.({ SUCCESS: false }); }
+            response => response.SUCCESS === true ? done?.(response) : failed(response),
+            () => failed({ SUCCESS: false, noModule: true })
         );
     }
     // same, as a Promise of the response
@@ -251,7 +261,7 @@
             moduleLocal = status?.localtime || '';
             showTime($('#moduleTime', root), parseTime(moduleLocal), 'Not synced');
             stoveCmd('GET TIME', r => {
-                if (!r.SUCCESS) { $('#stoveTime', root).textContent = 'No answer'; $('#drift', root).textContent = 'unknown'; return; }
+                if (!r.SUCCESS) { $('#stoveTime', root).textContent = failureText(r); $('#drift', root).textContent = 'unknown'; return; }
                 const st = r.DATA.STOVE_DATETIME, wday = Number(r.DATA.STOVE_WDAY);
                 const ts = parseTime(st), tm = parseTime(moduleLocal);
                 showTime($('#stoveTime', root), ts, st);
@@ -286,11 +296,13 @@
     function load() {
         const current = ++loading;
         $('#chronoError', root).hidden = true;
-        // stove not answering: shown by the #chronoError alert (with Retry)
+        // stove or module not answering, or no chrono: shown by the #chronoError alert (with Retry)
         const notAvailable = r => {
+            const f = stoveFailure(r);
             fadeOut($('#l', root));
             $('#chronoError', root).hidden = false;
-            $('#chronoErrorMsg', root).textContent = r.INFO?.MSG ? '(' + r.INFO.MSG + ')' : '';
+            $('#chronoErrorTitle', root).textContent = f.title ? f.title + '.' : 'Chrono not available:';
+            $('#chronoErrorMsg', root).textContent = f.advice;
         };
         stoveCmd('GET STDT', stdt => {
             if (current !== loading) return;
