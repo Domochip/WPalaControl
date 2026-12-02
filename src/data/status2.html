@@ -445,7 +445,7 @@
     function showValues(data) {
         Object.assign(values, data);
         if (!stove) return;
-        const v = values, shown = new Set(['STATUS', 'SETP', 'PWR', 'F2L', 'F3L', 'F4L', 'CHRSTATUS', stove.thermoProbe]);
+        const v = values, shown = new Set(['STATUS', 'SETP', 'PWR', 'F2L', 'F3L', 'F4L', 'CHRSTATUS', 'FANLMINMAX', stove.thermoProbe]);
 
         if (v.SETP !== undefined && spEditing === null) sp = Number(v.SETP);
         if (v.CHRSTATUS !== undefined) showChrono(v.CHRSTATUS);
@@ -499,33 +499,35 @@
 
     // -- Loading ------------------------------------------------------------------------
 
-    // stove description first (GET STDT, GET ALLS), then the commands of each upload (publishTick), one after the other.
+    // Stove values: GET STDT (once, what the stove has), GET ALLS (nearly all values in one request), then GET CNTR (counters,
+    // not in GET ALLS). The firmware reuses its last GET ALLS reading when it is less than 15 s old.
     // A new load (reconnection) or leaving the page stops the previous one; a failed command stops it too (stove not answering).
-    const stoveCommands = ['SERN', 'STAT', 'TMPS', 'FAND', 'CNTR', 'TIME', 'SETP', 'POWR', 'DPRS'];
+    // GET ALLS keys whose value comes under another name in the live updates (commands of each upload, publishTick)
+    const ALLS_NAMES = { DP: 'DP_PRESS', DPT: 'DP_TARGET', APLTS: 'STOVE_DATETIME', APLWDAY: 'STOVE_WDAY' };
+    const liveNames = data => Object.fromEntries(Object.entries(data || {}).map(([k, v]) => [ALLS_NAMES[k] ?? k, v]));
     let stoveLoad = 0;
     let fineSetPoint = false; // "fine setpoint" option of the MQTT settings (SET STPF with 0.2° steps)
     function loadStove(load = ++stoveLoad) {
         const failed = () => { if (load === stoveLoad) { parseLiveData({ SUCCESS: false, INFO: { MSG: 'request failed' } }); fadeOut($('#l', root)); } };
-        const next = (index = 0) => {
-            if (load !== stoveLoad || index >= stoveCommands.length) return;
-            getJSON('/cgi-bin/sendmsg.lua?cmd=GET+' + stoveCommands[index], response => {
-                if (load !== stoveLoad) return;
-                parseLiveData(response);
-                if (response.SUCCESS === true) next(index + 1);
-            }, failed);
-        };
-        if (stove) return next();
+        const counters = () => getJSON('/cgi-bin/sendmsg.lua?cmd=GET+CNTR', response => {
+            if (load === stoveLoad) parseLiveData(response);
+        }, failed);
+        const allStatus = stdt => getJSON('/cgi-bin/sendmsg.lua?cmd=GET+ALLS', alls => {
+            if (load !== stoveLoad) return;
+            fadeOut($('#l', root));
+            if (alls.SUCCESS !== true) return parseLiveData(alls);
+            if (!stove) {
+                stove = describeStove(stdt, alls.DATA);
+                buildControls();
+            }
+            parseLiveData({ ...alls, DATA: liveNames(alls.DATA) });
+            counters();
+        }, failed);
+        if (stove) return allStatus();
         getJSON('/cgi-bin/sendmsg.lua?cmd=GET+STDT', stdt => {
             if (load !== stoveLoad) return;
             if (stdt.SUCCESS !== true) { parseLiveData(stdt); fadeOut($('#l', root)); return; }
-            getJSON('/cgi-bin/sendmsg.lua?cmd=GET+ALLS', alls => {
-                if (load !== stoveLoad) return;
-                if (alls.SUCCESS !== true) { parseLiveData(alls); fadeOut($('#l', root)); return; }
-                stove = describeStove(stdt.DATA, alls.DATA);
-                buildControls();
-                fadeOut($('#l', root));
-                next();
-            }, failed);
+            allStatus(stdt.DATA);
         }, failed);
     }
 
