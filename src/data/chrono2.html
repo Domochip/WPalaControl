@@ -15,10 +15,20 @@
     .day b { font-weight: 550; font-size: 14px; }
     #content .day select { width: 100%; padding: 7px 10px; }
     .tl { position: relative; height: 26px; background: var(--surface-2); border-radius: 8px; overflow: hidden; }
-    .tl i { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; opacity: .9; }
+    .tl i { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; opacity: .9; background: var(--c); }
     .tl .now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--err); }
     .tl-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); font-family: var(--mono); }
-    .chrono-off .week, .chrono-off .prog-table { opacity: .5; }
+    /* Chrono off: the schedule stays editable, it is only shown as not followed by the stove */
+    .off-note { display: none; align-items: center; gap: 12px; padding: 12px 16px; border: 1px dashed var(--line); border-radius: 12px; background: var(--surface); font-size: 14px; }
+    .off-note svg { flex: none; color: var(--muted); }
+    .off-note .t { flex: 1; color: var(--muted); }
+    .off-note .t b { color: var(--text); font-weight: 600; }
+    .chrono-off .off-note { display: flex; }
+    .inactive { display: none; }
+    .chrono-off .inactive { display: inline-flex; }
+    .chrono-off .tl i { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 35%, transparent) 0 5px, color-mix(in srgb, var(--c) 12%, transparent) 5px 10px); box-shadow: inset 0 0 0 1.5px var(--c); opacity: 1; }
+    .chrono-off .tl .now { display: none; }
+    @media (max-width: 760px) { .off-note { flex-wrap: wrap; } }
     .save-row { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 4px; }
     .save-row span { font-size: 13px; color: var(--muted); margin-right: auto; }
     @media (max-width: 760px) {
@@ -51,8 +61,13 @@
 </div>
 
 <div id="chronoBody" style="display:grid;gap:16px" hidden>
+    <div class="off-note">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>
+        <div class="t"><b>Chrono is off:</b> the stove doesn't follow this schedule. You can still edit and save it, it is used as soon as Chrono is turned on.</div>
+        <button type="button" class="btn sm" id="turnOn">Turn Chrono on</button>
+    </div>
     <div class="card">
-        <div class="card-h"><h2>Programs</h2><span class="sub">6 programs, used by the weekly schedule</span></div>
+        <div class="card-h"><h2>Programs</h2><span class="pill inactive">Not active</span><span class="sub">6 programs, used by the weekly schedule</span></div>
         <div class="card-b">
             <table class="prog-table">
                 <thead><tr><th>Program</th><th>Start</th><th>Stop</th><th>Setpoint (°C)</th></tr></thead>
@@ -61,7 +76,7 @@
         </div>
     </div>
     <div class="card">
-        <div class="card-h"><h2>Week</h2><button type="button" class="btn sm ghost" id="copyMon" style="margin-left:auto">Copy Monday to all days</button></div>
+        <div class="card-h"><h2>Week</h2><span class="pill inactive">Not active</span><button type="button" class="btn sm ghost" id="copyMon" style="margin-left:auto">Copy Monday to all days</button></div>
         <div class="card-b">
             <div class="week" id="week">
                 <div class="day hd"><span>Day</span><span>Slot 1</span><span>Slot 2</span><span>Slot 3</span><div class="tl-scale"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div></div>
@@ -150,7 +165,7 @@
                 // a program ending after midnight is drawn in two parts
                 const spans = b > a ? [[a, b]] : b < a ? [[a, 1440], [0, b]] : [];
                 for (const [x, y] of spans)
-                    bars.push(`<i title="${title}" style="left:${x / 14.4}%;width:${(y - x) / 14.4}%;background:${COLORS[p - 1]}"></i>`);
+                    bars.push(`<i title="${title}" style="left:${x / 14.4}%;width:${(y - x) / 14.4}%;--c:${COLORS[p - 1]}"></i>`);
             }
             if (stoveNow && stoveNow.wday === d) bars.push(`<span class="now" style="left:${stoveNow.minutes / 14.4}%" title="Stove time"></span>`);
             tl.innerHTML = bars.join('');
@@ -206,6 +221,9 @@
         updateDirty();
         toast('Chrono saved to the stove');
     });
+
+    // "Turn Chrono on" of the Chrono off note: same as the switch
+    $('#turnOn', root).addEventListener('click', () => { const sw = $('#chronoOn', root); sw.checked = true; sw.dispatchEvent(new Event('change')); });
 
     // Chrono on / off: applied right away
     $('#chronoOn', root).addEventListener('change', function () {
