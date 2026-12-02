@@ -265,21 +265,31 @@ main {
     align-content: start;
 }
 
+/* section title followed by a line up to the right edge */
 .section-title {
-    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
     text-transform: uppercase;
     letter-spacing: .08em;
-    color: var(--faint);
-    font-weight: 600;
-    margin: 12px 2px -4px;
+    color: var(--text);
+    font-weight: 700;
+    margin: 18px 2px -4px;
 }
 
-/* live updates pill of the application part, next to the "Application" title (see connectEvents) */
-.section-title .pill {
-    margin-left: 10px;
+.section-title::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+
+/* live updates pill and Resume button of the application part, next to the "Application" title (see connectEvents) */
+.section-title .pill,
+.section-title .btn {
     text-transform: none;
     letter-spacing: normal;
-    vertical-align: middle;
 }
 
 /* each part (status0.html, config1.html...) stacks its own blocks */
@@ -342,8 +352,8 @@ main {
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: .08em;
-    color: var(--faint);
-    font-weight: 600;
+    color: var(--text);
+    font-weight: 700;
     padding: 14px 12px 4px;
 }
 
@@ -501,7 +511,6 @@ main {
 .pill.ok { background: var(--ok-soft); color: var(--ok); }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .pill.err { background: var(--err-soft); color: var(--err); }
-.pill.click { cursor: pointer; }
 
 .dot {
     width: 7px;

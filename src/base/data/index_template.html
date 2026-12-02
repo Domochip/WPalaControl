@@ -566,12 +566,12 @@
         }
 
         // Live / Paused pill: <span class="pill"><span class="dot"></span><span>Waiting</span></span>
-        // state: true (live), false (paused) or 'replaced' (a newer page of this module took the live updates: click to resume)
+        // state: true (live), false (paused) or 'replaced' (a newer page of this module took the live updates)
         function setLiveState(pill, state) {
             const replaced = state === 'replaced';
             pill.lastElementChild.textContent = state === true ? 'Live' : 'Paused';
-            pill.className = 'pill' + (replaced ? ' warn click' : state ? ' ok live' : '');
-            pill.title = replaced ? 'The module sends live updates to a few pages only, and a newer page took them. Click to resume here.' : '';
+            pill.className = 'pill' + (replaced ? ' warn' : state ? ' ok live' : '');
+            pill.title = replaced ? 'The module sends live updates to a few pages only, and a newer page took them.' : '';
         }
 
         // Calls fn every ms milliseconds while the browser tab is visible: paused when the tab is hidden,
@@ -598,7 +598,7 @@
         // opens again (tab shown again, resumed, network back): the part reloads the values it missed meanwhile.
         // Returns the cleanup function to return from the part.
         // The device sends live updates to a few pages only (SSE_SERVER_MAX_CLIENTS): a new page replaces the oldest one,
-        // which then shows "Paused" until it is clicked or its tab is shown again.
+        // which then shows "Paused" and a Resume button (next to the pill) until it is clicked or its tab is shown again.
         // While not live, the part has the "stale" class: its values are dimmed and their ages stop counting.
         // On the Overview, the pill is moved next to the "Application" title: the live updates concern all the application cards.
         function connectEvents(id, onMessage, livePill, onReconnect) {
@@ -608,8 +608,15 @@
             let replaced = false; // a newer page took the live updates
             const part = livePill?.closest('[data-part]');
             if (livePill) $('#appTitle')?.append(livePill);
+            // Resume button, shown only while a newer page has the live updates
+            const resume = livePill && Object.assign(document.createElement('button'), {
+                type: 'button', className: 'btn sm', hidden: true, title: 'Take the live updates back on this page',
+                innerHTML: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Resume',
+            });
+            livePill?.after(resume);
             const setState = state => {
                 if (livePill) setLiveState(livePill, state);
+                if (resume) resume.hidden = state !== 'replaced';
                 part?.classList.toggle('stale', state !== true);
             };
             const close = () => {
@@ -648,14 +655,12 @@
                 });
             };
             const onVisibilityChange = () => document.hidden ? close() : connect();
-            const onPillClick = () => { if (replaced) connect(); };
 
             document.addEventListener('visibilitychange', onVisibilityChange);
-            livePill?.addEventListener('click', onPillClick);
+            resume?.addEventListener('click', connect);
             connect();
             return () => {
                 document.removeEventListener('visibilitychange', onVisibilityChange);
-                livePill?.removeEventListener('click', onPillClick);
                 close();
             };
         }
