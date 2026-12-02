@@ -600,12 +600,14 @@
         // The device sends live updates to a few pages only (SSE_SERVER_MAX_CLIENTS): a new page replaces the oldest one,
         // which then shows "Paused" until it is clicked or its tab is shown again.
         // While not live, the part has the "stale" class: its values are dimmed and their ages stop counting.
+        // On the Overview, the pill is moved next to the "Application" title: the live updates concern all the application cards.
         function connectEvents(id, onMessage, livePill, onReconnect) {
             let source;
             let retryTimer = null;
             let opened = false;   // the connection already opened once (the next openings are reconnections)
             let replaced = false; // a newer page took the live updates
             const part = livePill?.closest('[data-part]');
+            if (livePill) $('#appTitle')?.append(livePill);
             const setState = state => {
                 if (livePill) setLiveState(livePill, state);
                 part?.classList.toggle('stale', state !== true);

@@ -274,6 +274,14 @@ main {
     margin: 12px 2px -4px;
 }
 
+/* live updates pill of the application part, next to the "Application" title (see connectEvents) */
+.section-title .pill {
+    margin-left: 10px;
+    text-transform: none;
+    letter-spacing: normal;
+    vertical-align: middle;
+}
+
 /* each part (status0.html, config1.html...) stacks its own blocks */
 [data-part] {
     display: grid;
@@ -566,7 +574,8 @@ main {
     transition: none;
 }
 
-/* live updates paused (see connectEvents): values are dimmed, their ages are frozen */
+/* live updates paused (see connectEvents): values and state pills (MQTT...) are dimmed, their ages are frozen */
+[data-part].stale .card-h .pill,
 [data-part].stale .kv dd,
 [data-part].stale .lv .v {
     opacity: .45;
