@@ -60,7 +60,7 @@
     </main>
 
     <div class="savebar" id="savebar">
-        <span>Unsaved changes</span>
+        <span id="savebarText">Unsaved changes</span>
         <button class="btn ghost sm" id="discardBtn">Discard</button>
         <button class="btn primary sm" id="saveBtn">Save &amp; apply</button>
     </div>
@@ -131,7 +131,9 @@
             cleanups.forEach(cleanup => cleanup());
             cleanups = [];
             configForms = [];
+            pageSaver = null;
             $('#savebar').classList.remove('show');
+            $('#savebarText').textContent = 'Unsaved changes';
             $('#content').replaceChildren();
             $('#content').classList.remove('has-rail', 'overview');
         }
@@ -292,6 +294,34 @@
                 }
             );
         }
+
+        // Save bar of a page that saves its changes by itself (an application tab, not config forms). saver:
+        //   name      : what is changed, named by the "Discard unsaved changes?" dialog when leaving the page
+        //   save()    : saves the changes (may be async); the part then reports the changes left (0 once all saved)
+        //   discard() : drops the changes; the part then reports 0
+        // Returns a function the part calls with its number of unsaved changes: the bar shows while it is above 0.
+        // "Save & apply" and "Discard" of the bar then call save() and discard(). Ends with the page.
+        let pageSaver = null;
+        function saveBar(saver) {
+            const entry = pageSaver = { ...saver, count: 0 };
+            return count => {
+                if (pageSaver !== entry) return; // page left
+                entry.count = count;
+                $('#savebarText').textContent = count > 1 ? `${count} unsaved changes` : 'Unsaved changes';
+                $('#savebar').classList.toggle('show', count > 0);
+            };
+        }
+        async function savePage() {
+            if (saving) return;
+            saving = true;
+            $('#saveBtn').disabled = true;
+            try { await pageSaver.save(); }
+            finally {
+                saving = false;
+                $('#saveBtn').disabled = false;
+            }
+        }
+        const unsavedChanges = () => configForms.some(entry => entry.dirty) || pageSaver?.count > 0;
 
         // Saves every changed config form, one after the other (the device handles one request at a time).
         // Forms whose config makes the device reconnect (redirectUrl option) are saved last,
@@ -753,7 +783,7 @@
 
         // Leaving Settings with unsaved changes: names the changed sections (title of each changed form's card)
         function confirmDiscard() {
-            const sections = configForms.filter(entry => entry.dirty)
+            const sections = pageSaver ? [pageSaver.name] : configForms.filter(entry => entry.dirty)
                 .map(entry => (entry.form.closest('.card') || entry.form).querySelector('h2')?.firstChild.textContent.trim())
                 .filter(Boolean);
             const body = html('<div>Changes in <b></b> have not been saved and will be lost.</div>');
@@ -763,13 +793,13 @@
 
         for (const tabId in pages) {
             $(tabId).addEventListener('click', async () => {
-                if (configForms.some(entry => entry.dirty) && !await confirmDiscard()) return;
+                if (unsavedChanges() && !await confirmDiscard()) return;
                 showPage(tabId);
             });
         }
 
-        $('#saveBtn').addEventListener('click', saveSettings);
-        $('#discardBtn').addEventListener('click', () => showPage('#menuConfig'));
+        $('#saveBtn').addEventListener('click', () => pageSaver ? savePage() : saveSettings());
+        $('#discardBtn').addEventListener('click', () => pageSaver ? pageSaver.discard() : showPage('#menuConfig'));
 
         const savedTab = sessionStorage.getItem('activeTab');
         sessionStorage.removeItem('activeTab');
