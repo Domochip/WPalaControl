@@ -1,0 +1,299 @@
+<!-- tab: Chrono -->
+<svg data-tab-icon viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
+<style>
+    .clock { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; }
+    .clock .kv { flex: 1; min-width: 240px; }
+    .clock dd { font-variant-numeric: tabular-nums; }
+    .prog-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .prog-table th { text-align: left; font-size: 12.5px; color: var(--muted); font-weight: 550; padding: 0 8px 8px; }
+    .prog-table td { padding: 6px 8px; border-top: 1px solid var(--line); }
+    #content .prog-table input { width: 100%; max-width: 150px; padding: 7px 10px; }
+    .sw { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 8px; vertical-align: -1px; }
+    .week { display: grid; gap: 4px; }
+    .day { display: grid; grid-template-columns: 90px repeat(3, minmax(0, 120px)) minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+    .day.hd { font-size: 12.5px; color: var(--muted); font-weight: 550; padding: 0 0 4px; border: 0; }
+    .day b { font-weight: 550; font-size: 14px; }
+    #content .day select { width: 100%; padding: 7px 10px; }
+    .tl { position: relative; height: 26px; background: var(--surface-2); border-radius: 8px; overflow: hidden; }
+    .tl i { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; opacity: .9; }
+    .tl .now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--err); }
+    .tl-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); font-family: var(--mono); }
+    .chrono-off .week, .chrono-off .prog-table { opacity: .5; }
+    .save-row { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 4px; }
+    .save-row span { font-size: 13px; color: var(--muted); margin-right: auto; }
+    @media (max-width: 760px) {
+        .day { grid-template-columns: 1fr 1fr 1fr; }
+        .day b, .day .tl { grid-column: 1 / -1; }
+        .day.hd { display: none; }
+    }
+</style>
+
+<div class="card alert" id="chronoError" hidden>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+    <div class="t"><b>Chrono not available</b> <span id="chronoErrorMsg"></span>. The stove did not answer, or it has no chrono.</div>
+    <button type="button" class="btn sm" id="retry">Retry</button>
+</div>
+
+<div class="card">
+    <div class="card-h"><h2>Chrono<span id="l" class="ld">Loading...</span></h2><span class="sub" id="readAt"></span></div>
+    <div class="card-b">
+        <label class="switch"><span class="txt"><b>Chrono enabled</b><span>The stove follows the weekly schedule below</span></span><input type="checkbox" id="chronoOn" disabled></label>
+        <!-- the schedule runs on the stove clock -->
+        <div class="clock">
+            <dl class="kv">
+                <div><dt>Stove clock</dt><dd id="stoveTime">-</dd></div>
+                <div><dt>Module time</dt><dd id="moduleTime">-</dd></div>
+                <div><dt>Difference</dt><dd><span class="pill" id="drift">-</span></dd></div>
+            </dl>
+            <button type="button" class="btn sm" id="syncTime" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Sync stove time</button>
+        </div>
+    </div>
+</div>
+
+<div id="chronoBody" style="display:grid;gap:16px" hidden>
+    <div class="card">
+        <div class="card-h"><h2>Programs</h2><span class="sub">6 programs, used by the weekly schedule</span></div>
+        <div class="card-b">
+            <table class="prog-table">
+                <thead><tr><th>Program</th><th>Start</th><th>Stop</th><th>Setpoint (°C)</th></tr></thead>
+                <tbody id="progs"></tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-h"><h2>Week</h2><button type="button" class="btn sm ghost" id="copyMon" style="margin-left:auto">Copy Monday to all days</button></div>
+        <div class="card-b">
+            <div class="week" id="week">
+                <div class="day hd"><span>Day</span><span>Slot 1</span><span>Slot 2</span><span>Slot 3</span><div class="tl-scale"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div></div>
+            </div>
+        </div>
+    </div>
+    <div class="save-row">
+        <span id="saveInfo">Changes are sent to the stove only when saved.</span>
+        <button type="button" class="btn ghost" id="discard" disabled>Discard</button>
+        <button type="button" class="btn primary" id="save" disabled>Save to stove</button>
+    </div>
+</div>
+
+<script>
+    // Runs as this part's init function (see registerPart in index_template.html):
+    //   root : this part's <div data-part> element, query it with $('#x', root)
+    //   id   : this part's id ('2')
+
+    const COLORS = ['#2f6fed', '#17a35a', '#d9822b', '#7a5af8', '#d64545', '#1aa3b8'];
+    const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+    // Sends a command to the stove, calls done(response).
+    // A refused or failed change (SET, CMD) shows a toast; failed reads (GET) are shown by the page itself
+    function stoveCmd(cmd, done) {
+        const report = cmd.startsWith('GET ') ? () => {} : msg => toast(cmd + ' failed' + msg, true);
+        getJSON('/cgi-bin/sendmsg.lua?cmd=' + encodeURIComponent(cmd).replace(/%20/g, '+'), // "GET+STDT", like the Connection Box URLs
+            response => {
+                if (response.SUCCESS !== true) report(response.INFO?.MSG ? ': ' + response.INFO.MSG : '');
+                done?.(response);
+            },
+            () => { report(': no answer'); done?.({ SUCCESS: false }); }
+        );
+    }
+    // same, as a Promise of the response
+    const stoveCmdAsync = cmd => new Promise(resolve => stoveCmd(cmd, resolve));
+
+    // -- Chrono data: { on, progs: [[start 'HH:MM', stop, setpoint] x6], week: [[program 0..6 x3] x7] } -----
+
+    let saved = null;   // as read from the stove (or last saved)
+    let edited = null;  // as shown on the page
+    let limits = { min: 7, max: 40 };
+    const clone = c => JSON.parse(JSON.stringify(c));
+
+    function fromCHRD(d) {
+        return {
+            on: !!d.CHRSTATUS,
+            progs: [1, 2, 3, 4, 5, 6].map(p => [d['P' + p].START, d['P' + p].STOP, Number(d['P' + p].CHRSETP)]),
+            week: [1, 2, 3, 4, 5, 6, 7].map(n => [1, 2, 3].map(m => { const v = d['D' + n]['M' + m]; return v === 'OFF' ? 0 : Number(String(v).slice(1)); })),
+        };
+    }
+
+    // -- Display ------------------------------------------------------------------
+
+    function buildTables() {
+        $('#progs', root).replaceChildren(...edited.progs.map((p, i) => {
+            const tr = html(`<tr><td><span class="sw" style="background:${COLORS[i]}"></span>P${i + 1}</td>
+                <td><input type="time" required data-p="${i}" data-f="0"></td>
+                <td><input type="time" required data-p="${i}" data-f="1"></td>
+                <td><input type="number" required step="1" min="${limits.min}" max="${limits.max}" data-p="${i}" data-f="2" style="max-width:100px"></td></tr>`);
+            tr.querySelectorAll('input').forEach(input => input.value = p[input.dataset.f]);
+            return tr;
+        }));
+        $('#week', root).querySelectorAll('.day:not(.hd)').forEach(el => el.remove());
+        DAYS.forEach((name, d) => {
+            const row = html(`<div class="day"><b></b>${[0, 1, 2].map(s => `<select data-d="${d}" data-s="${s}"><option value="0">—</option>${COLORS.map((_, i) => `<option value="${i + 1}">P${i + 1}</option>`).join('')}</select>`).join('')}<div class="tl"></div></div>`);
+            $('b', row).textContent = name;
+            row.querySelectorAll('select').forEach(sel => sel.value = edited.week[d][sel.dataset.s]);
+            $('#week', root).append(row);
+        });
+        $('#chronoOn', root).checked = edited.on;
+        $('#chronoBody', root).classList.toggle('chrono-off', !edited.on);
+        drawTimelines();
+        updateDirty();
+    }
+
+    let stoveNow = null; // { wday: 0..6 (Monday 0), minutes } of the stove clock, for the "now" line
+    const minutes = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+    function drawTimelines() {
+        $('#week', root).querySelectorAll('.day:not(.hd) .tl').forEach((tl, d) => {
+            const bars = [];
+            for (const p of edited.week[d]) {
+                if (!p) continue;
+                const [start, stop, setp] = edited.progs[p - 1];
+                const a = minutes(start), b = minutes(stop);
+                const title = `P${p}: ${start}–${stop}, ${setp} °C`;
+                // a program ending after midnight is drawn in two parts
+                const spans = b > a ? [[a, b]] : b < a ? [[a, 1440], [0, b]] : [];
+                for (const [x, y] of spans)
+                    bars.push(`<i title="${title}" style="left:${x / 14.4}%;width:${(y - x) / 14.4}%;background:${COLORS[p - 1]}"></i>`);
+            }
+            if (stoveNow && stoveNow.wday === d) bars.push(`<span class="now" style="left:${stoveNow.minutes / 14.4}%" title="Stove time"></span>`);
+            tl.innerHTML = bars.join('');
+        });
+    }
+
+    // changed programs and day slots, compared to the stove
+    function changes() {
+        if (!saved) return { progs: [], slots: [] };
+        const progs = edited.progs.map((p, i) => i).filter(i => edited.progs[i].join() !== saved.progs[i].join());
+        const slots = [];
+        edited.week.forEach((day, d) => day.forEach((p, s) => { if (p !== saved.week[d][s]) slots.push([d, s, p]); }));
+        return { progs, slots };
+    }
+    function updateDirty() {
+        const { progs, slots } = changes();
+        const count = progs.length + slots.length;
+        $('#save', root).disabled = $('#discard', root).disabled = !count;
+        $('#saveInfo', root).textContent = count ? `${count} unsaved change${count > 1 ? 's' : ''}` : 'Changes are sent to the stove only when saved.';
+    }
+
+    $('#chronoBody', root).addEventListener('input', evt => {
+        const t = evt.target;
+        if (t.dataset.p !== undefined) edited.progs[t.dataset.p][t.dataset.f] = t.dataset.f === '2' ? Number(t.value) : t.value;
+        if (t.dataset.d !== undefined) edited.week[t.dataset.d][t.dataset.s] = Number(t.value);
+        drawTimelines();
+        updateDirty();
+    });
+    $('#copyMon', root).addEventListener('click', () => {
+        edited.week = edited.week.map(() => [...edited.week[0]]);
+        buildTables();
+    });
+    $('#discard', root).addEventListener('click', () => { edited = clone(saved); buildTables(); });
+
+    // Save: one SET CPRD per changed program, then one SET CDAY per changed day slot, one after the other
+    $('#save', root).addEventListener('click', async () => {
+        const invalid = $('#chronoBody', root).querySelector('input:invalid');
+        if (invalid) { invalid.reportValidity(); return; }
+        const { progs, slots } = changes();
+        $('#save', root).disabled = $('#discard', root).disabled = true;
+        $('#saveInfo', root).textContent = 'Saving...';
+        for (const i of progs) {
+            const [start, stop, setp] = edited.progs[i];
+            const r = await stoveCmdAsync(`SET CPRD ${i + 1} ${setp} ${start.replace(':', ' ')} ${stop.replace(':', ' ')}`);
+            if (!r.SUCCESS) return updateDirty();
+            saved.progs[i] = [...edited.progs[i]];
+        }
+        for (const [d, s, p] of slots) {
+            const r = await stoveCmdAsync(`SET CDAY ${d + 1} ${s + 1} ${p}`);
+            if (!r.SUCCESS) return updateDirty();
+            saved.week[d][s] = p;
+        }
+        updateDirty();
+        toast('Chrono saved to the stove');
+    });
+
+    // Chrono on / off: applied right away
+    $('#chronoOn', root).addEventListener('change', function () {
+        const on = this.checked;
+        this.disabled = true;
+        stoveCmd('SET CSST ' + (on ? 1 : 0), r => {
+            this.disabled = false;
+            const status = r.SUCCESS ? !!r.DATA?.CHRSTATUS : saved.on;
+            this.checked = saved.on = edited.on = status;
+            $('#chronoBody', root).classList.toggle('chrono-off', !status);
+        });
+    });
+
+    // -- Clocks -----------------------------------------------------------------------
+
+    // "2026-12-02 17:53:27" (+ optional timezone) -> ms, as UTC so no browser timezone is applied
+    const parseTime = s => { const t = /(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/.exec(s || ''); return t ? Date.UTC(t[1], t[2] - 1, t[3], t[4], t[5], t[6]) : null; };
+    const WDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    // same layout for both clocks so they can be compared: "Wed 2026-12-02 17:53:27"
+    const showTime = (el, ms, s) => el.textContent = ms === null ? s : WDAYS[(new Date(ms).getUTCDay() + 6) % 7] + ' ' + new Date(ms).toISOString().substring(0, 19).replace('T', ' ');
+    let moduleLocal = null; // module local time as read (string)
+
+    function loadClocks() {
+        getJSON('/gs0', status => {
+            moduleLocal = status?.localtime || '';
+            showTime($('#moduleTime', root), parseTime(moduleLocal), 'Not synced');
+            stoveCmd('GET TIME', r => {
+                if (!r.SUCCESS) { $('#stoveTime', root).textContent = 'No answer'; $('#drift', root).textContent = 'unknown'; return; }
+                const st = r.DATA.STOVE_DATETIME, wday = Number(r.DATA.STOVE_WDAY);
+                const ts = parseTime(st), tm = parseTime(moduleLocal);
+                showTime($('#stoveTime', root), ts, st);
+                if (ts !== null) {
+                    stoveNow = { wday: wday - 1, minutes: new Date(ts).getUTCHours() * 60 + new Date(ts).getUTCMinutes() };
+                    if (edited) drawTimelines();
+                }
+                const drift = ts !== null && tm !== null ? Math.round((ts - tm) / 1000) : null;
+                $('#drift', root).className = 'pill ' + (drift === null ? '' : Math.abs(drift) < 30 ? 'ok' : 'warn');
+                $('#drift', root).textContent = drift === null ? 'unknown' : Math.abs(drift) < 2 ? 'in sync' : `${Math.abs(drift)} s ${drift < 0 ? 'behind' : 'ahead'}`;
+                $('#syncTime', root).disabled = tm === null;
+            });
+        });
+    }
+
+    // sets the stove clock to the module local time (read again just before)
+    $('#syncTime', root).addEventListener('click', function () {
+        this.disabled = true;
+        getJSON('/gs0', status => {
+            const t = /(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)/.exec(status?.localtime || '');
+            if (!t) { toast('Module time not synced', true); this.disabled = false; return; }
+            stoveCmd('SET TIME ' + t[1], r => {
+                if (r.SUCCESS) toast('Stove clock set to ' + t[1]);
+                loadClocks();
+            });
+        }, () => { toast('Module time not available', true); this.disabled = false; });
+    });
+
+    // -- Loading ------------------------------------------------------------------------
+
+    let loading = 0;
+    function load() {
+        const current = ++loading;
+        $('#chronoError', root).hidden = true;
+        // stove not answering: shown by the #chronoError alert (with Retry)
+        const notAvailable = r => {
+            fadeOut($('#l', root));
+            $('#chronoError', root).hidden = false;
+            $('#chronoErrorMsg', root).textContent = r.INFO?.MSG ? '(' + r.INFO.MSG + ')' : '';
+        };
+        stoveCmd('GET STDT', stdt => {
+            if (current !== loading) return;
+            if (!stdt.SUCCESS) return notAvailable(stdt); // no need to wait for GET CHRD to fail too
+            limits = { min: stdt.DATA.SPLMIN, max: stdt.DATA.SPLMAX };
+            stoveCmd('GET CHRD', r => {
+                if (current !== loading) return;
+                if (r.SUCCESS !== true) return notAvailable(r);
+                fadeOut($('#l', root));
+                saved = fromCHRD(r.DATA);
+                edited = clone(saved);
+                $('#chronoOn', root).disabled = false;
+                $('#chronoBody', root).hidden = false;
+                $('#readAt', root).textContent = 'read from the stove at ' + new Date().toLocaleTimeString();
+                buildTables();
+                loadClocks();
+            });
+        });
+    }
+    $('#retry', root).addEventListener('click', load);
+    load();
+
+    return () => { loading++; };
+</script>
