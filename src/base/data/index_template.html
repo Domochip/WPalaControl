@@ -26,6 +26,7 @@
             <nav class="tabs" role="tablist">
                 <button class="tab" role="tab" id="menuStatus">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Overview</button>
+                <!-- APP_TABS -->
                 <button class="tab" role="tab" id="menuConfig">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</button>
                 <button class="tab" role="tab" id="menuFirmware">
@@ -99,6 +100,13 @@
 
         function registerPart(templateId, id, init) {
             (pageInits[templateId] ||= []).push({ id, init });
+        }
+
+        // Application tabs (src/data files starting with <!-- tab: Title -->), declared at build time:
+        //   appTab('#menuChrono', 'tpl-chrono');
+        const appTabs = [];
+        function appTab(tabId, templateId) {
+            appTabs.push([tabId, templateId]);
         }
 
         // Loads a page from an embedded <template> element into #content,
@@ -729,6 +737,7 @@
             '#menuConfig': () => { loadPage('tpl-config'); buildRail(); },
             '#menuFirmware': () => loadPage('tpl-fw'),
         };
+        for (const [tabId, templateId] of appTabs) pages[tabId] = () => loadPage(templateId);
 
         function showPage(tabId) {
             unloadPage();

@@ -235,7 +235,7 @@ main {
 }
 
 /* Overview: blocks of all parts share one grid, placed by type:
-   stat tiles (1), alert (2), "Device" title (5), .dev cards (6), "Application" title (7), application cards (8).
+   alert (2), "Application" title (3), application alerts (4), application cards (8), "Device" title (10), .dev cards (11).
    .half makes a card half width (full width on phones), in any section.
    .stack stacks cards in one block, e.g. <div class="half stack"> for a column of cards */
 #content.overview {
@@ -252,11 +252,11 @@ main {
     order: 8;
 }
 
-#content.overview .stat { grid-column: auto; order: 1; }
 #content.overview .alert { order: 2; }
-#content.overview .section-title.app { order: 7; }
-#content.overview .section-title.dev { order: 5; }
-#content.overview .dev { order: 6; }
+#content.overview .section-title.app { order: 3; }
+#content.overview > [data-part]:not([data-part="0"]):not([data-part="1"]) > .alert { order: 4; }
+#content.overview .section-title.dev { order: 10; }
+#content.overview .dev { order: 11; }
 #content.overview .half { grid-column: span 2; }
 
 .stack {
@@ -416,51 +416,6 @@ main {
     font-weight: 600;
     color: var(--faint);
     margin-left: 8px;
-}
-
-/* -- Stat tiles ------------------------------------------------------------ */
-
-.stat {
-    padding: 16px 18px;
-}
-
-.stat .lbl {
-    font-size: 12.5px;
-    color: var(--muted);
-}
-
-.stat .val {
-    font-size: 24px;
-    font-weight: 650;
-    letter-spacing: -.3px;
-    margin-top: 4px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.stat .val small {
-    font-size: 13px;
-    color: var(--muted);
-    font-weight: 500;
-    margin-left: 4px;
-}
-
-.meter {
-    height: 6px;
-    background: var(--surface-2);
-    border-radius: 99px;
-    margin-top: 10px;
-    overflow: hidden;
-}
-
-.meter i {
-    display: block;
-    height: 100%;
-    width: 0;
-    border-radius: 99px;
-    background: var(--accent);
-    transition: width .6s;
 }
 
 /* -- Key/value list -------------------------------------------------------- */
@@ -1362,10 +1317,6 @@ main {
 
     main {
         padding-bottom: 140px;
-    }
-
-    .stat .val {
-        font-size: 21px;
     }
 
     .fw-hero .act {
