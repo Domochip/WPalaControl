@@ -798,6 +798,22 @@
             });
         }
 
+        // Opens the Settings page on one of its fields, for "Change in Settings" links of other pages:
+        //   selector : the field in the Settings page, e.g. '#tsync' (its .field / .switch block is highlighted)
+        // Asks first when the current page has unsaved changes, like the tabs.
+        async function openSettings(selector) {
+            if (unsavedChanges() && !await confirmDiscard()) return;
+            showPage('#menuConfig');
+            const field = $('#content').querySelector(selector);
+            if (!field) return;
+            const block = field.closest('.field, .switch') || field;
+            const card = block.closest('.card');
+            $('#content .rail')?.querySelectorAll('a').forEach(a => a.classList.toggle('on', card && a.hash === '#' + card.id));
+            block.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            block.classList.add('spot');
+            setTimeout(() => block.classList.remove('spot'), 2500);
+        }
+
         $('#saveBtn').addEventListener('click', () => pageSaver ? savePage() : saveSettings());
         $('#discardBtn').addEventListener('click', () => pageSaver ? pageSaver.discard() : showPage('#menuConfig'));
 

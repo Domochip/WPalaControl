@@ -1249,6 +1249,17 @@ main {
     to { transform: rotate(360deg); }
 }
 
+/* field reached by openSettings(): highlighted for a moment */
+.spot {
+    animation: spot 2.5s ease-out;
+    border-radius: 11px;
+}
+
+@keyframes spot {
+    0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+    100% { box-shadow: 0 0 0 3px transparent; }
+}
+
 /* -- Small screens: tabs become a bottom bar ------------------------------- */
 
 @media (max-width: 760px) {
