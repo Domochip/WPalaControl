@@ -4,6 +4,10 @@
     .clock { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; }
     .clock .kv { flex: 1; min-width: 240px; }
     .clock dd { font-variant-numeric: tabular-nums; }
+    .clock .sync { display: grid; justify-items: center; gap: 6px; }
+    .clock .auto { font-size: 12.5px; color: var(--muted); }
+    .clock .auto b { color: var(--text); font-weight: 600; }
+    .clock .auto b.on { color: var(--ok); }
     .prog-table { width: 100%; border-collapse: collapse; font-size: 14px; }
     .prog-table th { text-align: left; font-size: 12.5px; color: var(--muted); font-weight: 550; padding: 0 8px 8px; }
     .prog-table td { padding: 6px 8px; border-top: 1px solid var(--line); }
@@ -56,7 +60,11 @@
                 <div><dt>Module time</dt><dd id="moduleTime">-</dd></div>
                 <div><dt>Difference</dt><dd><span class="pill" id="drift">-</span></dd></div>
             </dl>
-            <button type="button" class="btn sm" id="syncTime" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Sync stove time</button>
+            <div class="sync">
+                <button type="button" class="btn sm" id="syncTime" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Sync stove time</button>
+                <!-- "Synchronize stove clock" option of the Stove settings: the module sets the stove clock from network time every hour -->
+                <span class="auto" title="Hourly stove clock sync from network time">Auto sync <b id="autoSync">-</b> · <a href="#" id="autoSyncLink">Settings</a></span>
+            </div>
         </div>
     </div>
 </div>
@@ -274,6 +282,19 @@
             });
         });
     }
+
+    // "Synchronize stove clock" option of the Stove settings (tsync of /gc<id>), with a link to it
+    getJSON('/gc' + id,
+        config => {
+            $('#autoSync', root).textContent = config?.tsync ? 'on' : 'off';
+            $('#autoSync', root).classList.toggle('on', !!config?.tsync);
+        },
+        () => showError($('#autoSync', root))
+    );
+    $('#autoSyncLink', root).addEventListener('click', evt => {
+        evt.preventDefault();
+        openSettings('#tsync');
+    });
 
     // sets the stove clock to the module local time (read again just before)
     $('#syncTime', root).addEventListener('click', function () {
