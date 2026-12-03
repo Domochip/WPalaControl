@@ -184,8 +184,9 @@
         }
     }
 
+    // Online update info (/glui): while it is checked, only its own buttons are disabled (a manual update can still be started)
     function getLatestUpdateInfo() {
-        disableAllButtons();
+        $('#refreshButton', root).disabled = $('#updateButton', root).disabled = true;
         $('#refreshButton', root).textContent = 'Checking...';
         $('#loadingOnline', root).hidden = false;
         $('#loadingOnline', root).textContent = 'Checking for updates...';
@@ -210,12 +211,12 @@
                 if (updateInfo.release_url) $('[data-k="release_url"]', root).href = updateInfo.release_url;
                 $('#loadingOnline', root).hidden = true;
                 $('#refreshButton', root).textContent = 'Check again';
-                resetButtons();
+                if (!busy) resetButtons(); // a manual update started meanwhile: everything stays disabled
             },
             () => {
                 showError($('#loadingOnline', root));
                 $('#refreshButton', root).textContent = 'Check again';
-                resetButtons();
+                if (!busy) resetButtons();
             }
         );
     }
