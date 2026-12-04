@@ -259,7 +259,6 @@
             <div data-show="hamqttlastpublish"><dt>Last publish</dt><dd><span class="pill" id="lastPublish" data-k="hamqttlastpublish"></span></dd></div>
             <div data-show="mqttconnectcount"><dt>Connections</dt><dd data-k="mqttconnectcount"></dd></div>
         </dl>
-        <div class="help" id="liveHint">Values refresh automatically when Home Automation is configured.</div>
     </div>
 </div>
 
@@ -831,7 +830,6 @@
         config => {
             config ??= {};
             $('#haproto', root).textContent = ['Disabled', 'MQTT'][config.haproto] ?? config.haproto;
-            $('#liveHint', root).hidden = config.haproto > 0;
             fineSetPoint = !!config.hamhassfsp;
             if (!kept.alls) loadStove();
             else if (stove) stove.fine = fineSetPoint && kept.stdt.FLUID === 0; // option changed in the settings meanwhile
