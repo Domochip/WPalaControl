@@ -116,7 +116,13 @@
     .climate .col.spread { align-content: space-between; }
 
     /* Readings card */
-    .readings { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 28px; }
+    /* two groups side by side: how it burns now (combustion), what builds up (usage); one when the other is empty */
+    .readings { display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 0 28px; }
+    .readings .sep { background: var(--line); }
+    .readings.one { grid-template-columns: minmax(0, 1fr); }
+    .readings.one .sep, .readings > div:has(> dl:empty) { display: none; }
+    .readings .rh { font-size: 11.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); margin-bottom: 8px; }
+    .readings dd small { color: var(--muted); }
     details.all { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px; }
     details.all summary { cursor: pointer; font-size: 13.5px; font-weight: 550; color: var(--muted); list-style: none; display: flex; align-items: center; gap: 6px; }
     details.all summary::-webkit-details-marker { display: none; }
@@ -151,6 +157,8 @@
         .power-btn.on.hold { background: linear-gradient(90deg, rgba(255, 255, 255, .4) calc(var(--hold, 0) * 100%), transparent 0), var(--heat); }
         .onoff small.hint { display: block; text-align: center; }
         .readings, details.all .kv { grid-template-columns: 1fr; }
+        .readings { gap: 16px 0; }
+        .readings .sep { height: 1px; }
         .climate .cols { grid-template-columns: minmax(0, 1fr); gap: 20px 0; }
         .climate .sep { height: 1px; }
     }
@@ -227,7 +235,11 @@
 <div class="card">
     <div class="card-h"><h2>Readings</h2></div>
     <div class="card-b">
-        <dl class="kv readings" id="stoveValues"></dl>
+        <div class="readings" id="readings">
+            <div><div class="rh">Combustion</div><dl class="kv" id="combValues"></dl></div>
+            <div class="sep"></div>
+            <div><div class="rh">Usage</div><dl class="kv" id="usageValues"></dl></div>
+        </div>
         <details class="all" id="otherBox" hidden>
             <summary><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg><span id="otherTitle">Other values</span></summary>
             <dl class="kv mono" id="otherValues"></dl>
@@ -702,25 +714,34 @@
         drawTemp();
         showControls();
 
-        // main values, like the Home Assistant sensors
-        const rows = [];
-        const row = (name, keys, text) => {
-            if (!keys.every(k => v[k] !== undefined)) return;
+        // main values in two groups: combustion (how it burns now) and usage (what builds up);
+        // a value with its unit: [number text, unit] (the unit dimmed)
+        const group = rows => rows.filter(([, keys, , when = true]) => {
+            if (!keys.every(k => v[k] !== undefined)) return false;
             keys.forEach(k => shown.add(k));
-            rows.push([name, text]);
-        };
-        stove.temps.forEach(([, key]) => shown.add(key)); // shown in the Heat & air card
-        row('Flue gas', ['T3'], () => Number(v.T3).toFixed(1) + ' °C');
-        row('Pellet consumed', ['PQT'], () => Number(v.PQT).toLocaleString() + ' kg');
-        row('Service time', ['SERVICETIME'], () => String(v.SERVICETIME).split(':')[0] + ' h');
-        row('Feeder', ['FDR'], () => v.FDR);
-        row('Pressure', ['DP_PRESS', 'DP_TARGET'], () => `${mPa(v.DP_PRESS)} / ${mPa(v.DP_TARGET)} mPa`);
-        $('#stoveValues', root).replaceChildren(...rows.map(([name, text]) => {
-            const el = html('<div><dt></dt><dd></dd></div>');
+            return when;
+        }).map(([name, , text]) => {
+            const el = html('<div><dt></dt><dd></dd></div>'), [value, unit] = [].concat(text());
             $('dt', el).textContent = name;
-            $('dd', el).textContent = text();
+            $('dd', el).textContent = value;
+            if (unit) $('dd', el).append(' ', Object.assign(document.createElement('small'), { textContent: unit }));
             return el;
-        }));
+        });
+        stove.temps.forEach(([, key]) => shown.add(key)); // shown in the Heat & air card
+        $('#combValues', root).replaceChildren(...group([
+            ['Flue gas', ['T3'], () => [Number(v.T3).toFixed(0), '°C']],
+            ['Exhaust fan', ['F1RPM'], () => [Number(v.F1RPM).toLocaleString(), 'rpm']],
+            ['Feeder', ['FDR'], () => String(v.FDR)],
+            // draft regulation: only when the stove has a target (same test as the Palazzetti library tolerance check)
+            ['Delta pressure', ['DP_PRESS', 'DP_TARGET'], () => [mPa(v.DP_PRESS), `/ ${mPa(v.DP_TARGET)} mPa`], Number(v.DP_TARGET) > 0],
+        ]));
+        $('#usageValues', root).replaceChildren(...group([
+            ['Pellet consumed', ['PQT'], () => [Number(v.PQT).toLocaleString(), 'kg']],
+            ['Ignitions', ['IGN'], () => [Number(v.IGN).toLocaleString(), Number(v.IGNERRORS) ? `· ${v.IGNERRORS} failed` : '']],
+            ['Since service', ['SERVICETIME'], () => [Number(String(v.SERVICETIME).split(':')[0]).toLocaleString(), 'h']],
+        ]));
+        if (v.IGN !== undefined && v.IGNERRORS !== undefined) shown.add('IGNERRORS'); // with the ignitions
+        $('#readings', root).classList.toggle('one', !$('#combValues', root).children.length || !$('#usageValues', root).children.length);
 
         // other values: everything else, under its raw name
         const other = Object.keys(v).filter(k => !shown.has(k)).sort();
