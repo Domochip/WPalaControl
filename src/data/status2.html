@@ -46,6 +46,9 @@
     .hero.alarm .flame { background: radial-gradient(circle at 50% 85%, color-mix(in srgb, var(--err) 18%, transparent), transparent 70%); }
     .hero.alarm .big { color: var(--err); }
     .hero.alarm .phases { opacity: .4; }
+    /* in an alarm the button resets it: tinted with the alarm color */
+    .hero.alarm .power-btn { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); background: color-mix(in srgb, var(--err) 10%, var(--surface)); }
+    .hero.alarm .power-btn.hold { background: conic-gradient(color-mix(in srgb, var(--err) 30%, transparent) calc(var(--hold, 0) * 360deg), transparent 0), color-mix(in srgb, var(--err) 10%, var(--surface)); }
 
     /* Heat & air card: heating on the left (thermostat: current temperature, target with - / +, ruler with the
        current temperature arrow and the target pin, gap to the target), air on the right (fans), see placeControls */
@@ -159,6 +162,7 @@
         .onoff small { display: none; }
         .power-btn { width: 100%; height: 48px; border-radius: 12px; }
         .power-btn.on.hold { background: linear-gradient(90deg, rgba(255, 255, 255, .4) calc(var(--hold, 0) * 100%), transparent 0), var(--heat); }
+        .hero.alarm .power-btn.hold { background: linear-gradient(90deg, color-mix(in srgb, var(--err) 30%, transparent) calc(var(--hold, 0) * 100%), transparent 0), color-mix(in srgb, var(--err) 10%, var(--surface)); }
         .onoff small.hint { display: block; text-align: center; }
         .readings, details.all .kv { grid-template-columns: 1fr; }
         .readings { gap: 16px 0; }
@@ -668,13 +672,15 @@
         .filter(x => x.stop > x.start).sort((a, b) => a.start - b.start);
 
     // program running at the stove time ("P2 until 13:30") or the next one ("next P3 at 17:00", "next P1 Tue 06:30")
-    function chronoProgram() {
+    // running program ("P3 until 22:30") or the next one; skipRunning: the stove stays off until the next program start
+    // (switched off during a program, stove firmware), so the running one is skipped
+    function chronoProgram(skipRunning) {
         const now = stoveNow();
         if (!kept.chrono || !now) return '';
         for (let i = 0; i < 8; i++) { // today, then the next 7 days
             const d = (now.day + i) % 7;
             for (const x of dayPrograms(d)) {
-                if (i === 0 && x.start <= now.min && now.min < x.stop) return `P${x.p} until ${x.t[1]}`;
+                if (i === 0 && x.start <= now.min && now.min < x.stop && !skipRunning) return `P${x.p} until ${x.t[1]}`;
                 if (i > 0 || x.start > now.min) return `next P${x.p} ${i === 0 ? 'at' : i === 1 ? 'tomorrow' : DAYS[d].substring(0, 3)} ${x.t[0]}`;
             }
         }
@@ -718,7 +724,7 @@
         pill.hidden = false;
         pill.className = 'pill' + (chrstatus ? ' ok' : '');
         if (chrstatus) loadChrono();
-        const prog = chrstatus ? chronoProgram() : '';
+        const prog = chrstatus ? chronoProgram(values.STATUS === 1) : '';
         pill.lastElementChild.innerHTML = (chrstatus ? 'Chrono on' : 'Chrono off') + (prog ? ' · <b>' + prog + '</b>' : '');
         pill.title = 'Open the Chrono tab';
         showDayTimeline(chrstatus);
