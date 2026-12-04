@@ -381,8 +381,9 @@
         $('#statusTxt', root).textContent = statusText(s);
         $('#statusCode', root).textContent = '· status ' + s;
         $('#hero', root).classList.toggle('alarm', alarm);
-        $('#stateLine', root).innerHTML = alarm ? 'The stove stopped: fix the cause, then reset the alarm on the stove itself'
-            : s === KEEP_FIRE ? `Target reached, keeping a small fire`
+        $('#stateLine', root).innerHTML = alarm ? 'The stove stopped: fix the cause, then reset the alarm, which also switches the stove off'
+            // Keep Fire (17) replaces Off and Eco Standby while a countdown runs (stove firmware): not only when the target is reached
+            : s === KEEP_FIRE ? 'Keeping a small fire'
             : standby ? `Target reached, waiting for the ${what} temperature to drop`
             : phase === 0 ? offLine()
             : s === COOL_FIRST ? 'Starting, waiting for the stove to cool down before lighting'
@@ -401,7 +402,8 @@
         flame.style.setProperty('--s', s === KEEP_FIRE ? .4 : standby ? .7 : phase === 2 ? (.55 + (Number(values.PWR) || 3) * .09).toFixed(2) : phase === 1 ? .45 : .7);
 
         $('#powerBtn', root).classList.toggle('on', on);
-        $('#powerBtn', root).title = $('#powerLbl', root).textContent = isOn(s) ? 'Hold to switch off' : 'Switch on';
+        // in an alarm, CMD OFF clears the alarm and switches the stove off, like holding the power key on the stove
+        $('#powerBtn', root).title = $('#powerLbl', root).textContent = alarm ? 'Hold to reset the alarm' : isOn(s) ? 'Hold to switch off' : 'Switch on';
     }
 
     // -- Temperature: current and target on a linear scale -------------------------------
@@ -529,7 +531,7 @@
             if (holdStart === null) return;
             stopHold();
             btn.released = true;
-            toast('Hold the button to switch the stove off');
+            toast(values.STATUS >= 239 ? 'Hold the button to reset the alarm' : 'Hold the button to switch the stove off');
         };
         btn.addEventListener('pointerdown', evt => { if (evt.button === 0) startHold(); });
         for (const type of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(type, endHold);
