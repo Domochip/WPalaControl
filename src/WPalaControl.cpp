@@ -2195,12 +2195,20 @@ void WPalaControl::udpRequestHandler(WiFiUDP &udpServer)
     strData += (char)bufferByte;
 
   // process request
+  bool success;
   if (strData.endsWith(F("bridge?")))
-    executePalaCmd(F("GET STDT"), json);
+  {
+    success = executePalaCmd(F("GET STDT"), json);
+    json["INFO"]["CMD"] = F("DISCOVERY");
+  }
   else if (strData.endsWith(F("bridge?GET ALLS")))
-    executePalaCmd(F("GET ALLS"), json);
+    success = executePalaCmd(F("GET ALLS"), json);
   else
-    executePalaCmd("", json);
+    return; // unknown request: no answer
+
+  // stove did not answer: stay silent
+  if (!success)
+    return;
 
   // answer to the requester
   udpServer.beginPacket(udpServer.remoteIP(), udpServer.remotePort());
