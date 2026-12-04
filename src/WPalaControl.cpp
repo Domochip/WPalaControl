@@ -2195,12 +2195,20 @@ void WPalaControl::udpRequestHandler(WiFiUDP &udpServer)
     strData += (char)bufferByte;
 
   // process request
+  bool success;
   if (strData.endsWith(F("bridge?")))
-    executePalaCmd(F("GET STDT"), json);
+  {
+    success = executePalaCmd(F("GET STDT"), json);
+    json["INFO"]["CMD"] = F("DISCOVERY");
+  }
   else if (strData.endsWith(F("bridge?GET ALLS")))
-    executePalaCmd(F("GET ALLS"), json);
+    success = executePalaCmd(F("GET ALLS"), json);
   else
-    executePalaCmd("", json);
+    return; // unknown request: no answer
+
+  // stove did not answer: stay silent
+  if (!success)
+    return;
 
   // answer to the requester
   udpServer.beginPacket(udpServer.remoteIP(), udpServer.remotePort());
@@ -2569,10 +2577,11 @@ void WPalaControl::appRun()
     _lastStoveTimeSyncMillis = millis();
   }
 
-  // request a publish every uploadPeriod seconds
-  if (millis() - _lastPublishMillis >= _ha.uploadPeriod * 1000UL)
+  // request a publish every uploadPeriod seconds (60 s when Home Automation is disabled)
+  const unsigned long publishPeriod = (_ha.protocol == HaProtocol::Mqtt ? _ha.uploadPeriod : 60) * 1000UL;
+  if (millis() - _lastPublishMillis >= publishPeriod)
   {
-    _lastPublishMillis += _ha.uploadPeriod * 1000UL;
+    _lastPublishMillis += publishPeriod;
     _needPublish = true;
   }
 
