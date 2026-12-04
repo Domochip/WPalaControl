@@ -346,8 +346,8 @@
     // -- Stove state ------------------------------------------------------------------
 
     const STATUS_TEXT = {
-        0: 'Off', 1: 'Off Timer', 2: 'Test Fire', 3: 'Ignition', 4: 'Ignition', 5: 'Ignition', 6: 'Burning', 7: 'Burning (Modulating)',
-        8: 'Burning (Flue Gas Limit)', 9: 'Cool', 10: 'Fire Stop', 11: 'Clean Fire', 12: 'Cool', 17: 'Keep Fire',
+        0: 'Off', 1: 'Off (Chrono)', 2: 'Test Fire', 3: 'Heat Up', 4: 'Fuel Ignition', 5: 'Ignition Test', 6: 'Burning', 7: 'Burning (Modulating)',
+        8: 'Burning (Flue Gas Limit)', 9: 'Eco Standby', 10: 'Fire Stop', 11: 'Clean Fire', 12: 'Cooling Down', 17: 'Keep Fire',
         239: 'MFDoor Alarm', 240: 'Fire Error', 241: 'Chimney Alarm', 243: 'Grate Error', 244: 'NTC2 Alarm', 245: 'NTC3 Alarm',
         246: 'TC2 Alarm', 247: 'Door Alarm', 248: 'Pressure Alarm', 249: 'NTC1 Alarm', 250: 'TC1 Alarm', 252: 'Gas Alarm',
         253: 'No Pellet Alarm', 254: 'Config Alarm',
@@ -355,13 +355,13 @@
     const statusText = s => STATUS_TEXT[s] ?? 'Unknown status ' + s;
     const isOn = s => s > 1 && s !== 10; // same as the On/Off switch of Home Assistant
     // step of the cycle shown under the state: 0 Off, 1 Ignition, 2 Burning, 3 Stopping, -1 alarm or unknown code.
-    // Groups of the burner_status attribute (WPalaControl.cpp): Clean Fire burns, 9 / 17 / 51 are standby
-    // (target reached, the stove waits and relights by itself), 50 cools down like 10 / 12.
-    // Standby with the fire out (9, 51) is on the first step (shown as Standby: the next one is the ignition),
+    // Groups of the burner_status attribute (WPalaControl.cpp): Clean Fire burns, 9 / 17 are standby
+    // (target reached, the stove waits and relights by itself).
+    // Standby with the fire out (9) is on the first step (shown as Standby: the next one is the ignition),
     // Keep Fire (17) keeps a small fire, on the Burning step (shown as Standby)
-    const STANDBY = [9, 17, 51];
+    const STANDBY = [9, 17];
     const KEEP_FIRE = 17;
-    const phaseOf = s => s >= 239 ? -1 : s <= 1 || s === 9 || s === 51 ? 0 : s <= 5 ? 1 : s <= 8 || s === 11 || s === KEEP_FIRE ? 2 : s === 10 || s === 12 || s === 50 ? 3 : -1;
+    const phaseOf = s => s >= 239 ? -1 : s <= 1 || s === 9 ? 0 : s <= 5 ? 1 : s <= 8 || s === 11 || s === KEEP_FIRE ? 2 : s === 10 || s === 12 ? 3 : -1;
 
     // Off (0): switched off, Chrono doesn't switch it on. Off Timer (1): off, waiting for Chrono, which switches it on
     // at the next program start
