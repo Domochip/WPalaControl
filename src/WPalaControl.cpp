@@ -2576,10 +2576,11 @@ void WPalaControl::appRun()
     _lastStoveTimeSyncMillis = millis();
   }
 
-  // request a publish every uploadPeriod seconds
-  if (millis() - _lastPublishMillis >= _ha.uploadPeriod * 1000UL)
+  // request a publish every uploadPeriod seconds (60 s when Home Automation is disabled)
+  const unsigned long publishPeriod = (_ha.protocol == HaProtocol::Mqtt ? _ha.uploadPeriod : 60) * 1000UL;
+  if (millis() - _lastPublishMillis >= publishPeriod)
   {
-    _lastPublishMillis += _ha.uploadPeriod * 1000UL;
+    _lastPublishMillis += publishPeriod;
     _needPublish = true;
   }
 
