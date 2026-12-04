@@ -764,7 +764,7 @@
         $('#usageValues', root).replaceChildren(...group([
             ['Pellet consumed', ['PQT'], () => [Number(v.PQT).toLocaleString(), 'kg']],
             ['Ignitions', ['IGN'], () => [Number(v.IGN).toLocaleString(), Number(v.IGNERRORS) ? `· ${v.IGNERRORS} failed` : '']],
-            ['Since service', ['SERVICETIME'], () => [Number(String(v.SERVICETIME).split(':')[0]).toLocaleString(), 'h']],
+            ['Hours since service', ['SERVICETIME'], () => [Number(String(v.SERVICETIME).split(':')[0]).toLocaleString(), 'h']],
         ]));
         if (v.IGN !== undefined && v.IGNERRORS !== undefined) shown.add('IGNERRORS'); // with the ignitions
         $('#readings', root).classList.toggle('one', !$('#combValues', root).children.length || !$('#usageValues', root).children.length);
