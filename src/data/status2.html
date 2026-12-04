@@ -43,40 +43,77 @@
     .hero.alarm .big { color: var(--err); }
     .hero.alarm .phases { opacity: .4; }
 
-    /* Temperature card: current -> target, linear scale with the current temperature marker and the target thumb */
-    .temps { display: flex; align-items: flex-end; gap: 22px; margin-bottom: 18px; }
+    /* Heat & air card: heating on the left (thermostat: current temperature, target with - / +, ruler with the
+       current temperature arrow and the target pin, gap to the target), air on the right (fans), see placeControls */
+    .climate .cols { display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 0 26px; }
+    .climate .cols.one { grid-template-columns: minmax(0, 1fr); }
+    .climate .cols.one .sep, .climate .cols.one #airCol { display: none; }
+    .climate .sep { background: var(--line); }
+    .climate .col { display: grid; gap: 18px; align-content: start; min-width: 0; }
+    .temps { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
     .temps .lbl { font-size: 12.5px; color: var(--muted); }
-    .temps .v { font-size: 34px; font-weight: 700; letter-spacing: -.8px; line-height: 1.05; font-variant-numeric: tabular-nums; }
-    .temps .v small { font-size: 16px; font-weight: 600; color: var(--muted); margin-left: 2px; letter-spacing: 0; }
-    .temps .arrow { color: var(--faint); font-size: 22px; padding-bottom: 6px; }
-    .temps .target .v { color: var(--heat); }
-    .temps .gap { margin-left: auto; font-size: 13px; color: var(--muted); padding-bottom: 6px; text-align: right; }
-    .scale { position: relative; height: 54px; touch-action: none; cursor: pointer; user-select: none; }
-    .scale .ramp { position: absolute; left: 0; right: 0; top: 20px; height: 8px; border-radius: 99px; background: linear-gradient(90deg, color-mix(in srgb, var(--cold) 35%, var(--surface-2)), var(--surface-2) 45%, color-mix(in srgb, var(--heat) 35%, var(--surface-2))); }
-    .scale .span { position: absolute; top: 20px; height: 8px; border-radius: 99px; background: var(--heat); opacity: .85; }
-    .scale .span.cold { background: var(--cold); }
-    .scale .cur { position: absolute; top: 8px; width: 2px; height: 32px; background: var(--text); transform: translateX(-1px); }
-    .scale .cur::after { content: attr(data-l); position: absolute; top: -16px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; }
-    .scale .thumb { position: absolute; top: 12px; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); border: 3px solid var(--heat); box-sizing: border-box; transform: translateX(-12px); box-shadow: 0 2px 6px rgba(0, 0, 0, .15); }
-    .scale .ticks { position: absolute; left: 0; right: 0; top: 36px; display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); }
-    .steprow { display: flex; gap: 8px; margin-top: 14px; }
-    .steprow .btn { flex: 1; justify-content: center; }
-    .nosp .scale, .nosp .steprow, .nosp .target, .nosp .arrow, .nosp .gap { display: none; }
-    #waterTemps { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .temps .v { font-size: 44px; font-weight: 700; letter-spacing: -1.4px; line-height: 1; font-variant-numeric: tabular-nums; }
+    .temps .v small, .stepper b small { font-size: 16px; font-weight: 600; color: var(--muted); margin-left: 2px; letter-spacing: 0; }
+    .temps .target { text-align: right; }
+    .temps .target .lbl { margin-bottom: 4px; }
+    .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+    .stepper button { width: 40px; height: 42px; border: 0; background: none; font: inherit; font-size: 19px; color: var(--text); cursor: pointer; }
+    .stepper button:hover { background: var(--surface-2); }
+    .stepper b { min-width: 64px; text-align: center; font-size: 24px; font-weight: 700; color: var(--heat); letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+    .stepper b small { font-size: 13px; }
+    /* ruler: a tick per degree (per 2° with labels every 10° on a long range), the target pin, the current temperature
+       arrow under the line, the band between them (grey when the stove does not heat: off, shutting down, alarm) */
+    .scale { position: relative; height: 46px; touch-action: none; cursor: pointer; user-select: none; }
+    .scale .base { position: absolute; left: 0; right: 0; top: 17px; height: 2px; border-radius: 1px; background: var(--faint); }
+    .scale .tk { position: absolute; top: 10px; width: 1.5px; height: 7px; margin-left: -.75px; background: var(--faint); }
+    .scale .tk.big { top: 5px; width: 2px; height: 12px; margin-left: -1px; background: var(--muted); }
+    .scale .lab { position: absolute; top: 30px; transform: translateX(-50%); font-size: 11.5px; font-weight: 550; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .scale .span { position: absolute; top: 14px; height: 9px; border-radius: 3px; background: color-mix(in srgb, var(--heat) 24%, transparent); transition: left .25s, width .25s; }
+    .scale .span.cold { background: color-mix(in srgb, var(--cold) 24%, transparent); }
+    .scale .span.idle { background: color-mix(in srgb, var(--faint) 22%, transparent); }
+    .scale .thumb { position: absolute; top: -2px; width: 14px; height: 26px; margin-left: -7px; transition: left .12s; }
+    .scale .thumb::before { content: ''; position: absolute; left: 0; top: 0; width: 14px; height: 14px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--heat); box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
+    .scale .thumb::after { content: ''; position: absolute; left: 6px; top: 10px; width: 2px; height: 12px; background: var(--heat); }
+    .scale.drag .thumb { transition: none; }
+    .scale .cur { position: absolute; top: 19px; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; border-bottom: 8px solid var(--text); border-top: 0; transition: left 1s; }
+    .scale .off { position: absolute; top: 10px; padding: 1px 6px; border-radius: 6px; background: var(--text); color: var(--surface); font: 600 10.5px var(--mono); }
+    .scale .off.hi { right: 0; }
+    .scale .off.lo { left: 0; }
+    .gap { font-size: 13.5px; font-weight: 650; color: var(--heat); margin-top: -8px; }
+    .gap.cold { color: var(--cold); }
+    .gap.ok { color: var(--ok); }
+    .gap:empty { display: none; }
+    .nosp .scale, .nosp .target, .nosp .gap { display: none; }
+    #waterTemps { margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
     #waterTemps:empty { display: none; }
 
-    /* Heat & air card: power bars, segmented buttons for the fans */
+    /* heating power and fan tracks */
     .ctl { display: grid; gap: 6px; }
-    .ctl + .ctl { margin-top: 18px; }
     .ctl .h { display: flex; justify-content: space-between; font-size: 13.5px; }
     .ctl .h .v { color: var(--muted); }
-    .pbars { display: flex; align-items: flex-end; gap: 6px; height: 56px; }
-    .pbars button { flex: 1; border: 0; border-radius: 6px 6px 3px 3px; background: var(--surface-2); cursor: pointer; padding: 0; transition: background .15s; }
-    .pbars button.on { background: linear-gradient(180deg, var(--heat-2), var(--heat)); }
-    .pbars button:hover { outline: 2px solid color-mix(in srgb, var(--heat) 40%, transparent); }
-    .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; background: var(--surface-2); }
-    .seg button { flex: 1; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; padding: 6px 0; border-radius: 7px; cursor: pointer; }
-    .seg button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+    /* heating power: one track of 5 numbered cells, filled up to the level, warmer to the right */
+    .ptrack { display: flex; gap: 2px; height: 26px; border-radius: 9px; overflow: hidden; }
+    .ptrack button { flex: 1; border: 0; padding: 0; background: var(--surface-2); cursor: pointer; font: 600 11.5px var(--mono); color: var(--faint); transition: background .15s, color .15s; }
+    .ptrack button:nth-child(1) { --k: 55%; } .ptrack button:nth-child(2) { --k: 66%; } .ptrack button:nth-child(3) { --k: 78%; } .ptrack button:nth-child(4) { --k: 89%; } .ptrack button:nth-child(5) { --k: 100%; }
+    .ptrack button.on { background: color-mix(in srgb, var(--heat) var(--k), var(--heat-2)); color: #fff; }
+    .ptrack button:hover { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--heat) 45%, transparent); }
+    .pends { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); margin-top: -1px; }
+    /* fans: one track per fan (Off, speeds, High, Auto, or Off / On), the speeds up to the current one lit, the current cell raised */
+    .ftrack { display: flex; gap: 3px; padding: 3px; height: 34px; box-sizing: border-box; border-radius: 10px; background: var(--surface-2); }
+    .ftrack button { flex: 1; min-width: 0; border: 0; padding: 0; border-radius: 7px; background: none; cursor: pointer; font: 600 11.5px var(--mono); color: var(--faint); transition: background .15s, color .15s; }
+    .ftrack button.w { flex: 1.5; font-family: inherit; font-weight: 550; font-size: 12px; }
+    .ftrack button:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent); }
+    .ftrack button.fl { background: color-mix(in srgb, var(--surface) 45%, transparent); color: var(--muted); }
+    .ftrack button.on { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent), 0 1px 4px rgba(0, 0, 0, .16); }
+    /* dark: the surface is darker than the track there, so the lit and current cells are lightened instead */
+    :root[data-theme=dark] .ftrack button.fl { background: color-mix(in srgb, var(--text) 8%, var(--surface-2)); }
+    :root[data-theme=dark] .ftrack button.on { background: color-mix(in srgb, var(--text) 18%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 40%, transparent), 0 1px 4px rgba(0, 0, 0, .4); }
+    @media (prefers-color-scheme: dark) {
+        :root:not([data-theme=light]) .ftrack button.fl { background: color-mix(in srgb, var(--text) 8%, var(--surface-2)); }
+        :root:not([data-theme=light]) .ftrack button.on { background: color-mix(in srgb, var(--text) 18%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 40%, transparent), 0 1px 4px rgba(0, 0, 0, .4); }
+    }
+    /* right column with the fans only: spread over the height of the left one */
+    .climate .col.spread { align-content: space-between; }
 
     /* Readings card */
     .readings { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 28px; }
@@ -99,8 +136,8 @@
     .daytl .now { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--err); border-radius: 2px; }
     .daytl .now::before { content: attr(data-t); position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 6px; background: var(--err); color: #fff; font: 600 10.5px var(--mono); white-space: nowrap; }
     .daytl .scale-h { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); font-family: var(--mono); margin-top: 5px; }
-    .nostove .hero button, .nostove .stove-ctl button, .nostove .scale { pointer-events: none; opacity: .45; }
-    .nostove .hero .state, .nostove .flame, .nostove .temps, .nostove .readings dd, .nostove .stove-ctl .h .v { opacity: .45; }
+    .nostove .hero button, .nostove .climate button, .nostove .scale { pointer-events: none; opacity: .45; }
+    .nostove .hero .state, .nostove .flame, .nostove .temps .lbl + .v, .nostove .gap, .nostove .readings dd, .nostove .climate dd, .nostove .ctl .h .v { opacity: .45; }
 
     @media (max-width: 760px) {
         .hero .card-b { grid-template-columns: auto 1fr; padding: 18px; }
@@ -114,6 +151,8 @@
         .power-btn.on.hold { background: linear-gradient(90deg, rgba(255, 255, 255, .4) calc(var(--hold, 0) * 100%), transparent 0), var(--heat); }
         .onoff small.hint { display: block; text-align: center; }
         .readings, details.all .kv { grid-template-columns: 1fr; }
+        .climate .cols { grid-template-columns: minmax(0, 1fr); gap: 20px 0; }
+        .climate .sep { height: 1px; }
     }
 </style>
 
@@ -156,33 +195,31 @@
     </div>
 </div>
 
-<div class="card half" id="tempCard">
-    <div class="card-h"><h2>Temperature</h2><span class="sub" id="probe"></span></div>
-    <div class="card-b">
-        <div class="temps">
-            <div><div class="lbl" id="curName">Room</div><div class="v"><span id="cur">-</span><small>°C</small></div></div>
-            <div class="arrow">→</div>
-            <div class="target"><div class="lbl">Target</div><div class="v"><span id="sp">-</span><small>°C</small></div></div>
+<!-- heating (thermostat, power) and air (fans); hydro stoves: the other water temperatures on the right -->
+<div class="card climate" id="climateCard">
+    <div class="card-h"><h2 id="climateTitle">Heat &amp; air</h2></div>
+    <div class="card-b cols" id="climateCols">
+        <div class="col" id="heatCol">
+            <div class="temps">
+                <div><div class="lbl" id="curName">Room</div><div class="v"><span id="cur">-</span><small>°C</small></div></div>
+                <div class="target"><div class="lbl">Target</div>
+                    <div class="stepper"><button type="button" id="spDown">−</button><b><span id="sp">-</span><small>°C</small></b><button type="button" id="spUp">+</button></div>
+                </div>
+            </div>
+            <div class="scale" id="scale">
+                <div class="base"></div><div id="ticks"></div><div class="span" id="span"></div>
+                <div class="cur" id="curMark" hidden></div><span class="off" id="curOff" hidden></span>
+                <div class="thumb" id="thumb"></div>
+            </div>
             <div class="gap" id="gap"></div>
         </div>
-        <div class="scale" id="scale">
-            <div class="ramp"></div><div class="span" id="span"></div>
-            <div class="cur" id="curMark" hidden></div>
-            <div class="thumb" id="thumb"></div>
-            <div class="ticks" id="ticks"></div>
-        </div>
-        <div class="steprow"><button type="button" class="btn" id="spDown"></button><button type="button" class="btn" id="spUp"></button></div>
-        <!-- hydro stoves: the other water temperatures -->
-        <dl class="kv" id="waterTemps"></dl>
-    </div>
-</div>
-
-<div class="card half stove-ctl" id="ctlCard">
-    <div class="card-h"><h2>Heat &amp; air</h2></div>
-    <!-- until the stove is known (GET STDT, GET ALLS): power bars only, greyed out; then built for what the stove has (buildControls) -->
-    <div class="card-b" id="controls">
-        <div class="ctl"><div class="h"><span class="t">Heating power</span><span class="v">-</span></div>
-            <div class="pbars"><button type="button" style="height:20%"></button><button type="button" style="height:40%"></button><button type="button" style="height:60%"></button><button type="button" style="height:80%"></button><button type="button" style="height:100%"></button></div>
+        <div class="sep"></div>
+        <!-- until the stove is known (GET STDT, GET ALLS): heating power only, greyed out; then built for what the stove has (buildControls) -->
+        <div class="col" id="airCol">
+            <div class="ctl"><div class="h"><span class="t">Heating power</span><span class="v">-</span></div>
+                <div class="ptrack"><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">4</button><button type="button">5</button></div>
+                <div class="pends"><span>Low</span><span>High</span></div>
+            </div>
         </div>
     </div>
 </div>
@@ -356,22 +393,31 @@
             return el;
         }));
         $('#cur', root).textContent = cur === null ? '-' : cur.toFixed(1);
-        $('#curMark', root).hidden = cur === null;
-        if (cur !== null) {
-            $('#curMark', root).style.left = pos(cur);
-            $('#curMark', root).dataset.l = cur.toFixed(1) + '°';
+        // current temperature: arrow under the ruler, or a tag at the end when it is out of the range
+        const out = cur === null ? 0 : cur > stove.max ? 1 : cur < stove.min ? -1 : 0, curOff = $('#curOff', root);
+        $('#curMark', root).hidden = cur === null || out !== 0;
+        if (cur !== null) $('#curMark', root).style.left = pos(cur);
+        curOff.hidden = out === 0;
+        if (out) {
+            curOff.className = 'off ' + (out > 0 ? 'hi' : 'lo');
+            curOff.textContent = out > 0 ? `${cur.toFixed(1)}° ▸` : `◂ ${cur.toFixed(1)}°`;
         }
         if (sp === null) return;
         $('#sp', root).textContent = fmt(sp);
         $('#thumb', root).style.left = pos(sp);
-        if (cur === null) { $('#span', root).hidden = true; $('#gap', root).textContent = ''; return; }
+        const gap = $('#gap', root);
+        if (cur === null) { $('#span', root).hidden = true; gap.textContent = ''; return; }
         const lo = Math.min(cur, sp), hi = Math.max(cur, sp), span = $('#span', root);
+        // the stove does not heat (off, shutting down, alarm): grey band, no gap text (the target is used at the next start)
+        const s = values.STATUS, idle = s !== undefined && (s >= 239 || [0, 3].includes(phaseOf(s)));
         span.hidden = false;
         span.style.left = pos(lo);
         span.style.width = `calc(${pos(hi)} - ${pos(lo)})`;
         span.classList.toggle('cold', sp < cur);
+        span.classList.toggle('idle', idle);
         const d = sp - cur;
-        $('#gap', root).textContent = Math.abs(d) < .3 ? 'Reached' : d > 0 ? `${d.toFixed(1)} °C to go` : `${(-d).toFixed(1)} °C above`;
+        gap.className = 'gap' + (Math.abs(d) < .3 ? ' ok' : d < 0 ? ' cold' : '');
+        gap.textContent = idle ? '' : Math.abs(d) < .3 ? 'Reached' : d > 0 ? `${d.toFixed(1)} °C to go` : `${(-d).toFixed(1)} °C above target`;
     }
 
     // a target change is sent 0.8 s after the last click / drag, so several clicks make one command
@@ -410,11 +456,13 @@
         const release = () => {
             if (!dragging) return;
             dragging = false;
+            scale.classList.remove('drag');
             changeSetpoint(sp);
         };
         scale.addEventListener('pointerdown', evt => {
             if (!stove?.hasSetPoint || sp === null || evt.button !== 0) return;
             dragging = true;
+            scale.classList.add('drag');
             scale.setPointerCapture(evt.pointerId);
             fromEvent(evt);
         });
@@ -469,19 +517,27 @@
     $('#chronoPill', root).addEventListener('click', () => $('#menuChrono')?.click());
     $('#dayTl', root).addEventListener('click', () => $('#menuChrono')?.click());
 
-    // Builds the Heat & air card for what the stove has: power bars, then a row of buttons for each fan
-    // (Off / On when the fan is 0 / 1 only, like the Home Assistant switches)
+    // Builds the Heat & air card for what the stove has: heating power track, then a row of buttons for each fan
+    // (Off / On when the fan is 0 / 1 only, like the Home Assistant switches).
+    // Placed so that both columns have about the same height:
+    //   Fan 3 / Fan 4 : power under the thermostat, the fans on the right
+    //   otherwise     : power (and the room fan) on the right
+    // then the other water temperatures (hydro) at the bottom of the right column; one column when it stays empty
     function buildControls() {
-        const list = $('#controls', root), items = [];
+        const items = [];
         const block = (title, key, buttons, labelOf, cmd) => {
-            const el = html(`<div class="ctl"><div class="h"><span class="t"></span><span class="v"></span></div><div class="${buttons ? 'seg' : 'pbars'}"></div></div>`);
+            const el = html(`<div class="ctl"><div class="h"><span class="t"></span><span class="v"></span></div><div class="${buttons ? 'ftrack' : 'ptrack'}"></div>${buttons ? '' : '<div class="pends"><span>Low</span><span>High</span></div>'}</div>`);
             $('.t', el).textContent = title;
-            const row = el.lastElementChild;
+            const row = $(buttons ? '.ftrack' : '.ptrack', el);
             for (const [value, label] of buttons || [1, 2, 3, 4, 5].map(n => [n, ''])) {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.dataset.v = value;
-                if (buttons) b.textContent = label; else { b.style.height = value * 20 + '%'; b.title = 'Power ' + value; }
+                b.textContent = buttons ? label : value;
+                if (!buttons) b.title = 'Power ' + value;
+                else if (/^\d+$/.test(label) || label === 'High') b.dataset.speed = ''; // lit up to the current speed
+                else b.className = 'w'; // Off, On, Auto: wider word cells
+                if (label === 'High') { b.textContent = 'H'; b.title = 'High'; }
                 b.addEventListener('click', () => {
                     if (Number(values[key]) === value) return;
                     stoveCmd(cmd + ' ' + value, r => showValues(r.SUCCESS ? r.DATA : {}));
@@ -503,26 +559,43 @@
             const buttons = fan.min === 0 && fan.max === 1 ? [[0, 'Off'], [1, 'On']] : range(fan.min, fan.max);
             block(title, key, buttons, v => buttons.find(b => b[0] === v)?.[1] ?? v, cmd);
         }
-        list.replaceChildren(...items);
-        $('#ctlCard', root).hidden = !items.length;
+        const power = items.find(el => el.dataset.key === 'PWR'), fans = items.filter(el => el !== power);
+        const heatCol = $('#heatCol', root), airCol = $('#airCol', root);
+        $$('.ctl', heatCol).forEach(el => el.remove());
+        if (power && (stove.fan3 || stove.fan4)) heatCol.append(power);
+        airCol.replaceChildren(...items.filter(el => el.parentNode !== heatCol));
+        airCol.append(html('<dl class="kv" id="waterTemps"></dl>'));
+        airCol.classList.toggle('spread', !airCol.contains(power) && !stove.temps.length);
+        $('#climateCols', root).classList.toggle('one', !$('.ctl', airCol) && !stove.temps.length);
+        $('#climateTitle', root).textContent = fans.length ? 'Heat & air' : 'Heat';
         $('#onOff', root).hidden = !stove.hasOnOff;
 
-        // Temperature card: probe, scale ticks, step buttons
-        $('#tempCard', root).classList.toggle('nosp', !stove.hasSetPoint);
+        // thermostat: name, scale ends, step buttons
+        $('#climateCard', root).classList.toggle('nosp', !stove.hasSetPoint);
         $('#curName', root).textContent = stove.thermoName;
-        $('#probe', root).textContent = 'probe ' + stove.thermoProbe;
-        $('#ticks', root).replaceChildren(...[0, 1, 2, 3].map(i => Object.assign(document.createElement('span'), { textContent: Math.round(stove.min + i * (stove.max - stove.min) / 3) + '°' })));
-        $('#spDown', root).textContent = `− ${fmt(step())} °C`;
-        $('#spUp', root).textContent = `+ ${fmt(step())} °C`;
+        const long = stove.max - stove.min > 20, minor = long ? 2 : 1, every = long ? 10 : 2;
+        let ticks = '';
+        for (let t = Math.ceil(stove.min / minor) * minor; t <= stove.max; t += minor) {
+            const big = t % every === 0;
+            ticks += `<div class="tk${big ? ' big' : ''}" style="left:${pos(t)}"></div>` + (big ? `<span class="lab" style="left:${pos(t)}">${t}°</span>` : '');
+        }
+        $('#ticks', root).innerHTML = ticks;
+        $('#spDown', root).title = `− ${fmt(step())} °C`;
+        $('#spUp', root).title = `+ ${fmt(step())} °C`;
         if (stove.chrono !== undefined) showChrono(stove.chrono);
     }
 
     function showControls() {
-        $$('#controls .ctl', root).forEach(el => {
+        $$('.climate .ctl', root).forEach(el => {
             const v = values[el.dataset.key];
             if (v === undefined) return;
             $('.h .v', el).textContent = el.labelOf(Number(v));
-            $$('button', el).forEach(b => b.classList.toggle('on', el.dataset.key === 'PWR' ? Number(b.dataset.v) <= Number(v) : Number(b.dataset.v) === Number(v)));
+            if (el.dataset.key === 'PWR') return $$('button', el).forEach(b => b.classList.toggle('on', Number(b.dataset.v) <= Number(v)));
+            const speed = $$('button', el).some(b => 'speed' in b.dataset && Number(b.dataset.v) === Number(v)); // a speed, not Off / Auto
+            $$('button', el).forEach(b => {
+                b.classList.toggle('on', Number(b.dataset.v) === Number(v));
+                b.classList.toggle('fl', speed && 'speed' in b.dataset && Number(b.dataset.v) <= Number(v));
+            });
         });
     }
 
@@ -636,7 +709,7 @@
             keys.forEach(k => shown.add(k));
             rows.push([name, text]);
         };
-        stove.temps.forEach(([, key]) => shown.add(key)); // shown in the Temperature card
+        stove.temps.forEach(([, key]) => shown.add(key)); // shown in the Heat & air card
         row('Flue gas', ['T3'], () => Number(v.T3).toFixed(1) + ' °C');
         row('Pellet consumed', ['PQT'], () => Number(v.PQT).toLocaleString() + ' kg');
         row('Service time', ['SERVICETIME'], () => String(v.SERVICETIME).split(':')[0] + ' h');
