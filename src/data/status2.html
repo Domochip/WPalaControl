@@ -13,8 +13,12 @@
     .flame.burning svg { animation: flicker 1.6s ease-in-out infinite alternate; }
     .flame.ign svg { animation: flicker .5s ease-in-out infinite alternate; }
     .flame.off svg { opacity: .25; filter: grayscale(1); }
-    .flame.standby svg { animation: glow 3s ease-in-out infinite alternate; }
-    @keyframes glow { from { opacity: .45; } to { opacity: .85; } }
+    /* standby (target reached): the fire is out, the stove relights by itself, so a grey flame slowly breathing;
+       Keep Fire (17): a small fire is kept, so a small glowing flame */
+    .flame.standby svg { filter: grayscale(1); animation: glow 3s ease-in-out infinite alternate; }
+    .flame.keep svg { animation: ember 3s ease-in-out infinite alternate; }
+    @keyframes ember { from { opacity: .55; } to { opacity: .95; } }
+    @keyframes glow { from { opacity: .2; } to { opacity: .45; } }
     @keyframes flicker { from { transform: scale(var(--s), calc(var(--s) * .96)) skewX(-2deg); } to { transform: scale(var(--s)) skewX(2deg); } }
     .state .big { font-size: 30px; font-weight: 700; letter-spacing: -.5px; line-height: 1.1; }
     .state .line { color: var(--muted); font-size: 14px; margin-top: 4px; }
@@ -185,7 +189,7 @@
             <div class="line"><span id="stateLine"></span> <span class="code" id="statusCode"></span></div>
         </div>
         <div class="phases" id="phases">
-            <div class="ph"><i></i>Off</div><div class="bar"></div>
+            <div class="ph"><i></i><span id="offStep">Off</span></div><div class="bar"></div>
             <div class="ph"><i></i>Ignition</div><div class="bar"></div>
             <div class="ph"><i></i><span id="burnStep">Burning</span></div><div class="bar"></div>
             <div class="ph"><i></i>Stopping</div>
@@ -352,34 +356,46 @@
     const isOn = s => s > 1 && s !== 10; // same as the On/Off switch of Home Assistant
     // step of the cycle shown under the state: 0 Off, 1 Ignition, 2 Burning, 3 Stopping, -1 alarm or unknown code.
     // Groups of the burner_status attribute (WPalaControl.cpp): Clean Fire burns, 9 / 17 / 51 are standby
-    // (target reached, the stove waits and relights by itself), 50 cools down like 10 / 12
+    // (target reached, the stove waits and relights by itself), 50 cools down like 10 / 12.
+    // Standby with the fire out (9, 51) is on the first step (shown as Standby: the next one is the ignition),
+    // Keep Fire (17) keeps a small fire, on the Burning step (shown as Standby)
     const STANDBY = [9, 17, 51];
-    const phaseOf = s => s >= 239 ? -1 : s <= 1 ? 0 : s <= 5 ? 1 : s <= 8 || s === 11 || STANDBY.includes(s) ? 2 : s === 10 || s === 12 || s === 50 ? 3 : -1;
+    const KEEP_FIRE = 17;
+    const phaseOf = s => s >= 239 ? -1 : s <= 1 || s === 9 || s === 51 ? 0 : s <= 5 ? 1 : s <= 8 || s === 11 || s === KEEP_FIRE ? 2 : s === 10 || s === 12 || s === 50 ? 3 : -1;
+
+    // Off (0): switched off, Chrono doesn't switch it on. Off Timer (1): off, waiting for Chrono, which switches it on
+    // at the next program start
+    function offLine() {
+        if (values.STATUS !== 1) return 'Switched off';
+        const next = nextChronoStart();
+        return next ? `Waiting for Chrono, which switches it on <b>${next}</b>` : 'Waiting for the next Chrono program';
+    }
 
     function showState() {
         const s = values.STATUS;
         if (s === undefined) return;
         const phase = phaseOf(s), alarm = s >= 239, on = isOn(s) && !alarm, standby = STANDBY.includes(s);
-        const targetIs = sp !== null && stove?.hasSetPoint ? ` (<b>${fmt(sp)} °C</b>)` : '';
-        const target = sp !== null && stove?.hasSetPoint ? ` to <b>${fmt(sp)} °C</b>` : '';
         const what = stove ? stove.thermoName.toLowerCase() : 'room';
         $('#statusTxt', root).textContent = statusText(s);
         $('#statusCode', root).textContent = '· status ' + s;
         $('#hero', root).classList.toggle('alarm', alarm);
         $('#stateLine', root).innerHTML = alarm ? 'The stove stopped: fix the cause, then reset the alarm on the stove itself'
-            : phase === 0 ? ((values.CHRSTATUS ?? stove?.chrono) ? 'Waiting for the next Chrono program' : 'Waiting')
-            : phase === 1 ? `Starting up, heating the ${what}${target}`
-            : standby ? `Target reached${targetIs}, waiting for the ${what} temperature to drop`
-            : phase === 2 ? (values.PWR !== undefined && stove?.hasPower ? `Power <b>${values.PWR}</b> · ` : '') + (s === 11 ? 'cleaning the grate' : `heating the ${what}${target}`)
+            : s === KEEP_FIRE ? `Target reached, keeping a small fire`
+            : standby ? `Target reached, waiting for the ${what} temperature to drop`
+            : phase === 0 ? offLine()
+            : phase === 1 ? `Starting up, heating the ${what}`
+            : phase === 2 ? (s === 11 ? 'Cleaning the grate' : `Heating the ${what}`)
             : phase === 3 ? 'Shutting down, the fans run until the stove has cooled' : '';
         $$('.ph', root).forEach((el, i) => el.className = 'ph' + (i < phase ? ' done' : i === phase ? ' now' : '') + (i === phase && standby ? ' paused' : ''));
-        $('#burnStep', root).textContent = standby ? 'Standby' : 'Burning';
+        $('#offStep', root).textContent = standby && phase === 0 ? 'Standby' : 'Off';
+        $('#burnStep', root).textContent = s === KEEP_FIRE ? 'Standby' : 'Burning';
         $$('.bar', root).forEach((el, i) => el.className = 'bar' + (i < phase ? ' done' : ''));
 
-        // flame: grows with the power while burning, flickers fast during ignition, small glowing ember in standby, grey otherwise
+        // flame: grows with the power while burning, flickers fast during ignition, small and glowing in Keep Fire (17),
+        // grey and slowly breathing in the other standby states (fire out), grey otherwise
         const flame = $('#flame', root);
-        flame.className = 'flame ' + (standby ? 'standby' : phase === 2 ? 'burning' : phase === 1 ? 'ign' : 'off');
-        flame.style.setProperty('--s', standby ? .35 : phase === 2 ? (.55 + (Number(values.PWR) || 3) * .09).toFixed(2) : phase === 1 ? .45 : .7);
+        flame.className = 'flame ' + (s === KEEP_FIRE ? 'keep' : standby ? 'standby' : phase === 2 ? 'burning' : phase === 1 ? 'ign' : 'off');
+        flame.style.setProperty('--s', s === KEEP_FIRE ? .4 : standby ? .7 : phase === 2 ? (.55 + (Number(values.PWR) || 3) * .09).toFixed(2) : phase === 1 ? .45 : .7);
 
         $('#powerBtn', root).classList.toggle('on', on);
         $('#powerBtn', root).title = $('#powerLbl', root).textContent = isOn(s) ? 'Hold to switch off' : 'Switch on';
@@ -420,7 +436,7 @@
         if (cur === null) { $('#span', root).hidden = true; gap.textContent = ''; return; }
         const lo = Math.min(cur, sp), hi = Math.max(cur, sp), span = $('#span', root);
         // the stove does not heat (off, shutting down, alarm): grey band, no gap text (the target is used at the next start)
-        const s = values.STATUS, idle = s !== undefined && (s >= 239 || [0, 3].includes(phaseOf(s)));
+        const s = values.STATUS, idle = s !== undefined && (s >= 239 || ([0, 3].includes(phaseOf(s)) && !STANDBY.includes(s)));
         span.hidden = false;
         span.style.left = pos(lo);
         span.style.width = `calc(${pos(hi)} - ${pos(lo)})`;
@@ -436,7 +452,6 @@
         if (!stove?.hasSetPoint || sp === null) return; // stove (or its setpoint) not loaded yet
         sp = clampSp(v);
         drawTemp();
-        showState();
         clearTimeout(spEditing);
         spEditing = setTimeout(() => {
             if (dragging) return; // the button is still held on the scale: sent when it is released
@@ -444,7 +459,7 @@
             stoveCmd(stove.fine ? 'SET STPF ' + sp.toFixed(1) : 'SET SETP ' + sp, response => {
                 spEditing = null;
                 if (response.SUCCESS) showValues(response.DATA);
-                else { sp = values.SETP ?? sp; drawTemp(); showState(); }
+                else { sp = values.SETP ?? sp; drawTemp(); }
             });
         }, 800);
     }
@@ -459,7 +474,6 @@
             const r = scale.getBoundingClientRect();
             sp = clampSp(stove.min + (evt.clientX - r.left) / r.width * (stove.max - stove.min));
             drawTemp();
-            showState();
             clearTimeout(spEditing);
             spEditing = -1; // dragging: not sent yet
         };
@@ -682,6 +696,18 @@
         $('#dayTlBar .now', root).dataset.t = now.time;
     }
 
+    // next program start after the stove time: "at 17:00", "tomorrow at 06:30", "Tue at 06:30" (null: none or not loaded)
+    function nextChronoStart() {
+        const now = stoveNow();
+        if (!kept.chrono || !now) return null;
+        for (let i = 0; i < 8; i++) {
+            const d = (now.day + i) % 7;
+            const x = dayPrograms(d).find(x => i > 0 || x.start > now.min);
+            if (x) return `${i === 0 ? 'at' : i === 1 ? 'tomorrow at' : DAYS[d].substring(0, 3) + ' at'} ${x.t[0]}`;
+        }
+        return null;
+    }
+
     function showChrono(chrstatus) {
         const pill = $('#chronoPill', root);
         pill.hidden = false;
@@ -691,6 +717,7 @@
         pill.lastElementChild.innerHTML = (chrstatus ? 'Chrono on' : 'Chrono off') + (prog ? ' · <b>' + prog + '</b>' : '');
         pill.title = 'Open the Chrono tab';
         showDayTimeline(chrstatus);
+        if (values.STATUS !== undefined) showState(); // the Off line names the next Chrono start
     }
 
     // -- Display of the stove values --------------------------------------------------
