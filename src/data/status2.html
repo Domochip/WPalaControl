@@ -358,10 +358,12 @@
     // Groups of the burner_status attribute (WPalaControl.cpp): Clean Fire burns, 9 / 17 are standby
     // (target reached, the stove waits and relights by itself).
     // Standby with the fire out (9) is on the first step (shown as Standby: the next one is the ignition),
-    // Keep Fire (17) keeps a small fire, on the Burning step (shown as Standby)
+    // Keep Fire (17) keeps a small fire, on the Burning step (shown as Standby).
+    // Cooling Down (12) is switched on while still hot (stove firmware): it waits to cool, then lights by itself, so it is
+    // on the Ignition step; Fire Stop (10) is switched off while still hot
     const STANDBY = [9, 17];
-    const KEEP_FIRE = 17;
-    const phaseOf = s => s >= 239 ? -1 : s <= 1 || s === 9 ? 0 : s <= 5 ? 1 : s <= 8 || s === 11 || s === KEEP_FIRE ? 2 : s === 10 || s === 12 ? 3 : -1;
+    const KEEP_FIRE = 17, COOL_FIRST = 12;
+    const phaseOf = s => s >= 239 ? -1 : s <= 1 || s === 9 ? 0 : s <= 5 || s === COOL_FIRST ? 1 : s <= 8 || s === 11 || s === KEEP_FIRE ? 2 : s === 10 ? 3 : -1;
 
     // Off (0): switched off, Chrono doesn't switch it on. Off Timer (1): off, waiting for Chrono, which switches it on
     // at the next program start
@@ -383,6 +385,7 @@
             : s === KEEP_FIRE ? `Target reached, keeping a small fire`
             : standby ? `Target reached, waiting for the ${what} temperature to drop`
             : phase === 0 ? offLine()
+            : s === COOL_FIRST ? 'Starting, waiting for the stove to cool down before lighting'
             : phase === 1 ? `Starting up, heating the ${what}`
             : phase === 2 ? (s === 11 ? 'Cleaning the grate' : `Heating the ${what}`)
             : phase === 3 ? 'Shutting down, the fans run until the stove has cooled' : '';
@@ -394,7 +397,7 @@
         // flame: grows with the power while burning, flickers fast during ignition, small and glowing in Keep Fire (17),
         // grey and slowly breathing in the other standby states (fire out), grey otherwise
         const flame = $('#flame', root);
-        flame.className = 'flame ' + (s === KEEP_FIRE ? 'keep' : standby ? 'standby' : phase === 2 ? 'burning' : phase === 1 ? 'ign' : 'off');
+        flame.className = 'flame ' + (s === KEEP_FIRE ? 'keep' : standby ? 'standby' : phase === 2 ? 'burning' : phase === 1 && s !== COOL_FIRST ? 'ign' : 'off');
         flame.style.setProperty('--s', s === KEEP_FIRE ? .4 : standby ? .7 : phase === 2 ? (.55 + (Number(values.PWR) || 3) * .09).toFixed(2) : phase === 1 ? .45 : .7);
 
         $('#powerBtn', root).classList.toggle('on', on);
