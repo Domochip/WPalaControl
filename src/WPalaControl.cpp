@@ -370,7 +370,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
 
   // burner_status attribute for VTherm Pellet Stove (labels must match VTherm and stay consistent with mode/action)
   json[F("json_attributes_topic")] = getStateTopic(F("STAT"), F("STATUS"));
-  setTemplateField(F("json_attributes_template"), F("STATUS"), F("{% set s = ({v} | int(-1)) %}{% set b = 'Off' if s == 0 else 'Flame On' if s in [6,7,8,11] else 'Eco idle' if s in [9,17,51] else 'Cooling down' if s in [10,12,50] else 'Unknown' %}{{ {'burner_status': b} | tojson }}"));
+  setTemplateField(F("json_attributes_template"), F("STATUS"), F("{% set s = ({v} | int(-1)) %}{% set b = 'Off' if s == 0 else 'Flame On' if s in [6,7,8,11] else 'Eco idle' if s in [9,17] else 'Cooling down' if s in [10,12] else 'Unknown' %}{{ {'burner_status': b} | tojson }}"));
 
   if (_ha.mqtt.type == HaMqttType::GenericJson)
     json[F("current_temperature_template")] = String(F("{{ value_json.")) + probeField + F(" }}");
