@@ -82,13 +82,11 @@ void Core::fillStatusJSON(JsonVariant json)
     *pipe = '\0';
   json[F("timezone")] = tzName;
 #ifdef ESP8266
-  json[F("freestack")] = ESP.getFreeContStack();
   json[F("flashsize")] = ESP.getFlashChipRealSize();
 
   uint32_t crashCount = CrashSaver::count();
   json[F("crashcount")] = crashCount;
 #else
-  json[F("freestack")] = uxTaskGetStackHighWaterMark(nullptr);
   json[F("crashcount")] = 0;
   json[F("heapsize")] = ESP.getHeapSize();
 #endif

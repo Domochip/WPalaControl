@@ -1,24 +1,19 @@
 <!-- Overview blocks are placed by type, whatever the part they come from (see #content.overview in base.css) -->
-<div class="card stat" style="order:0">
-    <div class="lbl">WiFi signal</div>
-    <div class="val"><span id="quality">-</span><small data-k="rssi"></small></div>
-    <div class="meter"><i id="signalMeter"></i></div>
-</div>
-
 <div class="card half dev">
     <div class="card-h">
         <h2>Network<span id="l" class="ld">Loading...</span></h2>
-        <span class="pill" id="state" style="margin-left:auto"><span class="dot"></span><span data-k="stastate"></span></span>
+        <span class="pill end" id="state"><span class="dot"></span><span data-k="stastate"></span></span>
     </div>
     <div class="card-b">
         <dl class="kv">
             <div data-show="ssid"><dt>SSID</dt><dd><span data-k="ssid"></span> <span id="bars"></span></dd></div>
+            <div><dt>WiFi signal</dt><dd><span id="quality">-</span> · <span data-k="rssi"></span></dd></div>
             <div data-show="stationip"><dt>Station IP</dt><dd><span data-k="stationip"></span> <span class="pill" data-k="stationipsource"></span></dd></div>
             <div data-show="nextretry"><dt>Next retry</dt><dd><span data-k="nextretry"></span> s</dd></div>
-            <div><dt>MAC</dt><dd data-k="mac"></dd></div>
-            <div data-show="bssid"><dt>BSSID</dt><dd data-k="bssid"></dd></div>
-            <div><dt>Access point</dt><dd><span class="pill" id="apmode" data-k="apmode"></span></dd></div>
             <div id="discoreason" hidden><dt>Last disconnect</dt><dd data-k="discoreason"></dd></div>
+            <div data-show="bssid"><dt>BSSID</dt><dd data-k="bssid"></dd></div>
+            <div><dt>MAC</dt><dd data-k="mac"></dd></div>
+            <div><dt>Access point</dt><dd><span class="pill" id="apmode" data-k="apmode"></span></dd></div>
         </dl>
     </div>
 </div>
@@ -62,22 +57,18 @@
             apmode: (v, status) => v === 'on' ? 'On · ' + status.apip : 'Off',
         },
         afterLoad: function (status) {
-            $('#state', root).className = 'pill ' + (stationStates[status.stastate] || ['', ''])[1];
-            $('#apmode', root).className = 'pill' + (status.apmode === 'on' ? ' warn' : '');
+            setPillState($('#state', root), (stationStates[status.stastate] || ['', ''])[1]);
+            setPillState($('#apmode', root), status.apmode === 'on' ? 'warn' : '');
 
             $('#discoreason', root).hidden = !(status.stationmode === 'on' && Number(status.discoreason) !== 0);
 
-            // signal tile and bars: quality %, green / orange / red
+            // signal quality % and bars
             if (status.rssi !== undefined) {
-                const quality = rssiToQuality(status.rssi);
-                $('#quality', root).textContent = quality + '%';
-                $('#signalMeter', root).style.width = quality + '%';
-                $('#signalMeter', root).style.background = quality > 50 ? 'var(--ok)' : quality > 25 ? 'var(--warn)' : 'var(--err)';
+                $('#quality', root).textContent = rssiToQuality(status.rssi) + '%';
                 $('#bars', root).replaceChildren(signalBars(status.rssi));
             } else {
                 $('#quality', root).textContent = 'No signal';
                 // clear values of a previous refresh
-                $('#signalMeter', root).style.width = '0';
                 $('#bars', root).replaceChildren();
             }
 

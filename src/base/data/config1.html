@@ -13,9 +13,9 @@
             <div class="field">
                 <label for="p">Password</label>
                 <div class="pw">
-                    <input type="password" id="p" name="p" maxlength="64">
-                    <button type="button" title="Show / hide">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                    <input type="password" id="p" name="p" maxlength="64" autocomplete="new-password">
+                    <button type="button" title="Show / hide" aria-label="Show password" aria-pressed="false">
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
                     </button>
                 </div>
             </div>
@@ -29,7 +29,7 @@
             <span class="txt"><b>Static IP</b><span>Use a fixed address instead of DHCP</span></span>
             <input id="staticip" name="staticip" type="checkbox">
         </label>
-        <div class="reveal" id="staticipreveal"><div><div class="inner">
+        <div class="reveal" id="staticipreveal" data-when="staticip"><div><div class="inner">
         <fieldset id="staticipgroup" class="fields" disabled>
             <div class="row2">
                 <div class="field">
@@ -67,11 +67,6 @@
     //   root : this part's <div data-part> element, query it with $('#x', root)
     //   id   : this part's id ('1'), used in API endpoints like '/gs' + id
 
-    $("#staticip", root).addEventListener('change', function () {
-        $("#staticipgroup", root).disabled = !this.checked;
-        $("#staticipreveal", root).classList.toggle('open', this.checked);
-    });
-
     // highlights the network matching the SSID field
     function selectNetwork() {
         root.querySelectorAll('.net').forEach(net => net.classList.toggle('sel', net.dataset.ssid === $('#s', root).value));
@@ -108,10 +103,11 @@
             }
             wnl.replaceChildren();
             for (const network of networks) {
-                const item = document.createElement('div');
+                const item = document.createElement('button');
+                item.type = 'button';
                 item.className = 'net';
                 item.dataset.ssid = network.SSID;
-                item.innerHTML = '<svg class="chk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg>'
+                item.innerHTML = '<svg aria-hidden="true" class="chk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg>'
                     + '<span class="name"></span><span class="q"></span>';
                 $('.name', item).textContent = network.SSID;
                 $('.q', item).textContent = rssiToQuality(network.RSSI) + '%';

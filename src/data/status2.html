@@ -1,22 +1,262 @@
-<div class="card">
+<style>
+    /* heating colors of the stove cards (flame, cycle, target, power), --cold when the target is under the room temperature */
+    /* fan tracks: lit and current cells (dark: the surface is darker than the track there, so they are lightened instead) */
+    :root { --heat: #f26b2a; --heat-2: #ffb347; --heat-soft: #fdebe1; --cold: #257de0;
+        --fan-lit: color-mix(in srgb, var(--surface) 45%, transparent); --fan-on: var(--surface);
+        --fan-ring: color-mix(in srgb, var(--text) 22%, transparent); --fan-shadow: rgba(0, 0, 0, .16); }
+    :root[data-theme=dark] { --heat: #ff8a4c; --heat-2: #ffc46b; --heat-soft: #3a2216; --cold: #338ced;
+        --fan-lit: color-mix(in srgb, var(--text) 8%, var(--surface-2)); --fan-on: color-mix(in srgb, var(--text) 18%, var(--surface-2));
+        --fan-ring: color-mix(in srgb, var(--text) 40%, transparent); --fan-shadow: rgba(0, 0, 0, .4); }
+
+    /* Stove card: flame, state, cycle, on/off */
+    .hero .card-b { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 28px; padding: 22px 24px; }
+    .flame { grid-row: 1 / 3; width: 92px; height: 112px; display: grid; place-items: end center; border-radius: 18px; background: radial-gradient(circle at 50% 85%, var(--heat-soft), transparent 70%); }
+    .flame svg { width: 76px; overflow: visible; transform-origin: 50% 100%; transform: scale(var(--s, .7)); transition: transform .5s, opacity .5s; }
+    .flame .outer { fill: var(--heat); }
+    .flame .inner { fill: var(--heat-2); }
+    .flame.burning svg { animation: flicker 1.6s ease-in-out infinite alternate; }
+    .flame.ign svg { animation: flicker .5s ease-in-out infinite alternate; }
+    .flame.off svg { opacity: .25; filter: grayscale(1); }
+    /* standby (target reached): the fire is out, the stove relights by itself, so a grey flame slowly breathing;
+       Keep Fire (17): a small fire is kept, so a small glowing flame */
+    .flame.standby svg { filter: grayscale(1); animation: glow 3s ease-in-out infinite alternate; }
+    .flame.keep svg { animation: ember 3s ease-in-out infinite alternate; }
+    @keyframes ember { from { opacity: .55; } to { opacity: .95; } }
+    @keyframes glow { from { opacity: .2; } to { opacity: .45; } }
+    @keyframes flicker { from { transform: scale(var(--s), calc(var(--s) * .96)) skewX(-2deg); } to { transform: scale(var(--s)) skewX(2deg); } }
+    .state .big { font-size: 30px; font-weight: 700; letter-spacing: -.5px; line-height: 1.1; }
+    .state .line { color: var(--muted); font-size: 14px; margin-top: 4px; }
+    .state .line b { color: var(--text); font-weight: 600; }
+    .state .code { color: var(--faint); font-size: 12px; }
+    .phases { grid-column: 2; display: flex; align-items: center; margin-top: 14px; max-width: 460px; }
+    .phases .ph { display: grid; justify-items: center; gap: 6px; font-size: 12px; color: var(--faint); width: 74px; flex: none; }
+    .phases .ph i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); box-sizing: border-box; }
+    .phases .bar { flex: 1; height: 2px; background: var(--line); margin: 0 -26px 18px; }
+    .phases .done i { background: var(--heat); border-color: var(--heat); }
+    .phases .bar.done { background: var(--heat); }
+    .phases .now { color: var(--text); font-weight: 600; }
+    .phases .now i { width: 16px; height: 16px; background: var(--heat); border-color: var(--heat); box-shadow: 0 0 0 5px var(--heat-soft); }
+    .phases .now.paused i { background: var(--surface); border-width: 3px; }
+    .onoff { grid-row: 1 / 3; grid-column: 3; display: grid; justify-items: center; gap: 6px; }
+    .onoff small { font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .power-btn { width: 84px; height: 84px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); display: grid; place-items: center; cursor: pointer; transition: .2s; }
+    .power-btn.on { background: var(--heat); border-color: var(--heat); color: #fff; box-shadow: 0 6px 20px color-mix(in srgb, var(--heat) 40%, transparent); }
+    /* switching off: the button is held 1 s, a ring fills meanwhile (--hold from 0 to 1) */
+    .power-btn.on.hold { background: conic-gradient(rgba(255, 255, 255, .4) calc(var(--hold, 0) * 360deg), transparent 0), var(--heat); }
+    .power-btn:active { transform: scale(.96); }
+    #chronoPill { border: 0; cursor: pointer; font: inherit; }
+    #chronoPill:hover { filter: brightness(.96); }
+    #chronoPill b { font-weight: 600; }
+    .hero.alarm .flame { background: radial-gradient(circle at 50% 85%, color-mix(in srgb, var(--err) 18%, transparent), transparent 70%); }
+    .hero.alarm .big { color: var(--err); }
+    .hero.alarm .phases { opacity: .4; }
+    /* in an alarm the button resets it: tinted with the alarm color */
+    .hero.alarm .power-btn { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); background: color-mix(in srgb, var(--err) 10%, var(--surface)); }
+    .hero.alarm .power-btn.hold { background: conic-gradient(color-mix(in srgb, var(--err) 30%, transparent) calc(var(--hold, 0) * 360deg), transparent 0), color-mix(in srgb, var(--err) 10%, var(--surface)); }
+
+    /* Heat & air card: heating on the left (thermostat: current temperature, target with - / +, ruler with the
+       current temperature arrow and the target pin, gap to the target), air on the right (fans), see placeControls */
+    .climate .cols { display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 0 26px; }
+    .climate .cols.one { grid-template-columns: minmax(0, 1fr); }
+    .climate .cols.one .sep, .climate .cols.one #airCol { display: none; }
+    .climate .sep { background: var(--line); }
+    .climate .col { display: grid; gap: 18px; align-content: start; min-width: 0; }
+    .temps { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+    .temps .lbl { font-size: 12.5px; color: var(--muted); }
+    .temps .v { font-size: 44px; font-weight: 700; letter-spacing: -1.4px; line-height: 1; font-variant-numeric: tabular-nums; }
+    .temps .v small, .stepper b small { font-size: 16px; font-weight: 600; color: var(--muted); margin-left: 2px; letter-spacing: 0; }
+    .temps .target { text-align: right; }
+    .temps .target .lbl { margin-bottom: 4px; }
+    .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+    .stepper button { width: 40px; height: 42px; border: 0; background: none; font: inherit; font-size: 19px; color: var(--text); cursor: pointer; }
+    .stepper button:hover { background: var(--surface-2); }
+    .stepper b { min-width: 64px; text-align: center; font-size: 24px; font-weight: 700; color: var(--heat); letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+    .stepper b small { font-size: 13px; }
+    /* ruler: a tick per degree (per 2° with labels every 10° on a long range), the target pin, the current temperature
+       arrow under the line, the band between them (grey when the stove does not heat: off, shutting down, alarm) */
+    .scale { position: relative; height: 46px; touch-action: pan-y; cursor: pointer; user-select: none; }
+    .scale .base { position: absolute; left: 0; right: 0; top: 17px; height: 2px; border-radius: 1px; background: var(--faint); }
+    .scale .tk { position: absolute; top: 10px; width: 1.5px; height: 7px; margin-left: -.75px; background: var(--faint); }
+    .scale .tk.big { top: 5px; width: 2px; height: 12px; margin-left: -1px; background: var(--muted); }
+    .scale .lab { position: absolute; top: 30px; transform: translateX(-50%); font-size: 11.5px; font-weight: 550; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .scale .span { position: absolute; top: 14px; height: 9px; border-radius: 3px; background: color-mix(in srgb, var(--heat) 24%, transparent); transition: left .25s, width .25s; }
+    .scale .span.cold { background: color-mix(in srgb, var(--cold) 24%, transparent); }
+    .scale .span.idle { background: color-mix(in srgb, var(--faint) 22%, transparent); }
+    .scale .thumb { position: absolute; top: -2px; width: 14px; height: 26px; margin-left: -7px; transition: left .12s; }
+    .scale .thumb::before { content: ''; position: absolute; left: 0; top: 0; width: 14px; height: 14px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--heat); box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
+    .scale .thumb::after { content: ''; position: absolute; left: 6px; top: 10px; width: 2px; height: 12px; background: var(--heat); }
+    .scale.drag .thumb { transition: none; }
+    .scale .cur { position: absolute; top: 19px; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; border-bottom: 8px solid var(--text); border-top: 0; transition: left 1s; }
+    .scale .off { position: absolute; top: 10px; padding: 1px 6px; border-radius: 6px; background: var(--text); color: var(--surface); font: 600 10.5px var(--mono); }
+    .scale .off.hi { right: 0; }
+    .scale .off.lo { left: 0; }
+    .gap { font-size: 13.5px; font-weight: 650; color: var(--heat); margin-top: -8px; }
+    .gap.cold { color: var(--cold); }
+    .gap.ok { color: var(--ok); }
+    .gap:empty { display: none; }
+    .nosp .scale, .nosp .target, .nosp .gap { display: none; }
+    #waterTemps { margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
+    #waterTemps:empty { display: none; }
+
+    /* heating power and fan tracks */
+    .ctl { display: grid; gap: 6px; }
+    .ctl .h { display: flex; justify-content: space-between; font-size: 13.5px; }
+    .ctl .h .v { color: var(--muted); }
+    /* heating power: one track of 5 numbered cells, filled up to the level, warmer to the right */
+    .ptrack { display: flex; gap: 2px; height: 26px; border-radius: 9px; overflow: hidden; }
+    .ptrack button { flex: 1; border: 0; padding: 0; background: var(--surface-2); cursor: pointer; font: 600 11.5px var(--mono); color: var(--faint); transition: background .15s, color .15s; }
+    .ptrack button:nth-child(1) { --k: 55%; } .ptrack button:nth-child(2) { --k: 66%; } .ptrack button:nth-child(3) { --k: 78%; } .ptrack button:nth-child(4) { --k: 89%; } .ptrack button:nth-child(5) { --k: 100%; }
+    .ptrack button.on { background: color-mix(in srgb, var(--heat) var(--k), var(--heat-2)); color: #fff; }
+    .ptrack button:hover { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--heat) 45%, transparent); }
+    .pends { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); margin-top: -1px; }
+    /* fans: one track per fan (Off, speeds, High, Auto, or Off / On), the speeds up to the current one lit, the current cell raised */
+    .ftrack { display: flex; gap: 3px; padding: 3px; height: 34px; box-sizing: border-box; border-radius: 10px; background: var(--surface-2); }
+    .ftrack button { flex: 1; min-width: 0; border: 0; padding: 0; border-radius: 7px; background: none; cursor: pointer; font: 600 11.5px var(--mono); color: var(--faint); transition: background .15s, color .15s; }
+    .ftrack button.w { flex: 1.5; font-family: inherit; font-weight: 550; font-size: 12px; }
+    .ftrack button:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent); }
+    .ftrack button.fl { background: var(--fan-lit); color: var(--muted); }
+    .ftrack button.on { background: var(--fan-on); color: var(--text); font-weight: 700; box-shadow: inset 0 0 0 1px var(--fan-ring), 0 1px 4px var(--fan-shadow); }
+    /* right column with the three fans only: spread over the height of the left one (two stay at the top) */
+    .climate .col.spread { align-content: space-between; }
+
+    /* Readings card */
+    /* two groups side by side: how it burns now (combustion), what builds up (usage); one when the other is empty */
+    .readings { display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 0 28px; }
+    .readings .sep { background: var(--line); }
+    .readings.one { grid-template-columns: minmax(0, 1fr); }
+    .readings.one .sep, .readings > div:has(> dl:empty) { display: none; }
+    .readings .rh { font-size: 11.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); margin-bottom: 8px; }
+    .readings dd small { color: var(--muted); }
+    details.all { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px; }
+    details.all summary { cursor: pointer; font-size: 13.5px; font-weight: 550; color: var(--muted); list-style: none; display: flex; align-items: center; gap: 6px; }
+    details.all summary::-webkit-details-marker { display: none; }
+    details.all summary svg { transition: transform .2s; }
+    details.all[open] summary svg { transform: rotate(90deg); }
+    details.all .kv { margin-top: 12px; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+
+    /* Stove card: today's Chrono programs on a 24 h bar (program colors of the Chrono tab), stove time cursor with its time */
+    .daytl { grid-column: 1 / -1; display: block; width: 100%; margin-top: 18px; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+    .daytl > span { display: block; }
+    .daytl .h { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); margin-bottom: 24px; }
+    .daytl .h b { color: var(--text); font-weight: 600; }
+    .daytl .bar { position: relative; height: 22px; background: var(--surface-2); border-radius: 8px; }
+    .daytl .bar i { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; background: color-mix(in srgb, var(--c) 22%, var(--surface)); box-shadow: inset 0 0 0 1.5px var(--c); }
+    .daytl .bar i.run { background: var(--c); }
+    .daytl .bar i.past { opacity: .45; }
+    .daytl .now { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--err); border-radius: 2px; }
+    .daytl .now::before { content: attr(data-t); position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 6px; background: var(--err); color: #fff; font: 600 10.5px var(--mono); white-space: nowrap; }
+    .daytl .scale-h { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); font-family: var(--mono); margin-top: 5px; }
+    /* stove not answered yet, or not answering: controls disabled, values dimmed */
+    .nostove .hero button, .nostove .climate button, .nostove .scale { pointer-events: none; opacity: .45; }
+    .nostove .hero .state, .nostove .flame, .nostove .temps .lbl + .v, .nostove .gap, .nostove .readings dd, .nostove .climate dd, .nostove .ctl .h .v { opacity: .45; }
+
+    @media (max-width: 760px) {
+        .hero .card-b { grid-template-columns: auto 1fr; padding: 18px; }
+        .flame { grid-row: auto; width: 64px; height: 80px; }
+        .flame svg { width: 52px; }
+        .state .big { font-size: 24px; }
+        .phases { grid-column: 1 / -1; max-width: none; margin-bottom: 14px; }
+        .onoff { grid-row: auto; grid-column: 1 / -1; justify-items: stretch; }
+        .power-btn { width: 100%; height: 48px; border-radius: 12px; }
+        .power-btn.on.hold { background: linear-gradient(90deg, rgba(255, 255, 255, .4) calc(var(--hold, 0) * 100%), transparent 0), var(--heat); }
+        .hero.alarm .power-btn.hold { background: linear-gradient(90deg, color-mix(in srgb, var(--err) 30%, transparent) calc(var(--hold, 0) * 100%), transparent 0), color-mix(in srgb, var(--err) 10%, var(--surface)); }
+        .onoff small { text-align: center; }
+        .readings, details.all .kv { grid-template-columns: 1fr; }
+        .readings { gap: 16px 0; }
+        .readings .sep { height: 1px; }
+        .climate .cols { grid-template-columns: minmax(0, 1fr); gap: 20px 0; }
+        .climate .sep { height: 1px; }
+    }
+</style>
+
+<!-- stove not answering: shown right under the application title (see #content.overview in base.css) -->
+<div class="card alert" id="stoveError" hidden>
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+    <div class="t"><b id="stoveErrorTitle"></b> <span id="stoveErrorMsg"></span> The values below are the last ones received.</div>
+</div>
+
+<!-- what the stove is doing: flame (grows with the power), state, cycle, on/off -->
+<div class="card hero" id="hero">
     <div class="card-h">
         <h2>Stove<span id="l" class="ld">Loading...</span></h2>
         <span class="pill" id="liveState"><span class="dot"></span><span>Waiting</span></span>
         <span class="sub" id="lastRefresh"></span>
+        <button type="button" class="pill" id="chronoPill" hidden><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/></svg><span></span></button>
     </div>
     <div class="card-b">
-        <div class="alert" id="stoveError" hidden style="margin-bottom:14px">
-            <div class="t"><b>Stove not answering</b> <span id="stoveErrorMsg"></span></div>
+        <div class="flame off" id="flame"><svg aria-hidden="true" viewBox="0 0 60 80"><path class="outer" d="M30 2C34 18 52 26 52 50a22 22 0 0 1-44 0c0-12 6-18 10-24 2 8 6 11 9 11C27 24 24 14 30 2z"/><path class="inner" d="M30 38c2 8 12 11 12 22a12 12 0 0 1-24 0c0-7 5-10 7-14 1 4 3 5 5 5 0-5-2-8 0-13z"/></svg></div>
+        <div class="state">
+            <div class="big" id="statusTxt">-</div>
+            <div class="line"><span id="stateLine" aria-live="polite"></span> <span class="code" id="statusCode"></span></div>
         </div>
-        <div class="live-grid" id="liveData"></div>
-        <div class="help" id="liveHint">Values refresh automatically when Home Automation is configured.</div>
+        <div class="phases" id="phases">
+            <div class="ph"><i></i><span id="offStep">Off</span></div><div class="bar"></div>
+            <div class="ph"><i></i>Ignition</div><div class="bar"></div>
+            <div class="ph"><i></i><span id="burnStep">Burning</span></div><div class="bar"></div>
+            <div class="ph"><i></i>Stopping</div>
+        </div>
+        <div class="onoff" id="onOff" hidden>
+            <button type="button" class="power-btn" id="powerBtn"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8M6.3 7.3a8 8 0 1 0 11.4 0"/></svg></button>
+            <small class="hint" id="powerLbl"></small>
+        </div>
+        <!-- Chrono on: today's programs (opens the Chrono tab) -->
+        <button type="button" class="daytl" id="dayTl" hidden title="Open the Chrono tab">
+            <span class="h"><span id="dayTlDay"></span><span id="dayTlProg"></span></span>
+            <span class="bar" id="dayTlBar"></span>
+            <span class="scale-h" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></span>
+        </button>
+    </div>
+</div>
+
+<!-- heating (thermostat, power) and air (fans); hydro stoves: the other water temperatures on the right -->
+<div class="card climate" id="climateCard">
+    <div class="card-h"><h2 id="climateTitle">Heat &amp; air</h2></div>
+    <div class="card-b cols" id="climateCols">
+        <div class="col" id="heatCol">
+            <div class="temps">
+                <div><div class="lbl" id="curName">Room</div><div class="v"><span id="cur">-</span><small>°C</small></div></div>
+                <div class="target"><div class="lbl">Target</div>
+                    <div class="stepper"><button type="button" id="spDown" aria-label="Lower the target">−</button><b><span id="sp">-</span><small>°C</small></b><button type="button" id="spUp" aria-label="Raise the target">+</button></div>
+                </div>
+            </div>
+            <div class="scale" id="scale">
+                <div class="base"></div><div id="ticks"></div><div class="span" id="span"></div>
+                <div class="cur" id="curMark" hidden></div><span class="off" id="curOff" hidden></span>
+                <div class="thumb" id="thumb"></div>
+            </div>
+            <div class="gap" id="gap"></div>
+        </div>
+        <div class="sep"></div>
+        <!-- until the stove is known (GET STDT, GET ALLS): heating power only, greyed out; then built for what the stove has (buildControls) -->
+        <div class="col" id="airCol">
+            <div class="ctl"><div class="h"><span class="t">Heating power</span><span class="v">-</span></div>
+                <div class="ptrack"><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">4</button><button type="button">5</button></div>
+                <div class="pends"><span>Low</span><span>High</span></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-h"><h2>Readings</h2></div>
+    <div class="card-b">
+        <div class="readings" id="readings">
+            <div><div class="rh">Combustion</div><dl class="kv" id="combValues"></dl></div>
+            <div class="sep"></div>
+            <div><div class="rh">Usage</div><dl class="kv" id="usageValues"></dl></div>
+        </div>
+        <details class="all" id="otherBox" hidden>
+            <summary><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg><span id="otherTitle">Other values</span></summary>
+            <dl class="kv mono" id="otherValues"></dl>
+            <div class="help">Everything the stove returned that isn't shown above, under its raw name.</div>
+        </details>
     </div>
 </div>
 
 <div class="card">
     <div class="card-h">
         <h2>Home Automation</h2>
-        <span class="pill" id="mqttState" data-show="hamqttstatus" style="margin-left:auto"><span class="dot"></span><span data-k="hamqttstatus"></span></span>
+        <span class="pill end" id="mqttState" data-show="hamqttstatus"><span class="dot"></span><span data-k="hamqttstatus"></span></span>
     </div>
     <div class="card-b">
         <dl class="kv">
@@ -32,63 +272,616 @@
     //   root : this part's <div data-part> element, query it with $('#x', root)
     //   id   : this part's id ('2'), used in API endpoints like '/gs' + id
 
-    const age = ageLabel($('#lastRefresh', root));
+    // the application section of the Overview is the stove
+    $('#appTitle').firstChild.textContent = 'Stove ';
 
-    // Displays stove values (from a GET command or an SSE event) as tiles (see the live data helpers in index_template.html).
-    // A failed command shows its message instead.
+    const age = ageLabel($('#lastRefresh', root));
+    // a row of a <dl class="kv">: name, value (text)
+    const kvRow = (name, value) => {
+        const el = html('<div><dt></dt><dd></dd></div>');
+        $('dt', el).textContent = name;
+        $('dd', el).textContent = value;
+        return el;
+    };
+    root.classList.add('nostove'); // until the stove answered (see parseLiveData)
+    const $$ = (sel, el) => [...el.querySelectorAll(sel)];
+
+    // -- Stove commands -------------------------------------------------------------
+
+    // Why a stove command failed, worded the same on every page: { title, advice }.
+    // RSP TIMEOUT: the module answered but the stove didn't; noModule: the module itself didn't answer (request failed)
+    function stoveFailure(response) {
+        if (response.noModule) return { title: 'Module not answering', advice: 'Check that it is powered and connected to the WiFi.' };
+        if (response.INFO?.RSP === 'TIMEOUT') return { title: 'Stove not answering', advice: 'Check the cable and that the stove is powered.' };
+        return { title: null, advice: response.INFO?.MSG || 'Command refused' };
+    }
+    // short form for toasts and value rows: "stove not answering", "module not answering" or the stove message
+    const failureText = response => { const f = stoveFailure(response); return f.title ? f.title.toLowerCase() : f.advice; };
+
+    // Sends a command to the stove (same API as the Palazzetti Connection Box), calls done(response)
+    // ({ SUCCESS: false, noModule: true } when the module didn't answer). A refused or failed command shows a toast.
+    function stoveCmd(cmd, done) {
+        const failed = response => {
+            toast(cmd + ' failed: ' + failureText(response), true);
+            done?.(response);
+        };
+        getJSON('/cgi-bin/sendmsg.lua?' + new URLSearchParams({ cmd }), // "cmd=GET+STDT", like the Connection Box URLs
+            response => response.SUCCESS === true ? done?.(response) : failed(response),
+            () => failed({ SUCCESS: false, noModule: true })
+        );
+    }
+
+    // -- Stove description (GET STDT, GET ALLS): same rules as the Home Assistant discovery (WPalaControl.cpp) ----
+
+    let stove = null;   // what the stove has, see describeStove
+    let values = {};    // last value of each key received from the stove
+    // Kept in memory while the page is open, shared by the tabs (cleared by a page reload):
+    //   stdt                : GET STDT answer, the stove description (doesn't change), also used by the Chrono tab
+    //   alls, values, fine  : what the previous visit of the Overview knew (GET ALLS answer, values, fine setpoint option):
+    //                         coming back from another tab shows the stove cards right away, while they are loaded again
+    const kept = window.stoveKept ??= {};
+
+    function describeStove(stdt, alls) {
+        const hydro = [2, 4, 6].includes(stdt.STOVETYPE);
+        const air = [1, 3, 5, 7, 8].includes(stdt.STOVETYPE);
+        const waterSetpoint = hydro && [1, 3, 4].includes(stdt.UICONFIG);
+        const minmax = alls.FANLMINMAX || [];
+        let mainProbe = stdt.MAINTPROBE;
+        if (hydro && stdt.UICONFIG === 1) mainProbe = 1;
+        else if (hydro && stdt.UICONFIG === 10) mainProbe = 4;
+        const mainName = hydro && stdt.UICONFIG === 1 ? 'Return water' : hydro && [3, 4].includes(stdt.UICONFIG) ? 'Tank water' : 'Room';
+        const thermoProbe = waterSetpoint ? 0 : stdt.MAINTPROBE;
+        return {
+            hydro,
+            hasSetPoint: alls.SETP !== 0,
+            fine: fineSetPoint && stdt.FLUID === 0,
+            min: stdt.SPLMIN,
+            max: waterSetpoint ? stdt.SPLMAX : stdt.SPLMIN + 2 * (19 - stdt.SPLMIN),
+            hasPower: stdt.STOVETYPE !== 8,
+            hasOnOff: stdt.STOVETYPE !== 7 && stdt.STOVETYPE !== 8,
+            hasRoomFan: stdt.FAN2TYPE > 1,
+            hasFanAuto: air && (stdt.FAN2MODE === 2 || stdt.FAN2MODE === 3),
+            fan3: stdt.FAN2TYPE > 3 ? { min: minmax[2] ?? 0, max: minmax[3] ?? 5 } : null,
+            fan4: stdt.FAN2TYPE > 2 ? { min: minmax[4] ?? 0, max: minmax[5] ?? 5 } : null,
+            thermoProbe: 'T' + (thermoProbe + 1),
+            thermoName: thermoProbe === mainProbe ? mainName : 'Supply water',
+            // other water temperatures of hydro stoves, listed under the thermostat one in the Temperature card
+            temps: [hydro && thermoProbe !== 0 && ['Supply water', 'T1'], thermoProbe !== mainProbe && [mainName, 'T' + (mainProbe + 1)]].filter(Boolean),
+            chrono: alls.CHRSTATUS,
+        };
+    }
+
+    // -- Stove state ------------------------------------------------------------------
+
+    const STATUS_TEXT = {
+        0: 'Off', 1: 'Off (Chrono)', 2: 'Test Fire', 3: 'Heat Up', 4: 'Fuel Ignition', 5: 'Ignition Test', 6: 'Burning', 7: 'Burning (Modulating)',
+        8: 'Burning (Flue Gas Limit)', 9: 'Eco Standby', 10: 'Fire Stop', 11: 'Clean Fire', 12: 'Cooling Down', 17: 'Keep Fire',
+        239: 'MFDoor Alarm', 240: 'Fire Error', 241: 'Chimney Alarm', 243: 'Grate Error', 244: 'NTC2 Alarm', 245: 'NTC3 Alarm',
+        246: 'TC2 Alarm', 247: 'Door Alarm', 248: 'Pressure Alarm', 249: 'NTC1 Alarm', 250: 'TC1 Alarm', 252: 'Gas Alarm',
+        253: 'No Pellet Alarm', 254: 'Config Alarm',
+    };
+    const statusText = s => STATUS_TEXT[s] ?? 'Unknown status ' + s;
+    const isOn = s => s > 1 && s !== 10; // same as the On/Off switch of Home Assistant
+    // step of the cycle shown under the state: 0 Off, 1 Ignition, 2 Burning, 3 Stopping, -1 alarm or unknown code.
+    // Groups of the burner_status attribute (WPalaControl.cpp): Clean Fire burns, 9 / 17 are standby
+    // (target reached, the stove waits and relights by itself).
+    // Standby with the fire out (9) is on the first step (shown as Standby: the next one is the ignition),
+    // Keep Fire (17) keeps a small fire, on the Burning step (shown as Standby).
+    // Cooling Down (12) is switched on while still hot (stove firmware): it waits to cool, then lights by itself, so it is
+    // on the Ignition step; Fire Stop (10) is switched off while still hot
+    const STANDBY = [9, 17];
+    const KEEP_FIRE = 17, COOL_FIRST = 12;
+    const phaseOf = s => s >= 239 ? -1 : s <= 1 || s === 9 ? 0 : s <= 5 || s === COOL_FIRST ? 1 : s <= 8 || s === 11 || s === KEEP_FIRE ? 2 : s === 10 ? 3 : -1;
+
+    // Off (0): switched off, Chrono doesn't switch it on. Off Timer (1): off, waiting for Chrono, which switches it on
+    // at the next program start
+    function offLine() {
+        if (values.STATUS !== 1) return 'Switched off';
+        const next = nextChronoStart();
+        return next ? `Waiting for Chrono, which switches it on <b>${next}</b>` : 'Waiting for the next Chrono program';
+    }
+
+    function showState() {
+        const s = values.STATUS;
+        if (s === undefined) return;
+        const phase = phaseOf(s), alarm = s >= 239, on = isOn(s) && !alarm, standby = STANDBY.includes(s);
+        const what = stove ? stove.thermoName.toLowerCase() : 'room';
+        $('#statusTxt', root).textContent = statusText(s);
+        $('#statusCode', root).textContent = '· status ' + s;
+        $('#hero', root).classList.toggle('alarm', alarm);
+        const line = alarm ? 'The stove stopped: fix the cause, then reset the alarm, which also switches the stove off'
+            // Keep Fire (17) replaces Off and Eco Standby while a countdown runs (stove firmware): not only when the target is reached
+            : s === KEEP_FIRE ? 'Keeping a small fire'
+            : standby ? `Target reached, waiting for the ${what} temperature to drop`
+            : phase === 0 ? offLine()
+            : s === COOL_FIRST ? 'Starting, waiting for the stove to cool down before lighting'
+            : phase === 1 ? `Starting up, heating the ${what}`
+            : phase === 2 ? (s === 11 ? 'Cleaning the grate' : `Heating the ${what}`)
+            : phase === 3 ? 'Shutting down, the fans run until the stove has cooled' : '';
+        if ($('#stateLine', root).innerHTML !== line) $('#stateLine', root).innerHTML = line; // set again only when it changes (read aloud)
+        $$('.ph', root).forEach((el, i) => el.className = 'ph' + (i < phase ? ' done' : i === phase ? ' now' : '') + (i === phase && standby ? ' paused' : ''));
+        $('#offStep', root).textContent = standby && phase === 0 ? 'Standby' : 'Off';
+        $('#burnStep', root).textContent = s === KEEP_FIRE ? 'Standby' : 'Burning';
+        $$('.bar', root).forEach((el, i) => el.className = 'bar' + (i < phase ? ' done' : ''));
+
+        // flame: grows with the power while burning, flickers fast during ignition, small and glowing in Keep Fire (17),
+        // grey and slowly breathing in the other standby states (fire out), grey otherwise
+        const flame = $('#flame', root);
+        flame.className = 'flame ' + (s === KEEP_FIRE ? 'keep' : standby ? 'standby' : phase === 2 ? 'burning' : phase === 1 && s !== COOL_FIRST ? 'ign' : 'off');
+        flame.style.setProperty('--s', s === KEEP_FIRE ? .4 : standby ? .7 : phase === 2 ? (.55 + (Number(values.PWR) || 3) * .09).toFixed(2) : phase === 1 ? .45 : .7);
+
+        $('#powerBtn', root).classList.toggle('on', on);
+        // in an alarm, CMD OFF clears the alarm and switches the stove off, like holding the power key on the stove
+        $('#powerBtn', root).ariaLabel = $('#powerBtn', root).title = $('#powerLbl', root).textContent = alarm ? 'Hold to reset the alarm' : isOn(s) ? 'Hold to switch off' : 'Switch on';
+    }
+
+    // -- Temperature: current and target on a linear scale -------------------------------
+
+    let sp = null;        // target shown
+    let spEditing = null; // timer of a target change not sent yet: stove values don't move it meanwhile
+    const step = () => stove?.fine ? 0.2 : 1;
+    const fmt = v => Number.isInteger(v) ? String(v) : v.toFixed(1);
+    const clampSp = v => Math.min(stove.max, Math.max(stove.min, Math.round(v / step()) * step()));
+    const pos = v => 100 * Math.min(1, Math.max(0, (v - stove.min) / (stove.max - stove.min))) + '%';
+
+    function drawTemp() {
+        if (!stove) return;
+        const cur = values[stove.thermoProbe] !== undefined ? Number(values[stove.thermoProbe]) : null;
+        $('#waterTemps', root).replaceChildren(...stove.temps.filter(([, key]) => values[key] !== undefined)
+            .map(([name, key]) => kvRow(name, Number(values[key]).toFixed(1) + ' °C')));
+        $('#cur', root).textContent = cur === null ? '-' : cur.toFixed(1);
+        // current temperature: arrow under the ruler, or a tag at the end when it is out of the range
+        const out = cur === null ? 0 : cur > stove.max ? 1 : cur < stove.min ? -1 : 0, curOff = $('#curOff', root);
+        $('#curMark', root).hidden = cur === null || out !== 0;
+        if (cur !== null) $('#curMark', root).style.left = pos(cur);
+        curOff.hidden = out === 0;
+        if (out) {
+            curOff.className = 'off ' + (out > 0 ? 'hi' : 'lo');
+            curOff.textContent = out > 0 ? `${cur.toFixed(1)}° ▸` : `◂ ${cur.toFixed(1)}°`;
+        }
+        if (sp === null) return;
+        $('#sp', root).textContent = fmt(sp);
+        $('#thumb', root).style.left = pos(sp);
+        const gap = $('#gap', root);
+        if (cur === null) { $('#span', root).hidden = true; gap.textContent = ''; return; }
+        const lo = Math.min(cur, sp), hi = Math.max(cur, sp), span = $('#span', root);
+        // the stove does not heat (off, shutting down, alarm): grey band, no gap text (the target is used at the next start)
+        const s = values.STATUS, idle = s !== undefined && (s >= 239 || ([0, 3].includes(phaseOf(s)) && !STANDBY.includes(s)));
+        span.hidden = false;
+        span.style.left = pos(lo);
+        span.style.width = `calc(${pos(hi)} - ${pos(lo)})`;
+        span.classList.toggle('cold', sp < cur);
+        span.classList.toggle('idle', idle);
+        const d = sp - cur;
+        gap.className = 'gap' + (Math.abs(d) < .3 ? ' ok' : d < 0 ? ' cold' : '');
+        gap.textContent = idle ? '' : Math.abs(d) < .3 ? 'Reached' : d > 0 ? `${d.toFixed(1)} °C to go` : `${(-d).toFixed(1)} °C above target`;
+    }
+
+    // a target change is sent 0.8 s after the last click / drag, so several clicks make one command
+    function changeSetpoint(v) {
+        if (!stove?.hasSetPoint || sp === null) return; // stove (or its setpoint) not loaded yet
+        sp = clampSp(v);
+        drawTemp();
+        clearTimeout(spEditing);
+        spEditing = setTimeout(() => {
+            if (dragging) return; // the button is still held on the scale: sent when it is released
+            if (sp === Number(values.SETP)) { spEditing = null; return; } // back to the stove value: nothing to send
+            stoveCmd(stove.fine ? 'SET STPF ' + sp.toFixed(1) : 'SET SETP ' + sp, response => {
+                spEditing = null;
+                if (response.SUCCESS) showValues(response.DATA);
+                else { sp = values.SETP ?? sp; drawTemp(); }
+            });
+        }, 800);
+    }
+    $('#spUp', root).addEventListener('click', () => changeSetpoint(sp + step()));
+    $('#spDown', root).addEventListener('click', () => changeSetpoint(sp - step()));
+
+    // drag on the scale: the target follows the pointer, nothing is sent until the button is released
+    let dragging = false;
+    (function () {
+        const scale = $('#scale', root);
+        const fromEvent = evt => {
+            const r = scale.getBoundingClientRect();
+            sp = clampSp(stove.min + (evt.clientX - r.left) / r.width * (stove.max - stove.min));
+            drawTemp();
+            clearTimeout(spEditing);
+            spEditing = -1; // dragging: not sent yet
+        };
+        // end of the drag, however it ends (released, released outside the page, capture lost, cancelled): send the new target
+        const release = () => {
+            if (!dragging) return;
+            dragging = false;
+            scale.classList.remove('drag');
+            changeSetpoint(sp);
+        };
+        scale.addEventListener('pointerdown', evt => {
+            if (!stove?.hasSetPoint || sp === null || evt.button !== 0) return;
+            dragging = true;
+            scale.classList.add('drag');
+            scale.setPointerCapture(evt.pointerId);
+            fromEvent(evt);
+        });
+        scale.addEventListener('pointermove', evt => {
+            if (!dragging) return;
+            if (evt.pointerType === 'mouse' && !(evt.buttons & 1)) return release(); // button released without a pointerup
+            fromEvent(evt);
+        });
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) scale.addEventListener(type, release);
+    })();
+
+    // -- On / Off, power, fans ------------------------------------------------------------
+
+    // switched on with a click, switched off by holding the button 1 s (no stop by a stray tap, no dialog);
+    // the keyboard (Space / Enter held) works the same way
+    (function () {
+        const btn = $('#powerBtn', root);
+        let holdStart = null, frame = 0;
+        const stopHold = () => { cancelAnimationFrame(frame); holdStart = null; btn.classList.remove('hold'); btn.style.removeProperty('--hold'); };
+        const tick = () => {
+            const p = Math.min(1, (performance.now() - holdStart) / 1000);
+            btn.style.setProperty('--hold', p);
+            if (p < 1) { frame = requestAnimationFrame(tick); return; }
+            stopHold();
+            btn.released = true; // the click that follows the release does nothing
+            stoveCmd('CMD OFF', r => r.SUCCESS && showValues(r.DATA));
+        };
+        const startHold = () => {
+            if (holdStart !== null || !isOn(values.STATUS)) return;
+            btn.released = false;
+            holdStart = performance.now();
+            btn.classList.add('hold');
+            frame = requestAnimationFrame(tick);
+        };
+        const endHold = () => {
+            if (holdStart === null) return;
+            stopHold();
+            btn.released = true;
+            toast(values.STATUS >= 239 ? 'Hold the button to reset the alarm' : 'Hold the button to switch the stove off');
+        };
+        btn.addEventListener('pointerdown', evt => { if (evt.button === 0) startHold(); });
+        for (const type of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(type, endHold);
+        btn.addEventListener('keydown', evt => { if ((evt.key === ' ' || evt.key === 'Enter') && !evt.repeat) { evt.preventDefault(); startHold(); } });
+        btn.addEventListener('keyup', evt => { if (evt.key === ' ' || evt.key === 'Enter') endHold(); });
+        btn.addEventListener('contextmenu', evt => evt.preventDefault()); // long touch
+        btn.addEventListener('click', () => {
+            if (btn.released) { btn.released = false; return; }
+            if (!isOn(values.STATUS)) stoveCmd('CMD ON', r => r.SUCCESS && showValues(r.DATA));
+        });
+    })();
+
+    $('#chronoPill', root).addEventListener('click', () => $('#menuChrono')?.click());
+    $('#dayTl', root).addEventListener('click', () => $('#menuChrono')?.click());
+
+    // Builds the Heat & air card for what the stove has: heating power track, then a row of buttons for each fan
+    // (Off / On when the fan is 0 / 1 only, like the Home Assistant switches).
+    // Placed so that both columns have about the same height:
+    //   Fan 3 / Fan 4 : power under the thermostat, the fans on the right
+    //   otherwise     : power (and the room fan) on the right
+    // then the other water temperatures (hydro) at the bottom of the right column; one column when it stays empty
+    function buildControls() {
+        const items = [];
+        const block = (title, key, buttons, labelOf, cmd) => {
+            const el = html(`<div class="ctl"><div class="h"><span class="t"></span><span class="v"></span></div><div class="${buttons ? 'ftrack' : 'ptrack'}"></div>${buttons ? '' : '<div class="pends"><span>Low</span><span>High</span></div>'}</div>`);
+            $('.t', el).textContent = title;
+            const row = $(buttons ? '.ftrack' : '.ptrack', el);
+            row.setAttribute('role', 'group');
+            row.ariaLabel = title;
+            for (const [value, label] of buttons || [1, 2, 3, 4, 5].map(n => [n, ''])) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.dataset.v = value;
+                b.textContent = buttons ? label : value;
+                if (!buttons) b.title = b.ariaLabel = 'Power ' + value;
+                else if (/^\d+$/.test(label) || label === 'High') b.dataset.speed = ''; // lit up to the current speed
+                else b.className = 'w'; // Off, On, Auto: wider word cells
+                if (label === 'High') { b.textContent = 'H'; b.title = b.ariaLabel = 'High'; }
+                b.addEventListener('click', () => {
+                    if (Number(values[key]) === value) return;
+                    stoveCmd(cmd + ' ' + value, r => showValues(r.SUCCESS ? r.DATA : {}));
+                });
+                row.append(b);
+            }
+            el.dataset.key = key;
+            el.labelOf = labelOf;
+            items.push(el);
+        };
+        const range = (min, max) => Array.from({ length: max - min + 1 }, (_, i) => [min + i, min + i === 0 ? 'Off' : String(min + i)]);
+        if (stove.hasPower) block('Heating power', 'PWR', null, v => `${v} of 5`, 'SET POWR');
+        if (stove.hasRoomFan) {
+            const modes = ['Off', '1', '2', '3', '4', '5', 'High'].concat(stove.hasFanAuto ? ['Auto'] : []).map((m, i) => [i, m]);
+            block('Room fan', 'F2L', modes, v => modes[v]?.[1] ?? v, 'SET RFAN');
+        }
+        for (const [fan, key, cmd, title] of [[stove.fan3, 'F3L', 'SET FN3L', 'Fan 3'], [stove.fan4, 'F4L', 'SET FN4L', 'Fan 4']]) {
+            if (!fan) continue;
+            const buttons = fan.min === 0 && fan.max === 1 ? [[0, 'Off'], [1, 'On']] : range(fan.min, fan.max);
+            block(title, key, buttons, v => buttons.find(b => b[0] === v)?.[1] ?? v, cmd);
+        }
+        const power = items.find(el => el.dataset.key === 'PWR'), fans = items.filter(el => el !== power);
+        const heatCol = $('#heatCol', root), airCol = $('#airCol', root);
+        $$('.ctl', heatCol).forEach(el => el.remove());
+        if (power && (stove.fan3 || stove.fan4)) heatCol.append(power);
+        airCol.replaceChildren(...items.filter(el => el.parentNode !== heatCol));
+        airCol.append(html('<dl class="kv" id="waterTemps"></dl>'));
+        airCol.classList.toggle('spread', fans.length > 2 && !airCol.contains(power) && !stove.temps.length);
+        $('#climateCols', root).classList.toggle('one', !$('.ctl', airCol) && !stove.temps.length);
+        $('#climateTitle', root).textContent = fans.length ? 'Heat & air' : 'Heat';
+        $('#onOff', root).hidden = !stove.hasOnOff;
+
+        // thermostat: name, scale ends, step buttons
+        $('#climateCard', root).classList.toggle('nosp', !stove.hasSetPoint);
+        $('#curName', root).textContent = stove.thermoName;
+        const long = stove.max - stove.min > 20, minor = long ? 2 : 1, every = long ? 10 : 2;
+        let ticks = '';
+        for (let t = Math.ceil(stove.min / minor) * minor; t <= stove.max; t += minor) {
+            const big = t % every === 0;
+            ticks += `<div class="tk${big ? ' big' : ''}" style="left:${pos(t)}"></div>` + (big ? `<span class="lab" style="left:${pos(t)}">${t}°</span>` : '');
+        }
+        $('#ticks', root).innerHTML = ticks;
+        $('#spDown', root).title = `− ${fmt(step())} °C`;
+        $('#spUp', root).title = `+ ${fmt(step())} °C`;
+        if (stove.chrono !== undefined) showChrono(stove.chrono);
+    }
+
+    function showControls() {
+        $$('.climate .ctl', root).forEach(el => {
+            const v = values[el.dataset.key];
+            if (v === undefined) return;
+            $('.h .v', el).textContent = el.labelOf(Number(v));
+            if (el.dataset.key === 'PWR') return $$('button', el).forEach(b => {
+                b.classList.toggle('on', Number(b.dataset.v) <= Number(v));
+                b.ariaPressed = Number(b.dataset.v) === Number(v);
+            });
+            const speed = $$('button', el).some(b => 'speed' in b.dataset && Number(b.dataset.v) === Number(v)); // a speed, not Off / Auto
+            $$('button', el).forEach(b => {
+                b.classList.toggle('on', Number(b.dataset.v) === Number(v));
+                b.ariaPressed = Number(b.dataset.v) === Number(v);
+                b.classList.toggle('fl', speed && 'speed' in b.dataset && Number(b.dataset.v) <= Number(v));
+            });
+        });
+    }
+
+    // -- Chrono pill: on / off, with the program running or the next one (GET CHRD, shared with the Chrono tab) --
+
+    let chronoLoading = false;
+    let stoveClock = null; // { ms, at }: stove time (GET ALLS / live updates), as UTC ms, and when it was received
+    function loadChrono() {
+        if (kept.chrono || chronoLoading) return;
+        chronoLoading = true;
+        getJSON('/cgi-bin/sendmsg.lua?cmd=GET+CHRD', r => {
+            chronoLoading = false;
+            if (r.SUCCESS !== true) return; // the pill stays without the program
+            const d = r.DATA;
+            // same form as the Chrono tab (fromCHRD in chrono2.html)
+            kept.chrono = {
+                on: !!d.CHRSTATUS,
+                progs: [1, 2, 3, 4, 5, 6].map(p => [d['P' + p].START, d['P' + p].STOP, Number(d['P' + p].CHRSETP)]),
+                week: [1, 2, 3, 4, 5, 6, 7].map(n => [1, 2, 3].map(m => { const v = d['D' + n]['M' + m]; return v === 'OFF' ? 0 : Number(String(v).slice(1)); })),
+            };
+            kept.chronoAt = new Date().toLocaleTimeString();
+            showChrono(values.CHRSTATUS ?? stove?.chrono);
+            showState(); // the Off line names the next Chrono start
+        }, () => { chronoLoading = false; });
+    }
+
+    const PROG_COLORS = ['#2f6fed', '#17a35a', '#d9822b', '#7a5af8', '#d64545', '#1aa3b8']; // same as the Chrono tab
+    const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const toMin = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+
+    // stove day (0 = Monday) and minute of the day, from the last stove time received
+    function stoveNow() {
+        if (!stoveClock) return null;
+        const now = new Date(stoveClock.ms + Date.now() - stoveClock.at);
+        return { day: (now.getUTCDay() + 6) % 7, min: now.getUTCHours() * 60 + now.getUTCMinutes(), time: now.toISOString().substring(11, 16) };
+    }
+
+    const hhmm = m => m >= 1440 ? 'midnight' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+    // programs of a day, by start time: { p (1..6), start, stop (minutes), t: ['HH:MM', 'HH:MM', setpoint] }.
+    // A program ending after midnight (stop before start) runs on its own day from the start to midnight and from
+    // midnight to the stop (stove firmware, drawn the same way by the Chrono tab): two parts
+    const dayPrograms = d => kept.chrono.week[d].filter(p => p > 0).flatMap(p => {
+        const t = kept.chrono.progs[p - 1], a = toMin(t[0]), b = toMin(t[1]);
+        return (b > a ? [[a, b]] : b < a ? [[0, b], [a, 1440]] : []).map(([start, stop]) => ({ p, start, stop, t }));
+    }).filter(x => x.stop > x.start).sort((a, b) => a.start - b.start);
+
+    // program running at the stove time, and the next start after it: { run, next: { x, when } } with when 'at',
+    // 'tomorrow' or a short day name (null: Chrono programs or stove time not loaded yet)
+    function chronoPrograms() {
+        const now = stoveNow();
+        if (!kept.chrono || !now) return null;
+        const today = dayPrograms(now.day);
+        let next = null;
+        for (let i = 0; i < 8 && !next; i++) { // today, then the next 7 days
+            const d = (now.day + i) % 7, x = (i ? dayPrograms(d) : today).find(x => i > 0 || x.start > now.min);
+            if (x) next = { x, when: i === 0 ? 'at' : i === 1 ? 'tomorrow' : DAYS[d].substring(0, 3) };
+        }
+        return { run: today.find(x => x.start <= now.min && now.min < x.stop), next };
+    }
+
+    // pill text: running program ("P3 until 22:30") or the next one ("next P3 at 17:00", "next P1 Tue 06:30");
+    // skipRunning: the stove stays off until the next program start (switched off during a program, stove firmware)
+    function chronoProgram(skipRunning) {
+        const c = chronoPrograms();
+        if (!c) return '';
+        if (c.run && !skipRunning) return `P${c.run.p} until ${hhmm(c.run.stop)}`;
+        return c.next ? `next P${c.next.x.p} ${c.next.when} ${hhmm(c.next.x.start)}` : 'no program';
+    }
+
+    // today's programs on a 24 h bar: past ones faded, the running one filled, the stove time cursor
+    function showDayTimeline(chrstatus) {
+        const now = stoveNow(), el = $('#dayTl', root);
+        el.hidden = !chrstatus || !kept.chrono || !now;
+        if (el.hidden) return;
+        const progs = dayPrograms(now.day), pct = m => m / 14.4 + '%';
+        const run = progs.find(x => x.start <= now.min && now.min < x.stop), next = progs.find(x => x.start > now.min);
+        $('#dayTlDay', root).textContent = 'Today · ' + DAYS[now.day];
+        $('#dayTlProg', root).innerHTML = run ? `<b>P${run.p}</b> ${run.t[0]}–${run.t[1]} at <b>${run.t[2]} °C</b>`
+            : next ? `next <b>P${next.p}</b> at ${hhmm(next.start)}` : progs.length ? 'no more program today' : 'no program today';
+        $('#dayTlBar', root).replaceChildren(...progs.map(x => {
+            const bar = document.createElement('i');
+            bar.className = x === run ? 'run' : x.stop <= now.min ? 'past' : '';
+            bar.style.cssText = `left:${pct(x.start)};width:${pct(x.stop - x.start)};--c:${PROG_COLORS[x.p - 1]}`;
+            bar.title = `P${x.p} ${x.t[0]}–${x.t[1]} · ${x.t[2]} °C`;
+            return bar;
+        }), Object.assign(document.createElement('span'), { className: 'now', style: `left:${pct(now.min)}` }));
+        $('#dayTlBar .now', root).dataset.t = now.time;
+    }
+
+    // next program start after the stove time: "at 17:00", "tomorrow at 06:30", "Tue at 06:30" (null: none or not loaded)
+    function nextChronoStart() {
+        const next = chronoPrograms()?.next;
+        return next ? `${next.when === 'at' ? '' : next.when + ' '}at ${hhmm(next.x.start)}` : null;
+    }
+
+    function showChrono(chrstatus) {
+        const pill = $('#chronoPill', root);
+        pill.hidden = false;
+        setPillState(pill, chrstatus ? 'ok' : '');
+        if (chrstatus) loadChrono();
+        const prog = chrstatus ? chronoProgram(values.STATUS === 1) : '';
+        pill.lastElementChild.innerHTML = (chrstatus ? 'Chrono on' : 'Chrono off') + (prog ? ' · <b>' + prog + '</b>' : '');
+        pill.title = 'Open the Chrono tab';
+        showDayTimeline(chrstatus);
+    }
+
+    // -- Display of the stove values --------------------------------------------------
+
+    const mPa = v => Math.round(Number(v) * 1000 / 60).toLocaleString();
+
+    // Merges new stove values (a GET or SET answer, or a live update) and refreshes the cards
+    function showValues(data) {
+        Object.assign(values, data);
+        if (!stove) return;
+        const v = values, shown = new Set(['STATUS', 'SETP', 'PWR', 'F2L', 'F3L', 'F4L', 'CHRSTATUS', 'FANLMINMAX', stove.thermoProbe]);
+
+        if (v.SETP !== undefined && spEditing === null) sp = Number(v.SETP);
+        if (data?.STOVE_DATETIME) {
+            const t = /(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/.exec(data.STOVE_DATETIME);
+            if (t) stoveClock = { ms: Date.UTC(t[1], t[2] - 1, t[3], t[4], t[5], t[6]), at: Date.now() };
+        }
+        if (v.CHRSTATUS !== undefined) showChrono(v.CHRSTATUS);
+        showState();
+        drawTemp();
+        showControls();
+
+        // main values in two groups: combustion (how it burns now) and usage (what builds up);
+        // a value with its unit: [number text, unit] (the unit dimmed)
+        const group = rows => rows.filter(([, keys, , when = true]) => {
+            if (!keys.every(k => v[k] !== undefined)) return false;
+            keys.forEach(k => shown.add(k));
+            return when;
+        }).map(([name, , text]) => {
+            const [value, unit] = [].concat(text()), el = kvRow(name, value);
+            if (unit) $('dd', el).append(' ', Object.assign(document.createElement('small'), { textContent: unit }));
+            return el;
+        });
+        stove.temps.forEach(([, key]) => shown.add(key)); // shown in the Heat & air card
+        $('#combValues', root).replaceChildren(...group([
+            ['Flue gas', ['T3'], () => [Number(v.T3).toFixed(0), '°C']],
+            ['Exhaust fan', ['F1RPM'], () => [Number(v.F1RPM).toLocaleString(), 'rpm']],
+            ['Feeder', ['FDR'], () => String(v.FDR)],
+            // draft regulation: only when the stove has a target (same test as the Palazzetti library tolerance check)
+            ['Delta pressure', ['DP_PRESS', 'DP_TARGET'], () => [mPa(v.DP_PRESS), `/ ${mPa(v.DP_TARGET)} mPa`], Number(v.DP_TARGET) > 0],
+        ]));
+        $('#usageValues', root).replaceChildren(...group([
+            ['Pellet consumed', ['PQT'], () => [Number(v.PQT).toLocaleString(), 'kg']],
+            ['Ignitions', ['IGN'], () => [Number(v.IGN).toLocaleString(), Number(v.IGNERRORS) ? `· ${v.IGNERRORS} failed` : '']],
+            ['Hours since service', ['SERVICETIME'], () => [Number(String(v.SERVICETIME).split(':')[0]).toLocaleString(), 'h']],
+        ]));
+        if (v.IGN !== undefined && v.IGNERRORS !== undefined) shown.add('IGNERRORS'); // with the ignitions
+        $('#readings', root).classList.toggle('one', !$('#combValues', root).children.length || !$('#usageValues', root).children.length);
+
+        // other values: everything else, under its raw name
+        const other = Object.keys(v).filter(k => !shown.has(k)).sort();
+        $('#otherBox', root).hidden = !other.length;
+        $('#otherTitle', root).textContent = `Other values (${other.length})`;
+        $('#otherValues', root).replaceChildren(...other.map(k => kvRow(k, typeof v[k] === 'object' ? JSON.stringify(v[k]) : v[k])));
+    }
+
+    // A stove answer (GET command or live update): its values, or the "Stove not answering" alert
     function parseLiveData(response) {
+        $('#stoveError', root).hidden = response.SUCCESS === true;
+        root.classList.toggle('nostove', response.SUCCESS !== true);
         if (response.SUCCESS !== true) {
-            $('#stoveError', root).hidden = false;
-            $('#stoveErrorMsg', root).textContent = response.INFO?.MSG ? '(' + response.INFO.MSG + ')' : '';
+            const f = stoveFailure(response);
+            $('#stoveErrorTitle', root).textContent = f.title ? f.title + '.' : 'Stove values not available:';
+            $('#stoveErrorMsg', root).textContent = f.advice;
             return;
         }
-        $('#stoveError', root).hidden = true;
-        updateTiles($('#liveData', root), response.DATA || {});
+        showValues(response.DATA || {});
         age.touch();
+    }
+
+    // -- Loading ------------------------------------------------------------------------
+
+    // Stove values: GET STDT (once, what the stove has), GET ALLS (nearly all values in one request), then GET CNTR (counters,
+    // not in GET ALLS). The firmware reuses its last GET ALLS reading when it is less than 15 s old.
+    // A new load (reconnection) or leaving the page stops the previous one; a failed command stops it too (stove not answering).
+    // GET ALLS keys whose value comes under another name in the live updates (commands of each upload, publishTick)
+    const ALLS_NAMES = { DP: 'DP_PRESS', DPT: 'DP_TARGET', APLTS: 'STOVE_DATETIME', APLWDAY: 'STOVE_WDAY' };
+    const liveNames = data => Object.fromEntries(Object.entries(data || {}).map(([k, v]) => [ALLS_NAMES[k] ?? k, v]));
+    let stoveLoad = 0;
+    let fineSetPoint = false; // "fine setpoint" option of the MQTT settings (SET STPF with 0.2° steps)
+    function loadStove(load = ++stoveLoad) {
+        const failed = () => { if (load === stoveLoad) { parseLiveData({ SUCCESS: false, noModule: true }); fadeOut($('#l', root)); } };
+        const counters = () => getJSON('/cgi-bin/sendmsg.lua?cmd=GET+CNTR', response => {
+            if (load === stoveLoad) parseLiveData(response);
+        }, failed);
+        const allStatus = stdt => getJSON('/cgi-bin/sendmsg.lua?cmd=GET+ALLS', alls => {
+            if (load !== stoveLoad) return;
+            fadeOut($('#l', root));
+            if (alls.SUCCESS !== true) return parseLiveData(alls);
+            if (!stove) {
+                kept.alls = alls.DATA;
+                stove = describeStove(stdt, alls.DATA);
+                buildControls();
+            }
+            parseLiveData({ ...alls, DATA: liveNames(alls.DATA) });
+            counters();
+        }, failed);
+        if (stove || kept.stdt) return allStatus(kept.stdt); // stove description already read (here or by the Chrono tab)
+        getJSON('/cgi-bin/sendmsg.lua?cmd=GET+STDT', stdt => {
+            if (load !== stoveLoad) return;
+            if (stdt.SUCCESS !== true) { parseLiveData(stdt); fadeOut($('#l', root)); return; }
+            kept.stdt = stdt.DATA;
+            allStatus(stdt.DATA);
+        }, failed);
     }
 
     // MQTT state and last publish pills: green when OK, orange/red otherwise
     function colorPills(status) {
         if ('hamqttstatus' in status)
-            $('#mqttState', root).className = 'pill ' + (/^connected$/i.test(status.hamqttstatus) ? 'ok' : 'warn');
+            connectionPill($('#mqttState', root), status.hamqttstatus);
         if ('hamqttlastpublish' in status)
-            $('#lastPublish', root).className = 'pill ' + (status.hamqttlastpublish === 'OK' ? 'ok' : 'err');
+            setPillState($('#lastPublish', root), status.hamqttlastpublish === 'OK' ? 'ok' : 'err');
+    }
+
+    // back on the Overview: the stove as it was at the previous visit, until its values are loaded again (Loading... shown meanwhile)
+    if (kept.alls) {
+        fineSetPoint = kept.fine;
+        stove = describeStove(kept.stdt, kept.alls);
+        buildControls();
+        showValues(kept.values);
+        loadStove(); // no need to wait for the configuration: the stove is already described
     }
 
     // status values (/gs2 or SSE event, both send the full status) are displayed with data-k / data-show
     loadStatus(root, id, { afterLoad: colorPills });
 
-    // protocol name comes from the configuration (0:Disabled, 1:MQTT)
-    getJSON("/gc" + id,
-        function (config) {
+    // protocol name and fine setpoint option come from the configuration (haproto 0:Disabled, 1:MQTT),
+    // the first stove load waits for it (the fine setpoint option is part of the stove description)
+    getJSON('/gc' + id,
+        config => {
             config ??= {};
-            $("#haproto", root).textContent = ["Disabled", "MQTT"][config.haproto] ?? config.haproto;
-            $('#liveHint', root).hidden = config.haproto > 0;
+            $('#haproto', root).textContent = ['Disabled', 'MQTT'][config.haproto] ?? config.haproto;
+            fineSetPoint = !!config.hamhassfsp;
+            if (!kept.alls) loadStove();
+            else if (stove) stove.fine = fineSetPoint && kept.stdt.FLUID === 0; // option changed in the settings meanwhile
         },
-        function () {
-            showError($("#haproto", root));
+        () => {
+            showError($('#haproto', root));
+            if (!kept.alls) loadStove();
         }
     );
-
-    // stove values right away, then live updates every upload period: SN, then the commands of each upload (publishTick),
-    // one after the other, so the tiles have the same names and order as the live updates.
-    // A new load (reconnection) or leaving the page stops the previous one; a failed command stops it too (stove not answering).
-    const stoveCommands = ['SERN', 'STAT', 'TMPS', 'FAND', 'CNTR', 'TIME', 'SETP', 'POWR', 'DPRS'];
-    let stoveLoad = 0;
-    function loadStoveValues(index = 0, load = ++stoveLoad) {
-        if (load !== stoveLoad || index >= stoveCommands.length) return;
-        getJSON("/cgi-bin/sendmsg.lua?cmd=GET+" + stoveCommands[index],
-            response => {
-                if (load !== stoveLoad) return;
-                parseLiveData(response);
-                if (response.SUCCESS === true) loadStoveValues(index + 1, load);
-            },
-            function () {
-                if (load === stoveLoad) parseLiveData({ SUCCESS: false, INFO: { MSG: 'request failed' } });
-            }
-        );
-    }
-    loadStoveValues();
 
     // live updates while the page is shown: status update (no SUCCESS key) or stove values;
     // after a reconnection (tab shown again, resumed), the values missed meanwhile are loaded again
@@ -100,13 +893,19 @@
         else parseLiveData(msg);
     }, $('#liveState', root), () => {
         loadStatus(root, id, { afterLoad: colorPills });
-        loadStoveValues();
+        loadStove();
     });
+
+    // the running program (and the next start in the Off line) changes with the time
+    const chronoTimer = setInterval(() => { if (values.CHRSTATUS) { showChrono(1); showState(); } }, 30000);
 
     // cleanup called by unloadPage() when leaving this page
     return function () {
+        clearInterval(chronoTimer);
         stopEvents();
         stoveLoad++; // stops a stove values load in progress
+        clearTimeout(spEditing);
+        if (stove) Object.assign(kept, { values, fine: fineSetPoint });
         age.stop();
     };
 </script>

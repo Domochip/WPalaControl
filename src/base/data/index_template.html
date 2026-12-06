@@ -12,8 +12,18 @@
     <!-- ?v= changes with base.css content: a new firmware never uses a stale cached stylesheet -->
     <link rel="stylesheet" href="base.css?v={{CSS_HASH}}">
     <script>
-        // theme forced by the header button (see below), applied before rendering to avoid a flash
-        try { document.documentElement.dataset.theme = localStorage.getItem('theme') || ''; } catch (e) { }
+        // theme on <html>: data-theme "light" or "dark", applied before rendering to avoid a flash.
+        // The one forced by the header button (remembered by this browser, see below), else the OS one, followed when it changes
+        (function () {
+            const os = matchMedia('(prefers-color-scheme: dark)');
+            const apply = () => {
+                let forced = '';
+                try { forced = localStorage.getItem('theme') || ''; } catch (e) { }
+                document.documentElement.dataset.theme = forced || (os.matches ? 'dark' : 'light');
+            };
+            apply();
+            os.addEventListener('change', apply);
+        })();
     </script>
 </head>
 
@@ -22,17 +32,18 @@
         <div class="top-in">
             <!-- Domochip logo, also used as favicon -->
             <div class="logo" id="logo"><svg role="img" aria-label="Domochip" xmlns="http://www.w3.org/2000/svg" viewBox="211 200 640 640"><defs><linearGradient id="dclogo-bg" x2="1" y2="1"><stop offset="0" stop-color="#2f6fed"/><stop offset="1" stop-color="#7a5af8"/></linearGradient></defs><rect x="211" y="200" width="640" height="640" rx="80" fill="url(#dclogo-bg)"/><g fill="none" stroke="#f4f4ee"><path stroke-width="32" d="M314 405V254h231a269 269 0 0 1 0 538H314V640"/><path stroke-width="28" d="M575 330a198 198 0 0 1 0 386"/><rect stroke-width="32" x="461" y="448" width="136" height="148" rx="14"/><path stroke-width="16" d="M256 440h66M256 492h66M256 545h66M256 598h66M378 322v83M378 718v-78"/></g><g fill="#f4f4ee"><circle cx="386" cy="322" r="22"/><circle cx="494" cy="322" r="25"/><circle cx="386" cy="718" r="22"/><circle cx="494" cy="718" r="25"/><circle cx="252" cy="440" r="16"/><circle cx="252" cy="492" r="16"/><circle cx="252" cy="545" r="16"/><circle cx="252" cy="598" r="16"/><circle cx="748" cy="252" r="18"/><path d="M420 380h20v20h-20zM390 432h20v20h-20zM390 485h20v20h-20zM390 537h20v20h-20zM390 590h20v20h-20zM420 642h20v20h-20z"/></g><path fill="#f4f4ee" fill-opacity=".5" d="M465 380h20v20h-20zM508 380h20v20h-20zM550 380h20v20h-20zM590 380h20v20h-20zM465 642h20v20h-20zM508 642h20v20h-20zM550 642h20v20h-20zM590 642h20v20h-20zM345 432h20v20h-20zM345 485h20v20h-20zM345 537h20v20h-20zM345 590h20v20h-20zM640 490h20v20h-20zM640 542h20v20h-20z"/></svg></div>
-            <div class="ident"><b>{{APP_MODEL}}</b><span id="host">Domochip</span></div>
-            <nav class="tabs" role="tablist">
-                <button class="tab" role="tab" id="menuStatus">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Overview</button>
-                <button class="tab" role="tab" id="menuConfig">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</button>
-                <button class="tab" role="tab" id="menuFirmware">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>Firmware</button>
+            <div class="ident"><h1>{{APP_MODEL}}</h1><span id="host">Domochip</span></div>
+            <nav class="tabs" aria-label="Pages">
+                <button type="button" class="tab" id="menuStatus">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Overview</button>
+                <!-- APP_TABS -->
+                <button type="button" class="tab" id="menuConfig">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</button>
+                <button type="button" class="tab" id="menuFirmware">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>Firmware</button>
             </nav>
-            <button class="icon-btn" id="theme" title="Light / dark theme">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+            <button type="button" class="icon-btn" id="theme" title="Light / dark theme" aria-label="Light / dark theme">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
             </button>
         </div>
     </header>
@@ -40,16 +51,16 @@
     <!-- Outside #content so it stays visible on every page; shown/hidden by the Overview page (status1.html) -->
     <div class="banner" id="connectedToAP" hidden>
         <div>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
             <span>Access point is still active. Disconnect devices from the <b id="apName"></b> network so the module can reconnect to your WiFi.</span>
-            <button class="btn sm ghost" onclick="$('#connectedToAP').hidden = true">Dismiss</button>
+            <button type="button" class="btn sm ghost" id="apDismiss">Dismiss</button>
         </div>
     </div>
 
     <!-- shown when a config answer says the module is in Recovery Mode (see configForm) -->
     <div class="banner" id="recoveryBanner" hidden>
         <div>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
             <span><b>Recovery Mode:</b> the WiFi network connection and the web password are off. Saving settings brings the module back to normal operation.</span>
         </div>
     </div>
@@ -59,9 +70,9 @@
     </main>
 
     <div class="savebar" id="savebar">
-        <span>Unsaved changes</span>
-        <button class="btn ghost sm" id="discardBtn">Discard</button>
-        <button class="btn primary sm" id="saveBtn">Save &amp; apply</button>
+        <span id="savebarText">Unsaved changes</span>
+        <button type="button" class="btn ghost sm" id="discardBtn">Discard</button>
+        <button type="button" class="btn primary sm" id="saveBtn">Save &amp; apply</button>
     </div>
 
     <div class="overlay" id="overlay" hidden>
@@ -78,12 +89,12 @@
         <h3 id="dlgTitle"></h3>
         <div id="dlgBody"></div>
         <div class="dlg-actions">
-            <button class="btn" id="dlgCancel">Cancel</button>
-            <button class="btn primary" id="dlgOk"></button>
+            <button type="button" class="btn" id="dlgCancel">Cancel</button>
+            <button type="button" class="btn primary" id="dlgOk"></button>
         </div>
     </dialog>
 
-    <div class="toasts" id="toasts"></div>
+    <div class="toasts" id="toasts" role="status"></div>
 
     <script>
         function $(selector, el = document) {
@@ -99,6 +110,13 @@
 
         function registerPart(templateId, id, init) {
             (pageInits[templateId] ||= []).push({ id, init });
+        }
+
+        // Application tabs (src/data files starting with <!-- tab: Title -->), declared at build time:
+        //   appTab('#menuChrono', 'tpl-chrono');
+        const appTabs = [];
+        function appTab(tabId, templateId) {
+            appTabs.push([tabId, templateId]);
         }
 
         // Loads a page from an embedded <template> element into #content,
@@ -123,7 +141,9 @@
             cleanups.forEach(cleanup => cleanup());
             cleanups = [];
             configForms = [];
+            pageSaver = null;
             $('#savebar').classList.remove('show');
+            $('#savebarText').textContent = 'Unsaved changes';
             $('#content').replaceChildren();
             $('#content').classList.remove('has-rail', 'overview');
         }
@@ -230,6 +250,29 @@
             }
         }
 
+        // Sections shown by the values of form fields, declared in the markup:
+        //   data-when="haproto=1,2"          shown when the haproto field is 1 or 2
+        //   data-when="haproto=2 cbproto=2"  shown when one of the alternatives (separated by spaces) is true
+        //   data-when="staticip"             shown when the staticip checkbox is checked
+        //   data-unless="..."                the opposite: hidden when the condition is true
+        // A .reveal section opens and enables its fieldset (closed: its fields are neither sent nor validated);
+        // another element is hidden. configForm updates them when a field changes and once the form is loaded.
+        function updateSections(form) {
+            const holds = condition => condition.trim().split(/\s+/).some(alternative => {
+                const [name, values] = alternative.split('=');
+                const field = form.elements[name];
+                if (!field) return false;
+                return values === undefined ? field.checked : values.split(',').includes(field.value);
+            });
+            form.querySelectorAll('[data-when], [data-unless]').forEach(el => {
+                const show = 'when' in el.dataset ? holds(el.dataset.when) : !holds(el.dataset.unless);
+                if (!el.classList.contains('reveal')) return el.hidden = !show;
+                el.classList.toggle('open', show);
+                const fieldset = el.querySelector('fieldset');
+                if (fieldset) fieldset.disabled = !show;
+            });
+        }
+
         // Config forms of the Settings page: { id, form, options, loaded, dirty }
         let configForms = [];
         // the module is in Recovery Mode (reported by /gc<id>): saving leaves it
@@ -237,7 +280,8 @@
 
         // Standard config form of a part, using these elements of root:
         //   #l : "Loading..." indicator, #f : the form
-        // Loads /gc<id> into the form. Once the user changes a value, the page-wide save bar appears:
+        // Loads /gc<id> into the form, shows its sections declared with data-when / data-unless (see updateSections).
+        // Once the user changes a value, the page-wide save bar appears:
         // "Save & apply" posts every changed form as JSON to /sc<id> (see saveSettings).
         // The form's own submit button, if any, is hidden: the save bar replaces it.
         // options (all optional):
@@ -265,6 +309,7 @@
             };
             form.addEventListener('input', markDirty);
             form.addEventListener('change', markDirty);
+            form.addEventListener('change', () => updateSections(form));
 
             getJSON('/gc' + id,
                 data => {
@@ -274,6 +319,7 @@
                         $('#recoveryBanner').hidden = false;
                     }
                     fillForm(form, data);
+                    updateSections(form); // also the sections of fields the module did not send
                     options.afterLoad?.(form, data);
                     entry.savedPassword = form.elements.wp?.value; // web password as loaded (empty: none set)
                     entry.loaded = true;
@@ -284,6 +330,34 @@
                 }
             );
         }
+
+        // Save bar of a page that saves its changes by itself (an application tab, not config forms). saver:
+        //   name      : what is changed, named by the "Discard unsaved changes?" dialog when leaving the page
+        //   save()    : saves the changes (may be async); the part then reports the changes left (0 once all saved)
+        //   discard() : drops the changes; the part then reports 0
+        // Returns a function the part calls with its number of unsaved changes: the bar shows while it is above 0.
+        // "Save & apply" and "Discard" of the bar then call save() and discard(). Ends with the page.
+        let pageSaver = null;
+        function saveBar(saver) {
+            const entry = pageSaver = { ...saver, count: 0 };
+            return count => {
+                if (pageSaver !== entry) return; // page left
+                entry.count = count;
+                $('#savebarText').textContent = count > 1 ? `${count} unsaved changes` : 'Unsaved changes';
+                $('#savebar').classList.toggle('show', count > 0);
+            };
+        }
+        async function savePage() {
+            if (saving) return;
+            saving = true;
+            $('#saveBtn').disabled = true;
+            try { await pageSaver.save(); }
+            finally {
+                saving = false;
+                $('#saveBtn').disabled = false;
+            }
+        }
+        const unsavedChanges = () => configForms.some(entry => entry.dirty) || pageSaver?.count > 0;
 
         // Saves every changed config form, one after the other (the device handles one request at a time).
         // Forms whose config makes the device reconnect (redirectUrl option) are saved last,
@@ -517,12 +591,15 @@
             return template.content.firstElementChild;
         }
 
+        $('#apDismiss').addEventListener('click', () => $('#connectedToAP').hidden = true);
+
         // Password fields: the button of a .pw block shows / hides its input
         document.addEventListener('click', evt => {
             const button = evt.target.closest('.pw button');
             if (!button) return;
             const input = button.parentElement.querySelector('input');
             input.type = input.type === 'password' ? 'text' : 'password';
+            button.setAttribute('aria-pressed', input.type === 'text');
         });
 
         // -- Live data helpers (status parts) --------------------------------------
@@ -555,8 +632,7 @@
             let last = 0;
             const show = () => {
                 if (!last || el.closest('.stale')) return;
-                const seconds = Math.floor((Date.now() - last) / 1000);
-                el.textContent = seconds < 2 ? 'updated just now' : `updated ${seconds}s ago`;
+                el.textContent = 'updated ' + formatAge(Math.floor((Date.now() - last) / 1000));
             };
             const timer = setInterval(show, 1000);
             return {
@@ -565,12 +641,49 @@
             };
         }
 
+        // Age of a value from its number of seconds: "just now", "42s ago", "1h 05m ago"
+        function formatAge(seconds) {
+            if (seconds < 2) return 'just now';
+            if (seconds < 3600) return `${seconds}s ago`;
+            return `${Math.floor(seconds / 3600)}h ${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}m ago`;
+        }
+
+        // Status values that are ages in seconds (keys of the status), shown with formatAge and kept counting every second
+        // between status updates, frozen while the live updates are paused (root "stale"). Returns:
+        //   formats : the formats of these keys, for fillStatus / loadStatus (merge them with the part's own formats)
+        //   stop()  : stops the counting, to call from the part's cleanup function
+        function liveAges(root, keys) {
+            const origins = new Map(); // key -> time (ms) the value was taken
+            const formats = Object.fromEntries(keys.map(key => [key, value => {
+                origins.set(key, Date.now() - Number(value) * 1000);
+                return formatAge(Number(value));
+            }]));
+            const stop = every(1000, () => {
+                if (root.closest('.stale')) return;
+                for (const [key, origin] of origins)
+                    root.querySelectorAll(`[data-k="${key}"]`).forEach(el => el.textContent = formatAge(Math.floor((Date.now() - origin) / 1000)));
+            });
+            return { formats, stop };
+        }
+
+        // Color of a pill: 'ok' (green), 'warn' (orange), 'err' (red) or '' (grey); its other classes are kept
+        function setPillState(pill, state) {
+            pill.classList.remove('ok', 'warn', 'err');
+            if (state) pill.classList.add(state);
+        }
+
+        // Pill of a connection (MQTT...): green when its status text is "Connected", orange otherwise
+        function connectionPill(pill, status) {
+            setPillState(pill, /^connected$/i.test(status) ? 'ok' : 'warn');
+        }
+
         // Live / Paused pill: <span class="pill"><span class="dot"></span><span>Waiting</span></span>
         // state: true (live), false (paused) or 'replaced' (a newer page of this module took the live updates)
         function setLiveState(pill, state) {
             const replaced = state === 'replaced';
             pill.lastElementChild.textContent = state === true ? 'Live' : 'Paused';
-            pill.className = 'pill' + (replaced ? ' warn' : state ? ' ok live' : '');
+            setPillState(pill, replaced ? 'warn' : state ? 'ok' : '');
+            pill.classList.toggle('live', state === true);
             pill.title = replaced ? 'The module sends live updates to a few pages only, and a newer page took them.' : '';
         }
 
@@ -611,7 +724,7 @@
             // Resume button, shown only while a newer page has the live updates
             const resume = livePill && Object.assign(document.createElement('button'), {
                 type: 'button', className: 'btn sm', hidden: true, title: 'Take the live updates back on this page',
-                innerHTML: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Resume',
+                innerHTML: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Resume',
             });
             livePill?.after(resume);
             const setState = state => {
@@ -683,8 +796,7 @@
         // Theme: follows the OS until the button forces light or dark (remembered by this browser, applied in <head>)
         $('#theme').addEventListener('click', () => {
             const root = document.documentElement;
-            const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-            root.dataset.theme = dark ? 'light' : 'dark';
+            root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
             try { localStorage.setItem('theme', root.dataset.theme); } catch (e) { }
         });
 
@@ -729,10 +841,14 @@
             '#menuConfig': () => { loadPage('tpl-config'); buildRail(); },
             '#menuFirmware': () => loadPage('tpl-fw'),
         };
+        for (const [tabId, templateId] of appTabs) pages[tabId] = () => loadPage(templateId);
 
+        const appTitle = document.title; // "Domochip <model>", after the page name
         function showPage(tabId) {
             unloadPage();
-            document.querySelectorAll('.tab').forEach(tab => tab.setAttribute('aria-selected', '#' + tab.id === tabId));
+            document.querySelectorAll('.tab').forEach(tab => tab.toggleAttribute('aria-current', '#' + tab.id === tabId));
+            $(tabId).setAttribute('aria-current', 'page');
+            document.title = $(tabId).textContent.trim() + ' · ' + appTitle;
             scrollTo(0, 0);
             pages[tabId]();
             // replay the page fade-in
@@ -744,7 +860,7 @@
 
         // Leaving Settings with unsaved changes: names the changed sections (title of each changed form's card)
         function confirmDiscard() {
-            const sections = configForms.filter(entry => entry.dirty)
+            const sections = pageSaver ? [pageSaver.name] : configForms.filter(entry => entry.dirty)
                 .map(entry => (entry.form.closest('.card') || entry.form).querySelector('h2')?.firstChild.textContent.trim())
                 .filter(Boolean);
             const body = html('<div>Changes in <b></b> have not been saved and will be lost.</div>');
@@ -754,13 +870,29 @@
 
         for (const tabId in pages) {
             $(tabId).addEventListener('click', async () => {
-                if (configForms.some(entry => entry.dirty) && !await confirmDiscard()) return;
+                if (unsavedChanges() && !await confirmDiscard()) return;
                 showPage(tabId);
             });
         }
 
-        $('#saveBtn').addEventListener('click', saveSettings);
-        $('#discardBtn').addEventListener('click', () => showPage('#menuConfig'));
+        // Opens the Settings page on one of its fields, for "Change in Settings" links of other pages:
+        //   selector : the field in the Settings page, e.g. '#tsync' (its .field / .switch block is highlighted)
+        // Asks first when the current page has unsaved changes, like the tabs.
+        async function openSettings(selector) {
+            if (unsavedChanges() && !await confirmDiscard()) return;
+            showPage('#menuConfig');
+            const field = $('#content').querySelector(selector);
+            if (!field) return;
+            const block = field.closest('.field, .switch') || field;
+            const card = block.closest('.card');
+            $('#content .rail')?.querySelectorAll('a').forEach(a => a.classList.toggle('on', card && a.hash === '#' + card.id));
+            block.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            block.classList.add('spot');
+            setTimeout(() => block.classList.remove('spot'), 2500);
+        }
+
+        $('#saveBtn').addEventListener('click', () => pageSaver ? savePage() : saveSettings());
+        $('#discardBtn').addEventListener('click', () => pageSaver ? pageSaver.discard() : showPage('#menuConfig'));
 
         const savedTab = sessionStorage.getItem('activeTab');
         sessionStorage.removeItem('activeTab');

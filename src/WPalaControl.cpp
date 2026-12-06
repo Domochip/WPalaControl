@@ -2512,8 +2512,9 @@ void WPalaControl::appInitWebServer(WebServer &server)
 
     JsonDocument json;
 
-    // Other commands processed using normal Palazzetti logic
-    executePalaCmd(cmd, json);
+    // Other commands processed using normal Palazzetti logic.
+    // A command changing the stove (SET, CMD) is published: other web pages (SSE) and Home Automation see the change right away
+    executePalaCmd(cmd, json, cmd.startsWith(F("SET ")) || cmd.startsWith(F("CMD ")));
 
     // send response
     SERVER_KEEPALIVE_FALSE()
@@ -2533,8 +2534,8 @@ void WPalaControl::appInitWebServer(WebServer &server)
         if (!error && !json[F("command")].isNull())
           cmd = json[F("command")].as<String>();
 
-        // process cmd
-        executePalaCmd(cmd, json);
+        // process cmd (a command changing the stove is published, as for GET requests)
+        executePalaCmd(cmd, json, cmd.startsWith(F("SET ")) || cmd.startsWith(F("CMD ")));
 
         // send response
         SERVER_KEEPALIVE_FALSE()

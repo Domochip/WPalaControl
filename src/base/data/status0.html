@@ -1,20 +1,6 @@
 <!-- Overview blocks are placed by type, whatever the part they come from (see #content.overview in base.css) -->
-<div class="card stat">
-    <div class="lbl">Free heap</div>
-    <div class="val"><span data-k="freeheap">-</span><small id="heapTotal">KB</small></div>
-    <div class="meter" id="heapMeter"><i></i></div>
-</div>
-<div class="card stat">
-    <div class="lbl">Uptime</div>
-    <div class="val" data-k="uptime">-</div>
-</div>
-<div class="card stat">
-    <div class="lbl">Local time</div>
-    <div class="val" id="time">-</div>
-</div>
-
 <div class="card alert" id="crashes" hidden>
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
     <div class="t"><b data-k="crashcount"></b> since last clear. Download the crash files to analyse the stack trace.</div>
     <a href="/crashdl" class="btn sm">Download</a>
     <button class="btn sm danger" id="clrCrashes">Clear</button>
@@ -27,10 +13,12 @@
     <div class="card-h"><h2>System<span id="l" class="ld">Loading...</span></h2></div>
     <div class="card-b">
         <dl class="kv">
-            <div><dt>Serial number</dt><dd data-k="sn"></dd></div>
             <div><dt>Firmware</dt><dd data-k="version"></dd></div>
+            <div><dt>Serial number</dt><dd data-k="sn"></dd></div>
+            <div><dt>Uptime</dt><dd data-k="uptime">-</dd></div>
+            <div><dt>Local time</dt><dd id="time">-</dd></div>
             <div data-show="timezone"><dt>Timezone</dt><dd data-k="timezone"></dd></div>
-            <div><dt>Free stack</dt><dd data-k="freestack"></dd></div>
+            <div><dt>Free heap</dt><dd><span data-k="freeheap">-</span> <span id="heapTotal">KB</span></dd></div>
         </dl>
     </div>
 </div>
@@ -63,8 +51,7 @@
         $('[data-k="uptime"]', root).textContent = formatUptime(clockBase.uptime + elapsed);
         if (clockBase.time === null) return;
         const iso = new Date(clockBase.time + elapsed * 1000).toISOString(); // "2026-11-11T22:51:03.000Z"
-        $('#time', root).textContent = iso.substring(11, 19);
-        $('#time', root).title = iso.substring(0, 10) + ' ' + iso.substring(11, 19) + clockBase.tz;
+        $('#time', root).textContent = iso.substring(0, 10) + ' ' + iso.substring(11, 19) + clockBase.tz;
     }
 
     const statusOptions = {
@@ -72,12 +59,11 @@
             uptime: formatUptime,
             crashcount: v => v + (v > 1 ? ' crashes' : ' crash') + ' logged',
             freeheap: v => (v / 1024).toFixed(1),
-            freestack: v => v + ' bytes',
         },
         afterLoad: function (status) {
             $('#crashes', root).hidden = !(status.crashcount > 0);
 
-            // tile: time only ("2026-11-11 22:51:03 CET" -> "22:51:03"), full value as tooltip
+            // "2026-11-11 22:51:03 CET" -> date and time parts, timezone
             const t = /(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)(.*)/.exec(status.localtime || '');
             clockBase = {
                 at: performance.now(),
@@ -91,13 +77,8 @@
             }
             tickClocks();
 
-            // heap gauge: only when the firmware knows the heap size (ESP32)
-            if (status.heapsize) {
-                $('#heapTotal', root).textContent = `KB / ${Math.round(status.heapsize / 1024)} KB`;
-                $('#heapMeter i', root).style.width = (100 * status.freeheap / status.heapsize) + '%';
-            } else {
-                $('#heapMeter', root).style.visibility = 'hidden';
-            }
+            // heap size: only when the firmware knows it (ESP32)
+            if (status.heapsize) $('#heapTotal', root).textContent = `KB / ${Math.round(status.heapsize / 1024)} KB`;
         },
     };
     loadStatus(root, id, statusOptions);
