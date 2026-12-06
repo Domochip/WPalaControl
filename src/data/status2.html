@@ -7,9 +7,6 @@
     :root[data-theme=dark] { --heat: #ff8a4c; --heat-2: #ffc46b; --heat-soft: #3a2216; --cold: #338ced;
         --fan-lit: color-mix(in srgb, var(--text) 8%, var(--surface-2)); --fan-on: color-mix(in srgb, var(--text) 18%, var(--surface-2));
         --fan-ring: color-mix(in srgb, var(--text) 40%, transparent); --fan-shadow: rgba(0, 0, 0, .4); }
-    @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --heat: #ff8a4c; --heat-2: #ffc46b; --heat-soft: #3a2216; --cold: #338ced;
-        --fan-lit: color-mix(in srgb, var(--text) 8%, var(--surface-2)); --fan-on: color-mix(in srgb, var(--text) 18%, var(--surface-2));
-        --fan-ring: color-mix(in srgb, var(--text) 40%, transparent); --fan-shadow: rgba(0, 0, 0, .4); } }
 
     /* Stove card: flame, state, cycle, on/off */
     .hero .card-b { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 28px; padding: 22px 24px; }

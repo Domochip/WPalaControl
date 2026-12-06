@@ -24,8 +24,9 @@
                 <div class="help">HTTP GET commands are always accepted (see the documentation for the supported commands).</div>
             </div>
 
-            <!-- MQTT settings: disabled when MQTT is off (not sent, so the firmware keeps their values) -->
-            <div class="reveal" id="mqttReveal"><div><fieldset class="inner fields" id="mqttFields" disabled>
+            <!-- MQTT settings: disabled when MQTT is off (not sent, so the firmware keeps their values); with MQTT,
+                 broker, base topic and period are required (the firmware disables MQTT when the broker or the base topic is missing) -->
+            <div class="reveal" id="mqttReveal" data-when="haproto=1"><div><fieldset class="inner fields" id="mqttFields" disabled>
                 <div class="row2">
                     <div class="field">
                         <label for="hahost">Broker</label>
@@ -89,14 +90,6 @@
     // Runs as this part's init function (see registerPart in index_template.html):
     //   root : this part's <div data-part> element, query it with $('#x', root)
     //   id   : this part's id ('2'), used in API endpoints like '/gc' + id
-
-    // MQTT settings shown and enabled only with MQTT; broker, base topic and period are then required
-    // (the firmware disables MQTT when the broker or the base topic is missing)
-    $("#haproto", root).addEventListener('change', function () {
-        const mqtt = this.value === '1';
-        $('#mqttReveal', root).classList.toggle('open', mqtt);
-        $('#mqttFields', root).disabled = !mqtt;
-    });
 
     // help of the selected MQTT type: published topics
     const mqttTypeHelp = {
