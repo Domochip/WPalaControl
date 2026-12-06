@@ -382,7 +382,7 @@
                     if (edited) drawTimelines();
                 }
                 const drift = ts !== null && tm !== null ? Math.round((ts - tm) / 1000) : null;
-                $('#drift', root).className = 'pill ' + (drift === null ? '' : Math.abs(drift) < 30 ? 'ok' : 'warn');
+                setPillState($('#drift', root), drift === null ? '' : Math.abs(drift) < 30 ? 'ok' : 'warn');
                 $('#drift', root).textContent = drift === null ? 'unknown' : Math.abs(drift) < 2 ? 'in sync' : `${Math.abs(drift)} s ${drift < 0 ? 'behind' : 'ahead'}`;
                 $('#syncTime', root).disabled = tm === null;
             });

@@ -23,7 +23,6 @@
     .flame.keep svg { animation: ember 3s ease-in-out infinite alternate; }
     @keyframes ember { from { opacity: .55; } to { opacity: .95; } }
     @keyframes glow { from { opacity: .2; } to { opacity: .45; } }
-    @media (prefers-reduced-motion: reduce) { .flame svg { animation: none !important; } }
     @keyframes flicker { from { transform: scale(var(--s), calc(var(--s) * .96)) skewX(-2deg); } to { transform: scale(var(--s)) skewX(2deg); } }
     .state .big { font-size: 30px; font-weight: 700; letter-spacing: -.5px; line-height: 1.1; }
     .state .line { color: var(--muted); font-size: 14px; margin-top: 4px; }
@@ -45,7 +44,6 @@
     /* switching off: the button is held 1 s, a ring fills meanwhile (--hold from 0 to 1) */
     .power-btn.on.hold { background: conic-gradient(rgba(255, 255, 255, .4) calc(var(--hold, 0) * 360deg), transparent 0), var(--heat); }
     .power-btn:active { transform: scale(.96); }
-    #lastRefresh, #mqttState { margin-left: auto; }
     #chronoPill { border: 0; cursor: pointer; font: inherit; }
     #chronoPill:hover { filter: brightness(.96); }
     #chronoPill b { font-weight: 600; }
@@ -258,7 +256,7 @@
 <div class="card">
     <div class="card-h">
         <h2>Home Automation</h2>
-        <span class="pill" id="mqttState" data-show="hamqttstatus"><span class="dot"></span><span data-k="hamqttstatus"></span></span>
+        <span class="pill end" id="mqttState" data-show="hamqttstatus"><span class="dot"></span><span data-k="hamqttstatus"></span></span>
     </div>
     <div class="card-b">
         <dl class="kv">
@@ -737,7 +735,7 @@
     function showChrono(chrstatus) {
         const pill = $('#chronoPill', root);
         pill.hidden = false;
-        pill.className = 'pill' + (chrstatus ? ' ok' : '');
+        setPillState(pill, chrstatus ? 'ok' : '');
         if (chrstatus) loadChrono();
         const prog = chrstatus ? chronoProgram(values.STATUS === 1) : '';
         pill.lastElementChild.innerHTML = (chrstatus ? 'Chrono on' : 'Chrono off') + (prog ? ' · <b>' + prog + '</b>' : '');
@@ -852,9 +850,9 @@
     // MQTT state and last publish pills: green when OK, orange/red otherwise
     function colorPills(status) {
         if ('hamqttstatus' in status)
-            $('#mqttState', root).className = 'pill ' + (/^connected$/i.test(status.hamqttstatus) ? 'ok' : 'warn');
+            connectionPill($('#mqttState', root), status.hamqttstatus);
         if ('hamqttlastpublish' in status)
-            $('#lastPublish', root).className = 'pill ' + (status.hamqttlastpublish === 'OK' ? 'ok' : 'err');
+            setPillState($('#lastPublish', root), status.hamqttlastpublish === 'OK' ? 'ok' : 'err');
     }
 
     // back on the Overview: the stove as it was at the previous visit, until its values are loaded again (Loading... shown meanwhile)
