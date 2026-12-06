@@ -68,7 +68,8 @@ def read_part(source):
 def read_tab_icon(source):
     with open(source, 'r', encoding='utf-8') as f:
         match = TAB_ICON.search(f.read())
-    return re.sub(r'\s+data-tab-icon\b', '', match.group(0).strip(), count=1) if match else ''
+    # decorative: the tab is named by its text
+    return re.sub(r'\s+data-tab-icon\b', ' aria-hidden="true"', match.group(0).strip(), count=1) if match else ''
 
 # Builds one page as HTML: a <template> holding each part's markup in <div data-part="ID">,
 # followed by a <script> registering each part's script as an init function:
@@ -95,7 +96,7 @@ def build_spa(template_file, pages, output_file, placeholders=None, app_tabs=())
     for key, value in placeholders.items():
         html = html.replace(f'{{{{{key}}}}}', value)
 
-    buttons = ''.join(f'<button class="tab" role="tab" id="menu{slug}">{read_tab_icon(source)}{escape(title)}</button>\n'
+    buttons = ''.join(f'<button type="button" class="tab" id="menu{slug}">{read_tab_icon(source)}{escape(title)}</button>\n'
                       for title, slug, source in app_tabs)
     html = html.replace('<!-- APP_TABS -->', buttons)
 

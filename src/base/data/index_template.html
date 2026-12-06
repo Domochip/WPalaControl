@@ -22,18 +22,18 @@
         <div class="top-in">
             <!-- Domochip logo, also used as favicon -->
             <div class="logo" id="logo"><svg role="img" aria-label="Domochip" xmlns="http://www.w3.org/2000/svg" viewBox="211 200 640 640"><defs><linearGradient id="dclogo-bg" x2="1" y2="1"><stop offset="0" stop-color="#2f6fed"/><stop offset="1" stop-color="#7a5af8"/></linearGradient></defs><rect x="211" y="200" width="640" height="640" rx="80" fill="url(#dclogo-bg)"/><g fill="none" stroke="#f4f4ee"><path stroke-width="32" d="M314 405V254h231a269 269 0 0 1 0 538H314V640"/><path stroke-width="28" d="M575 330a198 198 0 0 1 0 386"/><rect stroke-width="32" x="461" y="448" width="136" height="148" rx="14"/><path stroke-width="16" d="M256 440h66M256 492h66M256 545h66M256 598h66M378 322v83M378 718v-78"/></g><g fill="#f4f4ee"><circle cx="386" cy="322" r="22"/><circle cx="494" cy="322" r="25"/><circle cx="386" cy="718" r="22"/><circle cx="494" cy="718" r="25"/><circle cx="252" cy="440" r="16"/><circle cx="252" cy="492" r="16"/><circle cx="252" cy="545" r="16"/><circle cx="252" cy="598" r="16"/><circle cx="748" cy="252" r="18"/><path d="M420 380h20v20h-20zM390 432h20v20h-20zM390 485h20v20h-20zM390 537h20v20h-20zM390 590h20v20h-20zM420 642h20v20h-20z"/></g><path fill="#f4f4ee" fill-opacity=".5" d="M465 380h20v20h-20zM508 380h20v20h-20zM550 380h20v20h-20zM590 380h20v20h-20zM465 642h20v20h-20zM508 642h20v20h-20zM550 642h20v20h-20zM590 642h20v20h-20zM345 432h20v20h-20zM345 485h20v20h-20zM345 537h20v20h-20zM345 590h20v20h-20zM640 490h20v20h-20zM640 542h20v20h-20z"/></svg></div>
-            <div class="ident"><b>{{APP_MODEL}}</b><span id="host">Domochip</span></div>
-            <nav class="tabs" role="tablist">
-                <button class="tab" role="tab" id="menuStatus">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Overview</button>
+            <div class="ident"><h1>{{APP_MODEL}}</h1><span id="host">Domochip</span></div>
+            <nav class="tabs" aria-label="Pages">
+                <button type="button" class="tab" id="menuStatus">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Overview</button>
                 <!-- APP_TABS -->
-                <button class="tab" role="tab" id="menuConfig">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</button>
-                <button class="tab" role="tab" id="menuFirmware">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>Firmware</button>
+                <button type="button" class="tab" id="menuConfig">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</button>
+                <button type="button" class="tab" id="menuFirmware">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>Firmware</button>
             </nav>
-            <button class="icon-btn" id="theme" title="Light / dark theme">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+            <button type="button" class="icon-btn" id="theme" title="Light / dark theme" aria-label="Light / dark theme">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
             </button>
         </div>
     </header>
@@ -41,16 +41,16 @@
     <!-- Outside #content so it stays visible on every page; shown/hidden by the Overview page (status1.html) -->
     <div class="banner" id="connectedToAP" hidden>
         <div>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
             <span>Access point is still active. Disconnect devices from the <b id="apName"></b> network so the module can reconnect to your WiFi.</span>
-            <button class="btn sm ghost" onclick="$('#connectedToAP').hidden = true">Dismiss</button>
+            <button type="button" class="btn sm ghost" id="apDismiss">Dismiss</button>
         </div>
     </div>
 
     <!-- shown when a config answer says the module is in Recovery Mode (see configForm) -->
     <div class="banner" id="recoveryBanner" hidden>
         <div>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
             <span><b>Recovery Mode:</b> the WiFi network connection and the web password are off. Saving settings brings the module back to normal operation.</span>
         </div>
     </div>
@@ -61,8 +61,8 @@
 
     <div class="savebar" id="savebar">
         <span id="savebarText">Unsaved changes</span>
-        <button class="btn ghost sm" id="discardBtn">Discard</button>
-        <button class="btn primary sm" id="saveBtn">Save &amp; apply</button>
+        <button type="button" class="btn ghost sm" id="discardBtn">Discard</button>
+        <button type="button" class="btn primary sm" id="saveBtn">Save &amp; apply</button>
     </div>
 
     <div class="overlay" id="overlay" hidden>
@@ -79,12 +79,12 @@
         <h3 id="dlgTitle"></h3>
         <div id="dlgBody"></div>
         <div class="dlg-actions">
-            <button class="btn" id="dlgCancel">Cancel</button>
-            <button class="btn primary" id="dlgOk"></button>
+            <button type="button" class="btn" id="dlgCancel">Cancel</button>
+            <button type="button" class="btn primary" id="dlgOk"></button>
         </div>
     </dialog>
 
-    <div class="toasts" id="toasts"></div>
+    <div class="toasts" id="toasts" role="status"></div>
 
     <script>
         function $(selector, el = document) {
@@ -555,12 +555,15 @@
             return template.content.firstElementChild;
         }
 
+        $('#apDismiss').addEventListener('click', () => $('#connectedToAP').hidden = true);
+
         // Password fields: the button of a .pw block shows / hides its input
         document.addEventListener('click', evt => {
             const button = evt.target.closest('.pw button');
             if (!button) return;
             const input = button.parentElement.querySelector('input');
             input.type = input.type === 'password' ? 'text' : 'password';
+            button.setAttribute('aria-pressed', input.type === 'text');
         });
 
         // -- Live data helpers (status parts) --------------------------------------
@@ -649,7 +652,7 @@
             // Resume button, shown only while a newer page has the live updates
             const resume = livePill && Object.assign(document.createElement('button'), {
                 type: 'button', className: 'btn sm', hidden: true, title: 'Take the live updates back on this page',
-                innerHTML: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Resume',
+                innerHTML: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Resume',
             });
             livePill?.after(resume);
             const setState = state => {
@@ -769,9 +772,12 @@
         };
         for (const [tabId, templateId] of appTabs) pages[tabId] = () => loadPage(templateId);
 
+        const appTitle = document.title; // "Domochip <model>", after the page name
         function showPage(tabId) {
             unloadPage();
-            document.querySelectorAll('.tab').forEach(tab => tab.setAttribute('aria-selected', '#' + tab.id === tabId));
+            document.querySelectorAll('.tab').forEach(tab => tab.toggleAttribute('aria-current', '#' + tab.id === tabId));
+            $(tabId).setAttribute('aria-current', 'page');
+            document.title = $(tabId).textContent.trim() + ' · ' + appTitle;
             scrollTo(0, 0);
             pages[tabId]();
             // replay the page fade-in

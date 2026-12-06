@@ -1,7 +1,7 @@
 <div class="card">
     <div class="fw-hero">
         <div class="ver"><div class="l">Installed</div><div class="n" data-k="installed_version"></div></div>
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--faint)" stroke-width="2" stroke-linecap="round" data-show="latest_version" style="display:none"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--faint)" stroke-width="2" stroke-linecap="round" data-show="latest_version" style="display:none"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         <div class="ver" data-show="latest_version" style="display:none"><div class="l">Available</div><div class="n" data-k="latest_version" style="color:var(--accent)"></div></div>
         <div class="act">
             <button class="btn" id="refreshButton">Check again</button>
@@ -30,8 +30,8 @@
 <div class="card">
     <form class="card-b" id="f">
         <label class="drop" id="drop">
-            <input type="file" name="fi" id="firmwareFile" accept=".bin" hidden>
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+            <input type="file" name="fi" id="firmwareFile" accept=".bin" class="visually-hidden">
+            <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
             <b>Drop a firmware file here</b>
             <span>or click to browse · <span class="mono" id="expectedName"></span> expected</span>
         </label>
