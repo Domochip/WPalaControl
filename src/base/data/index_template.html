@@ -666,12 +666,24 @@
             return { formats, stop };
         }
 
+        // Color of a pill: 'ok' (green), 'warn' (orange), 'err' (red) or '' (grey); its other classes are kept
+        function setPillState(pill, state) {
+            pill.classList.remove('ok', 'warn', 'err');
+            if (state) pill.classList.add(state);
+        }
+
+        // Pill of a connection (MQTT...): green when its status text is "Connected", orange otherwise
+        function connectionPill(pill, status) {
+            setPillState(pill, /^connected$/i.test(status) ? 'ok' : 'warn');
+        }
+
         // Live / Paused pill: <span class="pill"><span class="dot"></span><span>Waiting</span></span>
         // state: true (live), false (paused) or 'replaced' (a newer page of this module took the live updates)
         function setLiveState(pill, state) {
             const replaced = state === 'replaced';
             pill.lastElementChild.textContent = state === true ? 'Live' : 'Paused';
-            pill.className = 'pill' + (replaced ? ' warn' : state ? ' ok live' : '');
+            setPillState(pill, replaced ? 'warn' : state ? 'ok' : '');
+            pill.classList.toggle('live', state === true);
             pill.title = replaced ? 'The module sends live updates to a few pages only, and a newer page took them.' : '';
         }
 

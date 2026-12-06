@@ -2,7 +2,7 @@
 <div class="card half dev">
     <div class="card-h">
         <h2>Network<span id="l" class="ld">Loading...</span></h2>
-        <span class="pill" id="state" style="margin-left:auto"><span class="dot"></span><span data-k="stastate"></span></span>
+        <span class="pill end" id="state"><span class="dot"></span><span data-k="stastate"></span></span>
     </div>
     <div class="card-b">
         <dl class="kv">
@@ -57,8 +57,8 @@
             apmode: (v, status) => v === 'on' ? 'On · ' + status.apip : 'Off',
         },
         afterLoad: function (status) {
-            $('#state', root).className = 'pill ' + (stationStates[status.stastate] || ['', ''])[1];
-            $('#apmode', root).className = 'pill' + (status.apmode === 'on' ? ' warn' : '');
+            setPillState($('#state', root), (stationStates[status.stastate] || ['', ''])[1]);
+            setPillState($('#apmode', root), status.apmode === 'on' ? 'warn' : '');
 
             $('#discoreason', root).hidden = !(status.stationmode === 'on' && Number(status.discoreason) !== 0);
 

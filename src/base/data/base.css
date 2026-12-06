@@ -389,6 +389,11 @@ main {
     margin-left: auto;
 }
 
+/* pushed to the right end of the card header, e.g. a connection pill */
+.card-h .end {
+    margin-left: auto;
+}
+
 .card-b {
     padding: 14px 18px 18px;
 }
@@ -1388,4 +1393,20 @@ main {
 .overlay.notice .ring,
 .overlay.notice .secs {
     display: none;
+}
+
+/* -- Reduced motion -------------------------------------------------------- */
+
+/* "reduce motion" system setting: every animation and transition of the pages, application parts included, ends at once
+   (no flicker, pulse, moving dashes, slide or fade). A very short duration rather than none keeps animationend /
+   transitionend events. Kept: the loading spinners (they show that something is in progress) and the highlight
+   of a setting reached from another page (.spot, a fading outline, not a motion). */
+@media (prefers-reduced-motion: reduce) {
+    *:not(.ring, .spinner, .spot),
+    ::before,
+    ::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+    }
 }
