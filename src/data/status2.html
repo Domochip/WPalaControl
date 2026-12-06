@@ -26,6 +26,7 @@
     .flame.keep svg { animation: ember 3s ease-in-out infinite alternate; }
     @keyframes ember { from { opacity: .55; } to { opacity: .95; } }
     @keyframes glow { from { opacity: .2; } to { opacity: .45; } }
+    @media (prefers-reduced-motion: reduce) { .flame svg { animation: none !important; } }
     @keyframes flicker { from { transform: scale(var(--s), calc(var(--s) * .96)) skewX(-2deg); } to { transform: scale(var(--s)) skewX(2deg); } }
     .state .big { font-size: 30px; font-weight: 700; letter-spacing: -.5px; line-height: 1.1; }
     .state .line { color: var(--muted); font-size: 14px; margin-top: 4px; }
@@ -47,6 +48,7 @@
     /* switching off: the button is held 1 s, a ring fills meanwhile (--hold from 0 to 1) */
     .power-btn.on.hold { background: conic-gradient(rgba(255, 255, 255, .4) calc(var(--hold, 0) * 360deg), transparent 0), var(--heat); }
     .power-btn:active { transform: scale(.96); }
+    #lastRefresh, #mqttState { margin-left: auto; }
     #chronoPill { border: 0; cursor: pointer; font: inherit; }
     #chronoPill:hover { filter: brightness(.96); }
     #chronoPill b { font-weight: 600; }
@@ -77,7 +79,7 @@
     .stepper b small { font-size: 13px; }
     /* ruler: a tick per degree (per 2° with labels every 10° on a long range), the target pin, the current temperature
        arrow under the line, the band between them (grey when the stove does not heat: off, shutting down, alarm) */
-    .scale { position: relative; height: 46px; touch-action: none; cursor: pointer; user-select: none; }
+    .scale { position: relative; height: 46px; touch-action: pan-y; cursor: pointer; user-select: none; }
     .scale .base { position: absolute; left: 0; right: 0; top: 17px; height: 2px; border-radius: 1px; background: var(--faint); }
     .scale .tk { position: absolute; top: 10px; width: 1.5px; height: 7px; margin-left: -.75px; background: var(--faint); }
     .scale .tk.big { top: 5px; width: 2px; height: 12px; margin-left: -1px; background: var(--muted); }
@@ -138,7 +140,8 @@
     details.all .kv { margin-top: 12px; grid-template-columns: 1fr 1fr; column-gap: 28px; }
 
     /* Stove card: today's Chrono programs on a 24 h bar (program colors of the Chrono tab), stove time cursor with its time */
-    .daytl { grid-column: 1 / -1; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); cursor: pointer; }
+    .daytl { grid-column: 1 / -1; display: block; width: 100%; margin-top: 18px; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+    .daytl > span { display: block; }
     .daytl .h { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); margin-bottom: 24px; }
     .daytl .h b { color: var(--text); font-weight: 600; }
     .daytl .bar { position: relative; height: 22px; background: var(--surface-2); border-radius: 8px; }
@@ -173,7 +176,7 @@
 
 <!-- stove not answering: shown right under the application title (see #content.overview in base.css) -->
 <div class="card alert" id="stoveError" hidden>
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
     <div class="t"><b id="stoveErrorTitle"></b> <span id="stoveErrorMsg"></span> The values below are the last ones received.</div>
 </div>
 
@@ -182,14 +185,14 @@
     <div class="card-h">
         <h2>Stove<span id="l" class="ld">Loading...</span></h2>
         <span class="pill" id="liveState"><span class="dot"></span><span>Waiting</span></span>
-        <span class="sub" id="lastRefresh" style="margin-left:auto"></span>
-        <button type="button" class="pill" id="chronoPill" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/></svg><span></span></button>
+        <span class="sub" id="lastRefresh"></span>
+        <button type="button" class="pill" id="chronoPill" hidden><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/></svg><span></span></button>
     </div>
     <div class="card-b">
-        <div class="flame off" id="flame"><svg viewBox="0 0 60 80"><path class="outer" d="M30 2C34 18 52 26 52 50a22 22 0 0 1-44 0c0-12 6-18 10-24 2 8 6 11 9 11C27 24 24 14 30 2z"/><path class="inner" d="M30 38c2 8 12 11 12 22a12 12 0 0 1-24 0c0-7 5-10 7-14 1 4 3 5 5 5 0-5-2-8 0-13z"/></svg></div>
+        <div class="flame off" id="flame"><svg aria-hidden="true" viewBox="0 0 60 80"><path class="outer" d="M30 2C34 18 52 26 52 50a22 22 0 0 1-44 0c0-12 6-18 10-24 2 8 6 11 9 11C27 24 24 14 30 2z"/><path class="inner" d="M30 38c2 8 12 11 12 22a12 12 0 0 1-24 0c0-7 5-10 7-14 1 4 3 5 5 5 0-5-2-8 0-13z"/></svg></div>
         <div class="state">
             <div class="big" id="statusTxt">-</div>
-            <div class="line"><span id="stateLine"></span> <span class="code" id="statusCode"></span></div>
+            <div class="line"><span id="stateLine" aria-live="polite"></span> <span class="code" id="statusCode"></span></div>
         </div>
         <div class="phases" id="phases">
             <div class="ph"><i></i><span id="offStep">Off</span></div><div class="bar"></div>
@@ -198,15 +201,15 @@
             <div class="ph"><i></i>Stopping</div>
         </div>
         <div class="onoff" id="onOff" hidden>
-            <button type="button" class="power-btn" id="powerBtn"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8M6.3 7.3a8 8 0 1 0 11.4 0"/></svg></button>
+            <button type="button" class="power-btn" id="powerBtn"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8M6.3 7.3a8 8 0 1 0 11.4 0"/></svg></button>
             <small class="hint" id="powerLbl"></small>
         </div>
         <!-- Chrono on: today's programs (opens the Chrono tab) -->
-        <div class="daytl" id="dayTl" hidden title="Open the Chrono tab">
-            <div class="h"><span id="dayTlDay"></span><span id="dayTlProg"></span></div>
-            <div class="bar" id="dayTlBar"></div>
-            <div class="scale-h"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
-        </div>
+        <button type="button" class="daytl" id="dayTl" hidden title="Open the Chrono tab">
+            <span class="h"><span id="dayTlDay"></span><span id="dayTlProg"></span></span>
+            <span class="bar" id="dayTlBar"></span>
+            <span class="scale-h" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></span>
+        </button>
     </div>
 </div>
 
@@ -218,7 +221,7 @@
             <div class="temps">
                 <div><div class="lbl" id="curName">Room</div><div class="v"><span id="cur">-</span><small>°C</small></div></div>
                 <div class="target"><div class="lbl">Target</div>
-                    <div class="stepper"><button type="button" id="spDown">−</button><b><span id="sp">-</span><small>°C</small></b><button type="button" id="spUp">+</button></div>
+                    <div class="stepper"><button type="button" id="spDown" aria-label="Lower the target">−</button><b><span id="sp">-</span><small>°C</small></b><button type="button" id="spUp" aria-label="Raise the target">+</button></div>
                 </div>
             </div>
             <div class="scale" id="scale">
@@ -248,7 +251,7 @@
             <div><div class="rh">Usage</div><dl class="kv" id="usageValues"></dl></div>
         </div>
         <details class="all" id="otherBox" hidden>
-            <summary><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg><span id="otherTitle">Other values</span></summary>
+            <summary><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg><span id="otherTitle">Other values</span></summary>
             <dl class="kv mono" id="otherValues"></dl>
             <div class="help">Everything the stove returned that isn't shown above, under its raw name.</div>
         </details>
@@ -258,7 +261,7 @@
 <div class="card">
     <div class="card-h">
         <h2>Home Automation</h2>
-        <span class="pill" id="mqttState" data-show="hamqttstatus" style="margin-left:auto"><span class="dot"></span><span data-k="hamqttstatus"></span></span>
+        <span class="pill" id="mqttState" data-show="hamqttstatus"><span class="dot"></span><span data-k="hamqttstatus"></span></span>
     </div>
     <div class="card-b">
         <dl class="kv">
@@ -307,7 +310,7 @@
             toast(cmd + ' failed: ' + failureText(response), true);
             done?.(response);
         };
-        getJSON('/cgi-bin/sendmsg.lua?cmd=' + encodeURIComponent(cmd).replace(/%20/g, '+'), // "GET+STDT", like the Connection Box URLs
+        getJSON('/cgi-bin/sendmsg.lua?' + new URLSearchParams({ cmd }), // "cmd=GET+STDT", like the Connection Box URLs
             response => response.SUCCESS === true ? done?.(response) : failed(response),
             () => failed({ SUCCESS: false, noModule: true })
         );
@@ -391,7 +394,7 @@
         $('#statusTxt', root).textContent = statusText(s);
         $('#statusCode', root).textContent = '· status ' + s;
         $('#hero', root).classList.toggle('alarm', alarm);
-        $('#stateLine', root).innerHTML = alarm ? 'The stove stopped: fix the cause, then reset the alarm, which also switches the stove off'
+        const line = alarm ? 'The stove stopped: fix the cause, then reset the alarm, which also switches the stove off'
             // Keep Fire (17) replaces Off and Eco Standby while a countdown runs (stove firmware): not only when the target is reached
             : s === KEEP_FIRE ? 'Keeping a small fire'
             : standby ? `Target reached, waiting for the ${what} temperature to drop`
@@ -400,6 +403,7 @@
             : phase === 1 ? `Starting up, heating the ${what}`
             : phase === 2 ? (s === 11 ? 'Cleaning the grate' : `Heating the ${what}`)
             : phase === 3 ? 'Shutting down, the fans run until the stove has cooled' : '';
+        if ($('#stateLine', root).innerHTML !== line) $('#stateLine', root).innerHTML = line; // set again only when it changes (read aloud)
         $$('.ph', root).forEach((el, i) => el.className = 'ph' + (i < phase ? ' done' : i === phase ? ' now' : '') + (i === phase && standby ? ' paused' : ''));
         $('#offStep', root).textContent = standby && phase === 0 ? 'Standby' : 'Off';
         $('#burnStep', root).textContent = s === KEEP_FIRE ? 'Standby' : 'Burning';
@@ -413,7 +417,7 @@
 
         $('#powerBtn', root).classList.toggle('on', on);
         // in an alarm, CMD OFF clears the alarm and switches the stove off, like holding the power key on the stove
-        $('#powerBtn', root).title = $('#powerLbl', root).textContent = alarm ? 'Hold to reset the alarm' : isOn(s) ? 'Hold to switch off' : 'Switch on';
+        $('#powerBtn', root).ariaLabel = $('#powerBtn', root).title = $('#powerLbl', root).textContent = alarm ? 'Hold to reset the alarm' : isOn(s) ? 'Hold to switch off' : 'Switch on';
     }
 
     // -- Temperature: current and target on a linear scale -------------------------------
@@ -565,15 +569,17 @@
             const el = html(`<div class="ctl"><div class="h"><span class="t"></span><span class="v"></span></div><div class="${buttons ? 'ftrack' : 'ptrack'}"></div>${buttons ? '' : '<div class="pends"><span>Low</span><span>High</span></div>'}</div>`);
             $('.t', el).textContent = title;
             const row = $(buttons ? '.ftrack' : '.ptrack', el);
+            row.setAttribute('role', 'group');
+            row.ariaLabel = title;
             for (const [value, label] of buttons || [1, 2, 3, 4, 5].map(n => [n, ''])) {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.dataset.v = value;
                 b.textContent = buttons ? label : value;
-                if (!buttons) b.title = 'Power ' + value;
+                if (!buttons) b.title = b.ariaLabel = 'Power ' + value;
                 else if (/^\d+$/.test(label) || label === 'High') b.dataset.speed = ''; // lit up to the current speed
                 else b.className = 'w'; // Off, On, Auto: wider word cells
-                if (label === 'High') { b.textContent = 'H'; b.title = 'High'; }
+                if (label === 'High') { b.textContent = 'H'; b.title = b.ariaLabel = 'High'; }
                 b.addEventListener('click', () => {
                     if (Number(values[key]) === value) return;
                     stoveCmd(cmd + ' ' + value, r => showValues(r.SUCCESS ? r.DATA : {}));
@@ -626,10 +632,14 @@
             const v = values[el.dataset.key];
             if (v === undefined) return;
             $('.h .v', el).textContent = el.labelOf(Number(v));
-            if (el.dataset.key === 'PWR') return $$('button', el).forEach(b => b.classList.toggle('on', Number(b.dataset.v) <= Number(v)));
+            if (el.dataset.key === 'PWR') return $$('button', el).forEach(b => {
+                b.classList.toggle('on', Number(b.dataset.v) <= Number(v));
+                b.ariaPressed = Number(b.dataset.v) === Number(v);
+            });
             const speed = $$('button', el).some(b => 'speed' in b.dataset && Number(b.dataset.v) === Number(v)); // a speed, not Off / Auto
             $$('button', el).forEach(b => {
                 b.classList.toggle('on', Number(b.dataset.v) === Number(v));
+                b.ariaPressed = Number(b.dataset.v) === Number(v);
                 b.classList.toggle('fl', speed && 'speed' in b.dataset && Number(b.dataset.v) <= Number(v));
             });
         });
@@ -717,7 +727,7 @@
             bar.style.cssText = `left:${pct(x.start)};width:${pct(x.stop - x.start)};--c:${PROG_COLORS[x.p - 1]}`;
             bar.title = `P${x.p} ${x.t[0]}–${x.t[1]} · ${x.t[2]} °C`;
             return bar;
-        }), Object.assign(document.createElement('div'), { className: 'now', style: `left:${pct(now.min)}` }));
+        }), Object.assign(document.createElement('span'), { className: 'now', style: `left:${pct(now.min)}` }));
         $('#dayTlBar .now', root).dataset.t = now.time;
     }
 

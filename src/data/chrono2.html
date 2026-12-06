@@ -10,6 +10,7 @@
     .clock .auto b.on { color: var(--ok); }
     /* Programs and Week cards in the same columns, so the program bars and the week timelines line up: name / day (90 px),
        controls (the program times and setpoint, or the three week slots, --ctl wide), then the 24 h bar */
+    #copyMon { margin-left: auto; }
     #chronoBody { --pt: 138px; --ps: 94px; --ctl: calc(var(--pt) + 12px + var(--ps)); --mk: color-mix(in srgb, var(--faint) 35%, transparent); }
     /* the 24 h tracks of both cards (program bars and week timelines): 20 px, a mark every 6 h, the programs as blocks inset 3 px */
     .pbar .trk, .tl { height: 20px; border-radius: 7px; background: linear-gradient(90deg, transparent calc(25% - .5px), var(--mk) 0 calc(25% + .5px), transparent 0 calc(50% - .5px), var(--mk) 0 calc(50% + .5px), transparent 0 calc(75% - .5px), var(--mk) 0 calc(75% + .5px), transparent 0), var(--surface-2); }
@@ -21,7 +22,7 @@
     .prow .pn, .day b { font-size: 13.5px; font-weight: 600; }
     .prow .pn { display: flex; align-items: center; gap: 8px; }
     .sw { display: inline-block; width: 12px; height: 12px; border-radius: 4px; flex: none; }
-    .pbar { position: relative; height: 28px; touch-action: none; user-select: none; cursor: pointer; }
+    .pbar { position: relative; height: 28px; touch-action: pan-y; user-select: none; cursor: pointer; }
     .pbar .trk { position: absolute; left: 0; right: 0; top: 4px; }
     .pbar .sg { position: absolute; top: 7px; height: 14px; border-radius: 5px; background: var(--c); }
     /* handles: tabs on the block ends */
@@ -80,7 +81,7 @@
 </style>
 
 <div class="card alert" id="chronoError" hidden>
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
     <div class="t"><b id="chronoErrorTitle"></b> <span id="chronoErrorMsg"></span></div>
     <button type="button" class="btn sm" id="retry">Retry</button>
 </div>
@@ -97,7 +98,7 @@
                 <div><dt>Difference</dt><dd><span class="pill" id="drift">-</span></dd></div>
             </dl>
             <div class="sync">
-                <button type="button" class="btn sm" id="syncTime" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Sync stove time</button>
+                <button type="button" class="btn sm" id="syncTime" disabled><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Sync stove time</button>
                 <!-- "Synchronize stove clock" option of the Stove settings: the module sets the stove clock from network time every hour -->
                 <span class="auto" title="Hourly stove clock sync from network time">Auto sync <b id="autoSync">-</b> · <a href="#" id="autoSyncLink">Settings</a></span>
             </div>
@@ -105,9 +106,9 @@
     </div>
 </div>
 
-<div id="chronoBody" style="display:grid;gap:16px" inert>
+<div id="chronoBody" class="stack" inert>
     <div class="off-note">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>
         <div class="t"><b>Chrono is off:</b> the stove doesn't follow this schedule. You can still edit and save it, it is used as soon as Chrono is turned on.</div>
         <button type="button" class="btn sm" id="turnOn">Turn Chrono on</button>
     </div>
@@ -120,7 +121,7 @@
         </div>
     </div>
     <div class="card">
-        <div class="card-h"><h2>Week</h2><span class="pill inactive">Not active</span><button type="button" class="btn sm ghost" id="copyMon" style="margin-left:auto">Copy Monday to all days</button></div>
+        <div class="card-h"><h2>Week</h2><span class="pill inactive">Not active</span><button type="button" class="btn sm ghost" id="copyMon">Copy Monday to all days</button></div>
         <div class="card-b">
             <div class="week" id="week">
                 <div class="day hd"><span>Day</span><span>Slot 1</span><span>Slot 2</span><span>Slot 3</span><div class="tl-scale"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div></div>
@@ -154,7 +155,7 @@
             if (!cmd.startsWith('GET ')) toast(cmd + ' failed: ' + failureText(response), true);
             done?.(response);
         };
-        getJSON('/cgi-bin/sendmsg.lua?cmd=' + encodeURIComponent(cmd).replace(/%20/g, '+'), // "GET+STDT", like the Connection Box URLs
+        getJSON('/cgi-bin/sendmsg.lua?' + new URLSearchParams({ cmd }), // "cmd=GET+STDT", like the Connection Box URLs
             response => response.SUCCESS === true ? done?.(response) : failed(response),
             () => failed({ SUCCESS: false, noModule: true })
         );
@@ -167,7 +168,7 @@
     let saved = null;   // as read from the stove (or last saved)
     let edited = null;  // as shown on the page
     let limits = { min: 7, max: 40 };
-    const clone = c => JSON.parse(JSON.stringify(c));
+    const clone = c => structuredClone(c);
     // Kept in memory while the page is open, shared by the tabs (see stoveKept in the Overview):
     //   stdt             : GET STDT answer (setpoint limits)
     //   chrono, chronoAt : the chrono as the previous visit of this tab left it (saved), and when it was read from the stove:
@@ -188,14 +189,14 @@
         $('#progs', root).replaceChildren(...edited.progs.map((p, i) => {
             const row = html(`<div class="prow" style="--c:${COLORS[i]}"><div class="pn"><span class="sw" style="background:var(--c)"></span>P${i + 1}</div>
                 <div class="pbar" data-p="${i}" title="Drag the start and stop"><div class="trk"></div><div class="sgs"></div><div class="hd" data-k="0"></div><div class="hd" data-k="1"></div></div>
-                <div class="ptimes"><input type="time" required data-p="${i}" data-f="0" title="Start"><span>–</span><input type="time" required data-p="${i}" data-f="1" title="Stop"></div>
-                <div class="pset"><button type="button" data-p="${i}" data-d="-1" title="− 1 °C">−</button><b><span></span><small> °C</small></b><button type="button" data-p="${i}" data-d="1" title="+ 1 °C">+</button></div></div>`);
+                <div class="ptimes"><input type="time" required data-p="${i}" data-f="0" title="Start" aria-label="P${i + 1} start"><span>–</span><input type="time" required data-p="${i}" data-f="1" title="Stop" aria-label="P${i + 1} stop"></div>
+                <div class="pset"><button type="button" data-p="${i}" data-d="-1" title="− 1 °C" aria-label="Lower the P${i + 1} setpoint">−</button><b><span></span><small> °C</small></b><button type="button" data-p="${i}" data-d="1" title="+ 1 °C" aria-label="Raise the P${i + 1} setpoint">+</button></div></div>`);
             row.querySelectorAll('input').forEach(input => input.value = p[input.dataset.f]);
             return row;
         }));
         $('#week', root).querySelectorAll('.day:not(.hd)').forEach(el => el.remove());
         DAYS.forEach((name, d) => {
-            const row = html(`<div class="day"><b></b>${[0, 1, 2].map(s => `<select data-d="${d}" data-s="${s}"><option value="0">—</option>${COLORS.map((_, i) => `<option value="${i + 1}">P${i + 1}</option>`).join('')}</select>`).join('')}<div class="tl"></div></div>`);
+            const row = html(`<div class="day"><b></b>${[0, 1, 2].map(s => `<select data-d="${d}" data-s="${s}" aria-label="${name} slot ${s + 1}"><option value="0">—</option>${COLORS.map((_, i) => `<option value="${i + 1}">P${i + 1}</option>`).join('')}</select>`).join('')}<div class="tl"></div></div>`);
             $('b', row).textContent = name;
             row.querySelectorAll('select').forEach(sel => sel.value = edited.week[d][sel.dataset.s]);
             $('#week', root).append(row);
