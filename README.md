@@ -7,6 +7,7 @@
 
 - 🔥 Power on/off, set point, power level, fans, silent mode, chrono programs, parameters
 - 📊 Status, alarms, temperatures, counters, pellet consumption, delta pressure
+- 🖥️ Web interface: stove console (live) and weekly Chrono schedule editor
 - 🔌 Native HTTP API compatible with existing Palazzetti/Fumis apps and plugins
 - 📡 MQTT with Home Assistant auto-discovery
 - ⬆️ Online firmware update from GitHub (also as a Home Assistant Update entity)
@@ -26,6 +27,7 @@
   - [First boot](#first-boot)
   - [Web interface](#web-interface)
     - [Overview](#overview)
+    - [Chrono](#chrono)
     - [Settings](#settings)
       - [WiFi](#wifi)
       - [System](#system)
@@ -109,21 +111,37 @@ Once the module is connected to your Wi-Fi network, it is reachable at 👉 <htt
 
 ## Web interface
 
-The web interface has three pages (**Overview**, **Settings** and **Firmware**), works on phones and has a light and a dark theme (button at the top right).
+The web interface has four pages (**Overview**, **Chrono**, **Settings** and **Firmware**) and works on phones. It follows the light or dark theme of your device; the button at the top right switches it.
 
 ### Overview
 
 ![Overview page](img/overview.png)
 
-- **WiFi signal, Free heap, Uptime, Local time**: main module values at a glance
-- **Device**:
-  - **System**: module serial number, firmware version, timezone and free stack. Logged crashes are shown above, with Download and Clear buttons
-  - **Network**: connection state, SSID and signal, IP address (DHCP or Static IP), MAC address, BSSID, Access Point state and last disconnection reason
-- **Application**:
-  - **Stove**: stove values, refreshed live every "Upload Period" when Home Automation is configured (values that change flash briefly). The stove SN appears first
-  - **Home Automation**: protocol, MQTT connection state, result of the last publish and number of connections
+1. **Live**: values update by themselves. When a newer page takes the live updates, this one shows **Paused**: click **Resume** to get them back
+2. **Chrono**: the running or next program (click to open the [Chrono](#chrono) page)
+3. **What the stove is doing**: state with its status name and code, and the cycle (Off, Ignition, Burning, Stopping)
+4. **Power button**: click to switch on, **hold 1 second** to switch off. During an alarm, hold it to reset the alarm (this also switches the stove off)
+5. **Today's programs** with the stove time (shown when Chrono is on, click to open the Chrono page)
+6. **Temperature**: set the target with **−** / **+** or drag it along the scale (sent when you release it). The arrow is the current temperature. Steps are 0.2 °C with the **0.2° setpoint step** option, 1 °C otherwise
+7. **Heating power** (1 to 5) and **fans** of your stove (Room fan, Fan 3, Fan 4). Hydro stoves also show their water temperatures here
+8. **Readings**: combustion and usage values. **Other values** lists everything else the stove returned
+9. **Home Automation**: MQTT connection state and result of the last publish
 
-Values are updated live while the page is open. A module serves live updates to 2 pages at a time: when more are open, the page shows **Too many pages** and tries again automatically.
+Stove values refresh every "Upload Period" (even when Home Automation is disabled), and changes made elsewhere (another page, Home Assistant, HTTP API) show up right away. When the stove doesn't answer, an alert says so and the last values stay shown, greyed out.
+
+Below, the **Device** cards show the module **System** (firmware, serial number, uptime, local time, free heap, logged crashes with Download and Clear buttons) and **Network** (connection, signal, IP address, MAC, access point).
+
+### Chrono
+
+![Chrono page](img/chrono.png)
+
+1. **Chrono enabled**: turns the weekly schedule on or off (applied right away)
+2. **Stove clock**: the schedule runs on the stove clock, compared here with the module time. **Sync stove time** sets it from the module time; **Auto sync** shows whether the module keeps it on time, with a link to the option in [Settings](#stove)
+3. **Programs**: the 6 programs of the stove. Drag the start and stop handles on the bar (15-minute steps) or type the exact times, and set the temperature with **−** / **+**
+4. **Week**: up to 3 programs per day, drawn on the bar of the day
+5. **Copy Monday to all days**
+
+Changes to Programs and Week are sent to the stove with **Save & apply** (or dropped with **Discard**). When Chrono is off, the schedule can still be edited and saved: the stove uses it as soon as Chrono is turned on.
 
 ### Settings
 
@@ -151,7 +169,7 @@ Leave the SSID empty to keep the module in AP mode (reachable at <http://192.168
 
 #### Stove
 
-- **Synchronize stove clock**: keeps the stove clock on time (useful for chrono programs). The stove clock is compared with the module local time (NTP) after boot, then every hour, and set only when it drifts more than 1 minute (daylight saving time changes included)
+- **Synchronize stove clock**: keeps the stove clock on time (useful for chrono programs). The stove clock is compared with the module local time (NTP) after boot, then every hour, and set only when it drifts more than 1 minute (daylight saving time changes included). The [Chrono](#chrono) page shows the stove clock and its difference with the module time
 
 #### Home Automation
 
@@ -189,7 +207,7 @@ Leave the SSID empty to keep the module in AP mode (reachable at <http://192.168
 - **Installed / Available**: version installed on the module and latest release published on [GitHub](https://github.com/Domochip/WPalaControl/releases), with its title, date, summary and link
   - **Check again**: check GitHub again for the latest release
   - **Update**: download and install the latest release (shown as **Up to date** when there is no newer version)
-- **Manual update**: drop a firmware file downloaded from the [releases page](https://github.com/Domochip/WPalaControl/releases), or click to browse
+- **Manual update**: drop a firmware file downloaded from the [releases page](https://github.com/Domochip/WPalaControl/releases), or click to browse, then confirm
   - Expected file name: `WPalaControl.x.y.z.bin`
   - Older `WirelessPalaControl.*.bin` files are also accepted
 
@@ -212,6 +230,8 @@ http://wpalacontrol.local/cgi-bin/sendmsg.lua?cmd={command}
 ```
 
 This API never requires the **Web Password**, so existing apps and plugins keep working when it is set.
+
+Commands changing the stove (`SET` and `CMD`) are also published (MQTT and open web pages), so Home Assistant and the web interface see the change right away.
 
 Example: `http://wpalacontrol.local/cgi-bin/sendmsg.lua?cmd=GET+TMPS` returns:
 
@@ -332,7 +352,7 @@ Values published automatically every "Upload Period":
 
 | Problem | What to check |
 | --- | --- |
-| Stove SN never appears on the Overview page | Use the provided cable. If you built it yourself, check the cable type: **crossed** for hardware V1.x, **straight** for V2.x |
+| **Overview** page shows **Stove not answering** | Check that the stove is powered and use the provided cable. If you built it yourself, check the cable type: **crossed** for hardware V1.x, **straight** for V2.x |
 | `wpalacontrol.local` does not open | Some devices (e.g. Android, some Windows setups) don't support mDNS: use the module IP address (shown in your router) |
 | Wrong Wi-Fi settings, module unreachable | If it can't connect, the module starts its own access point: connect to it and go to <http://192.168.4.1>. You can also press the RST button 3 times to start in [Recovery Mode](#recovery-mode) |
 | Web Password forgotten | Press the RST button 3 times to start in [Recovery Mode](#recovery-mode): the password is not requested, so you can change it in **Settings** → **System** |
