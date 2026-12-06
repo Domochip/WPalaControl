@@ -8,45 +8,51 @@
     .clock .auto { font-size: 12.5px; color: var(--muted); }
     .clock .auto b { color: var(--text); font-weight: 600; }
     .clock .auto b.on { color: var(--ok); }
-    /* programs: a 24 h bar with start / stop handles (dragged by 15 min), the exact times in the field next to it,
-       the setpoint with - / + (like the Overview target) */
-    .prow { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+    /* Programs and Week cards in the same columns, so the program bars and the week timelines line up: name / day (90 px),
+       controls (the program times and setpoint, or the three week slots, --ctl wide), then the 24 h bar */
+    #chronoBody { --pt: 138px; --ps: 94px; --ctl: calc(var(--pt) + 12px + var(--ps)); --mk: color-mix(in srgb, var(--faint) 35%, transparent); }
+    /* the 24 h tracks of both cards (program bars and week timelines): 20 px, a mark every 6 h, the programs as blocks inset 3 px */
+    .pbar .trk, .tl { height: 20px; border-radius: 7px; background: linear-gradient(90deg, transparent calc(25% - .5px), var(--mk) 0 calc(25% + .5px), transparent 0 calc(50% - .5px), var(--mk) 0 calc(50% + .5px), transparent 0 calc(75% - .5px), var(--mk) 0 calc(75% + .5px), transparent 0), var(--surface-2); }
+    /* programs: the exact times, the setpoint with - / + (like the Overview target), then a 24 h bar with start / stop
+       handles (dragged by 15 min) */
+    .prow { display: grid; grid-template-columns: 90px var(--pt) var(--ps) minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+    .prow .pbar { order: 3; }
     .prow:first-child { border-top: 0; }
-    .prow .pn { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+    .prow .pn, .day b { font-size: 13.5px; font-weight: 600; }
+    .prow .pn { display: flex; align-items: center; gap: 8px; }
     .sw { display: inline-block; width: 12px; height: 12px; border-radius: 4px; flex: none; }
-    .pbar { position: relative; height: 34px; touch-action: none; user-select: none; cursor: pointer; }
-    .pbar .trk, .pbar .sg, .pbar .tk { position: absolute; top: 11px; height: 12px; }
-    .pbar .trk { left: 0; right: 0; border-radius: 6px; background: var(--surface-2); }
-    .pbar .tk { width: 1px; background: color-mix(in srgb, var(--faint) 50%, transparent); }
-    .pbar .sg { border-radius: 6px; background: var(--c); }
-    .pbar .hd { position: absolute; top: 5px; width: 22px; height: 24px; margin-left: -11px; border-radius: 8px; background: var(--surface); border: 2px solid var(--c); box-sizing: border-box; cursor: grab; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
-    .pbar .hd::after { content: ''; position: absolute; left: 50%; top: 5px; bottom: 5px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--c); }
+    .pbar { position: relative; height: 28px; touch-action: none; user-select: none; cursor: pointer; }
+    .pbar .trk { position: absolute; left: 0; right: 0; top: 4px; }
+    .pbar .sg { position: absolute; top: 7px; height: 14px; border-radius: 5px; background: var(--c); }
+    /* handles: tabs on the block ends */
+    .pbar .hd { position: absolute; top: 2px; width: 14px; height: 24px; margin-left: -7px; border-radius: 6px; background: var(--surface); border: 2px solid var(--c); box-sizing: border-box; cursor: grab; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
+    .pbar .hd::after { content: ''; position: absolute; left: 50%; top: 6px; bottom: 6px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--c); }
     .pbar.drag .hd { cursor: grabbing; }
-    .ptimes { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+    .ptimes { width: var(--pt); box-sizing: border-box; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
     .ptimes:focus-within { border-color: var(--accent, var(--text)); }
     .ptimes span { color: var(--faint); padding: 0 2px; }
-    #content #progs input { width: 96px; padding: 7px 8px; border: 0; border-radius: 0; background: none; box-shadow: none; font: 600 14px var(--mono); }
+    /* no clock icon (the picker of the browser): typed, or the time wheel of a phone */
+    #content #progs input { width: 56px; padding: 7px 4px 7px 8px; border: 0; border-radius: 0; background: none; box-shadow: none; font-family: inherit; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    #content #progs input::-webkit-calendar-picker-indicator { display: none; }
     /* a missing time, once the chrono is read (empty fields until then, while the stove doesn't answer) */
     #content #chronoBody:not([inert]) #progs input:invalid { color: var(--err); }
-    .pset { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
-    .pset button { width: 30px; height: 34px; border: 0; background: none; font: inherit; font-size: 16px; color: var(--text); cursor: pointer; }
+    .pset { width: var(--ps); box-sizing: border-box; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+    .pset button { width: 26px; height: 34px; border: 0; background: none; font: inherit; font-size: 16px; color: var(--text); cursor: pointer; }
     .pset button:hover { background: var(--surface-2); }
-    .pset b { min-width: 46px; text-align: center; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .pset b { flex: 1; min-width: 40px; text-align: center; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
     .pset b small { font-size: 11px; color: var(--muted); font-weight: 600; }
-    .phrs { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; gap: 16px; }
-    .phrs .tl-scale { grid-column: 2; }
-    .phrs .gh { visibility: hidden; height: 0; overflow: hidden; border-width: 0 1px; }
+    .phrs { display: grid; grid-template-columns: 90px var(--ctl) minmax(0, 1fr); gap: 12px; }
+    .phrs .tl-scale { grid-column: 3; }
     .week { display: grid; gap: 4px; }
-    .day { display: grid; grid-template-columns: 90px repeat(3, minmax(0, 120px)) minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
-    .day.hd { font-size: 12.5px; color: var(--muted); font-weight: 550; padding: 0 0 4px; border: 0; }
-    .day b { font-weight: 550; font-size: 14px; }
-    #content .day select { width: 100%; padding: 7px 10px; }
-    .tl { position: relative; height: 26px; background: var(--surface-2); border-radius: 8px; overflow: hidden; }
-    .tl i { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; opacity: .9; background: var(--c); }
+    .day { display: grid; grid-template-columns: 90px repeat(3, calc((var(--ctl) - 24px) / 3)) minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+    .day.hd { font-size: 12px; color: var(--faint); font-weight: 500; padding: 0 0 4px; border: 0; }
+    #content .day select { width: 100%; padding: 7px 6px 7px 9px; font-size: 13.5px; font-weight: 500; }
+    .tl { position: relative; overflow: hidden; }
+    .tl i { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; background: var(--c); }
     .tl .now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--err); }
     /* notch on top of the time cursor, like the cursor of the Overview day timeline */
     .tl .now::before { content: ''; position: absolute; top: 0; left: -4px; border: 5px solid transparent; border-top: 6px solid var(--err); border-bottom: 0; }
-    .tl-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); font-family: var(--mono); }
+    .tl-scale { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); }
     /* Chrono off: the schedule stays editable, it is only shown as not followed by the stove */
     .off-note { display: none; align-items: center; gap: 12px; padding: 12px 16px; border: 1px dashed var(--line); border-radius: 12px; background: var(--surface); font-size: 14px; }
     .off-note svg { flex: none; color: var(--muted); }
@@ -64,6 +70,7 @@
     @media (max-width: 760px) {
         /* programs: name, times and setpoint on a line, the bar under them */
         .prow { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 12px; }
+        .prow .pn { grid-column: 1; }
         .prow .pbar { grid-column: 1 / -1; grid-row: 2; }
         .phrs { display: none; }
         .day { grid-template-columns: 1fr 1fr 1fr; }
@@ -108,10 +115,8 @@
         <div class="card-h"><h2>Programs</h2><span class="pill inactive">Not active</span><span class="sub">6 programs, used by the weekly schedule</span></div>
         <div class="card-b">
             <div id="progs"></div>
-            <!-- hours under the bars (the hidden copies give the columns the width of the fields and setpoint) -->
-            <div class="phrs"><span></span><div class="tl-scale"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
-                <div class="ptimes gh"><input type="time" tabindex="-1"><span>–</span><input type="time" tabindex="-1"></div>
-                <div class="pset gh"><button type="button" tabindex="-1">−</button><b>00<small> °C</small></b><button type="button" tabindex="-1">+</button></div></div>
+            <!-- hours under the bars -->
+            <div class="phrs"><span></span><span></span><div class="tl-scale"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div></div>
         </div>
     </div>
     <div class="card">
@@ -182,7 +187,7 @@
     function buildTables() {
         $('#progs', root).replaceChildren(...edited.progs.map((p, i) => {
             const row = html(`<div class="prow" style="--c:${COLORS[i]}"><div class="pn"><span class="sw" style="background:var(--c)"></span>P${i + 1}</div>
-                <div class="pbar" data-p="${i}" title="Drag the start and stop"><div class="trk"></div>${[6, 12, 18].map(h => `<div class="tk" style="left:${h / 24 * 100}%"></div>`).join('')}<div class="sgs"></div><div class="hd" data-k="0"></div><div class="hd" data-k="1"></div></div>
+                <div class="pbar" data-p="${i}" title="Drag the start and stop"><div class="trk"></div><div class="sgs"></div><div class="hd" data-k="0"></div><div class="hd" data-k="1"></div></div>
                 <div class="ptimes"><input type="time" required data-p="${i}" data-f="0" title="Start"><span>–</span><input type="time" required data-p="${i}" data-f="1" title="Stop"></div>
                 <div class="pset"><button type="button" data-p="${i}" data-d="-1" title="− 1 °C">−</button><b><span></span><small> °C</small></b><button type="button" data-p="${i}" data-d="1" title="+ 1 °C">+</button></div></div>`);
             row.querySelectorAll('input').forEach(input => input.value = p[input.dataset.f]);
