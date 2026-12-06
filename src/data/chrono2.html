@@ -8,11 +8,34 @@
     .clock .auto { font-size: 12.5px; color: var(--muted); }
     .clock .auto b { color: var(--text); font-weight: 600; }
     .clock .auto b.on { color: var(--ok); }
-    .prog-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    .prog-table th { text-align: left; font-size: 12.5px; color: var(--muted); font-weight: 550; padding: 0 8px 8px; }
-    .prog-table td { padding: 6px 8px; border-top: 1px solid var(--line); }
-    #content .prog-table input { width: 100%; max-width: 150px; padding: 7px 10px; }
-    .sw { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 8px; vertical-align: -1px; }
+    /* programs: a 24 h bar with start / stop handles (dragged by 15 min), the exact times in the field next to it,
+       the setpoint with - / + (like the Overview target) */
+    .prow { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+    .prow:first-child { border-top: 0; }
+    .prow .pn { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+    .sw { display: inline-block; width: 12px; height: 12px; border-radius: 4px; flex: none; }
+    .pbar { position: relative; height: 34px; touch-action: none; user-select: none; cursor: pointer; }
+    .pbar .trk, .pbar .sg, .pbar .tk { position: absolute; top: 11px; height: 12px; }
+    .pbar .trk { left: 0; right: 0; border-radius: 6px; background: var(--surface-2); }
+    .pbar .tk { width: 1px; background: color-mix(in srgb, var(--faint) 50%, transparent); }
+    .pbar .sg { border-radius: 6px; background: var(--c); }
+    .pbar .hd { position: absolute; top: 5px; width: 22px; height: 24px; margin-left: -11px; border-radius: 8px; background: var(--surface); border: 2px solid var(--c); box-sizing: border-box; cursor: grab; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
+    .pbar .hd::after { content: ''; position: absolute; left: 50%; top: 5px; bottom: 5px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--c); }
+    .pbar.drag .hd { cursor: grabbing; }
+    .ptimes { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+    .ptimes:focus-within { border-color: var(--accent, var(--text)); }
+    .ptimes span { color: var(--faint); padding: 0 2px; }
+    #content #progs input { width: 96px; padding: 7px 8px; border: 0; border-radius: 0; background: none; box-shadow: none; font: 600 14px var(--mono); }
+    /* a missing time, once the chrono is read (empty fields until then, while the stove doesn't answer) */
+    #content #chronoBody:not([inert]) #progs input:invalid { color: var(--err); }
+    .pset { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+    .pset button { width: 30px; height: 34px; border: 0; background: none; font: inherit; font-size: 16px; color: var(--text); cursor: pointer; }
+    .pset button:hover { background: var(--surface-2); }
+    .pset b { min-width: 46px; text-align: center; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .pset b small { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .phrs { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; gap: 16px; }
+    .phrs .tl-scale { grid-column: 2; }
+    .phrs .gh { visibility: hidden; height: 0; overflow: hidden; border-width: 0 1px; }
     .week { display: grid; gap: 4px; }
     .day { display: grid; grid-template-columns: 90px repeat(3, minmax(0, 120px)) minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
     .day.hd { font-size: 12.5px; color: var(--muted); font-weight: 550; padding: 0 0 4px; border: 0; }
@@ -39,6 +62,10 @@
     /* card contents greyed out, titles kept (Loading..., read time), like the Overview; the title buttons are contents */
     #chronoMain[inert], #chronoBody[inert] :is(.card-b, .off-note, .card-h .btn) { opacity: .5; transition: opacity .2s; }
     @media (max-width: 760px) {
+        /* programs: name, times and setpoint on a line, the bar under them */
+        .prow { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 12px; }
+        .prow .pbar { grid-column: 1 / -1; grid-row: 2; }
+        .phrs { display: none; }
         .day { grid-template-columns: 1fr 1fr 1fr; }
         .day b, .day .tl { grid-column: 1 / -1; }
         .day.hd { display: none; }
@@ -80,10 +107,11 @@
     <div class="card">
         <div class="card-h"><h2>Programs</h2><span class="pill inactive">Not active</span><span class="sub">6 programs, used by the weekly schedule</span></div>
         <div class="card-b">
-            <table class="prog-table">
-                <thead><tr><th>Program</th><th>Start</th><th>Stop</th><th>Setpoint (°C)</th></tr></thead>
-                <tbody id="progs"></tbody>
-            </table>
+            <div id="progs"></div>
+            <!-- hours under the bars (the hidden copies give the columns the width of the fields and setpoint) -->
+            <div class="phrs"><span></span><div class="tl-scale"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
+                <div class="ptimes gh"><input type="time" tabindex="-1"><span>–</span><input type="time" tabindex="-1"></div>
+                <div class="pset gh"><button type="button" tabindex="-1">−</button><b>00<small> °C</small></b><button type="button" tabindex="-1">+</button></div></div>
         </div>
     </div>
     <div class="card">
@@ -153,12 +181,12 @@
 
     function buildTables() {
         $('#progs', root).replaceChildren(...edited.progs.map((p, i) => {
-            const tr = html(`<tr><td><span class="sw" style="background:${COLORS[i]}"></span>P${i + 1}</td>
-                <td><input type="time" required data-p="${i}" data-f="0"></td>
-                <td><input type="time" required data-p="${i}" data-f="1"></td>
-                <td><input type="number" required step="1" min="${limits.min}" max="${limits.max}" data-p="${i}" data-f="2" style="max-width:100px"></td></tr>`);
-            tr.querySelectorAll('input').forEach(input => input.value = p[input.dataset.f]);
-            return tr;
+            const row = html(`<div class="prow" style="--c:${COLORS[i]}"><div class="pn"><span class="sw" style="background:var(--c)"></span>P${i + 1}</div>
+                <div class="pbar" data-p="${i}" title="Drag the start and stop"><div class="trk"></div>${[6, 12, 18].map(h => `<div class="tk" style="left:${h / 24 * 100}%"></div>`).join('')}<div class="sgs"></div><div class="hd" data-k="0"></div><div class="hd" data-k="1"></div></div>
+                <div class="ptimes"><input type="time" required data-p="${i}" data-f="0" title="Start"><span>–</span><input type="time" required data-p="${i}" data-f="1" title="Stop"></div>
+                <div class="pset"><button type="button" data-p="${i}" data-d="-1" title="− 1 °C">−</button><b><span></span><small> °C</small></b><button type="button" data-p="${i}" data-d="1" title="+ 1 °C">+</button></div></div>`);
+            row.querySelectorAll('input').forEach(input => input.value = p[input.dataset.f]);
+            return row;
         }));
         $('#week', root).querySelectorAll('.day:not(.hd)').forEach(el => el.remove());
         DAYS.forEach((name, d) => {
@@ -169,13 +197,82 @@
         });
         $('#chronoOn', root).checked = !!edited.on;
         $('#chronoBody', root).classList.toggle('chrono-off', edited.on === false); // null: not read yet
+        drawPrograms();
         drawTimelines();
         updateDirty();
     }
 
-    let stoveNow = null; // { wday: 0..6 (Monday 0), minutes } of the stove clock, for the "now" line
+    // stove clock for the "now" line: { ms (UTC ms of the stove time), wday: 0..6 (Monday 0), at (when it was read) }
+    let stoveClock = null;
+    function stoveNow() {
+        if (!stoveClock) return null;
+        const elapsed = Date.now() - stoveClock.at, t = new Date(stoveClock.ms + elapsed);
+        // the stove day (STOVE_WDAY) moves on when the stove time passes midnight
+        const days = Math.floor((stoveClock.ms + elapsed) / 864e5) - Math.floor(stoveClock.ms / 864e5);
+        return { wday: (stoveClock.wday + days) % 7, minutes: t.getUTCHours() * 60 + t.getUTCMinutes() };
+    }
     const minutes = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+    // program bars and setpoints, from edited (the fields are set by buildTables and dragProgram)
+    function drawPrograms() {
+        $('#progs', root).querySelectorAll('.prow').forEach((row, i) => {
+            const [start, stop, setp] = edited.progs[i], a = minutes(start), b = minutes(stop), pc = m => m / 14.4 + '%';
+            const known = start !== '' && stop !== '';
+            // a program ending after midnight runs on its day from the start to midnight and from midnight to the stop
+            const spans = !known ? [] : b > a ? [[a, b]] : b < a ? [[a, 1440], [0, b]] : [];
+            $('.sgs', row).innerHTML = spans.map(([x, y]) => `<div class="sg" style="left:${pc(x)};width:${pc(y - x)}"></div>`).join('');
+            row.querySelectorAll('.hd').forEach(h => { h.hidden = !known; if (known) h.style.left = pc(h.dataset.k === '0' ? a : b); });
+            $('.pset span', row).textContent = setp === '' ? '-' : setp;
+        });
+    }
+
+    // drag on a program bar: the nearest handle follows the pointer by 15 min, its field shows the time
+    (function () {
+        let drag = null; // { bar, i, k }
+        const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+        const at = (bar, evt) => { const r = bar.getBoundingClientRect(); return Math.max(0, Math.min(1425, Math.round((evt.clientX - r.left) / r.width * 96) * 15)); };
+        const set = (evt) => {
+            const m = at(drag.bar, evt);
+            if (drag.k === null) { // both handles pressed together: the direction of the move chooses
+                if (m === drag.at) return;
+                drag.k = m > drag.at ? 1 : 0;
+            }
+            const t = hhmm(m);
+            if (edited.progs[drag.i][drag.k] === t) return;
+            edited.progs[drag.i][drag.k] = t;
+            $(`#progs input[data-p="${drag.i}"][data-f="${drag.k}"]`, root).value = t;
+            drawPrograms();
+            drawTimelines();
+            updateDirty();
+        };
+        $('#progs', root).addEventListener('pointerdown', evt => {
+            const bar = evt.target.closest('.pbar');
+            if (!bar || evt.button !== 0 || edited.on === null) return;
+            const i = Number(bar.dataset.p), m = at(bar, evt), a = minutes(edited.progs[i][0] || '00:00'), b = minutes(edited.progs[i][1] || '00:00');
+            // the nearest handle; both at the same time (empty program, 00:00 - 00:00): the stop when going right, the start
+            // when going left, so the program stays within the day (pressed on them: chosen by the first move, see set)
+            drag = { bar, i, at: a, k: a !== b ? (Math.abs(m - a) <= Math.abs(m - b) ? 0 : 1) : m > a ? 1 : m < a ? 0 : null };
+            bar.classList.add('drag');
+            bar.setPointerCapture(evt.pointerId);
+            set(evt);
+        });
+        $('#progs', root).addEventListener('pointermove', evt => { if (drag) set(evt); });
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+            $('#progs', root).addEventListener(type, () => { drag?.bar.classList.remove('drag'); drag = null; });
+    })();
+
+    // setpoint - / +, within the stove limits
+    $('#progs', root).addEventListener('click', evt => {
+        const b = evt.target.closest('.pset button');
+        if (!b || edited.on === null) return;
+        const p = edited.progs[b.dataset.p];
+        p[2] = Math.min(limits.max, Math.max(limits.min, Number(p[2]) + Number(b.dataset.d)));
+        drawPrograms();
+        drawTimelines();
+        updateDirty();
+    });
+
     function drawTimelines() {
+        const now = stoveNow();
         $('#week', root).querySelectorAll('.day:not(.hd) .tl').forEach((tl, d) => {
             const bars = [];
             for (const p of edited.week[d]) {
@@ -188,7 +285,7 @@
                 for (const [x, y] of spans)
                     bars.push(`<i title="${title}" style="left:${x / 14.4}%;width:${(y - x) / 14.4}%;--c:${COLORS[p - 1]}"></i>`);
             }
-            if (stoveNow && stoveNow.wday === d) bars.push(`<span class="now" style="left:${stoveNow.minutes / 14.4}%" title="Stove time"></span>`);
+            if (now && now.wday === d) bars.push(`<span class="now" style="left:${now.minutes / 14.4}%" title="Stove time"></span>`);
             tl.innerHTML = bars.join('');
         });
     }
@@ -208,8 +305,9 @@
 
     $('#chronoBody', root).addEventListener('input', evt => {
         const t = evt.target;
-        if (t.dataset.p !== undefined) edited.progs[t.dataset.p][t.dataset.f] = t.dataset.f === '2' ? Number(t.value) : t.value;
-        if (t.dataset.d !== undefined) edited.week[t.dataset.d][t.dataset.s] = Number(t.value);
+        if (t.dataset.f !== undefined) edited.progs[t.dataset.p][t.dataset.f] = t.value;
+        if (t.dataset.s !== undefined) edited.week[t.dataset.d][t.dataset.s] = Number(t.value);
+        drawPrograms();
         drawTimelines();
         updateDirty();
     });
@@ -274,7 +372,7 @@
                 const ts = parseTime(st), tm = parseTime(moduleLocal);
                 showTime($('#stoveTime', root), ts, st);
                 if (ts !== null) {
-                    stoveNow = { wday: wday - 1, minutes: new Date(ts).getUTCHours() * 60 + new Date(ts).getUTCMinutes() };
+                    stoveClock = { ms: ts, wday: wday - 1, at: Date.now() };
                     if (edited) drawTimelines();
                 }
                 const drift = ts !== null && tm !== null ? Math.round((ts - tm) / 1000) : null;
@@ -365,9 +463,11 @@
     else edited = { on: null, progs: Array.from({ length: 6 }, () => ['', '', '']), week: Array.from({ length: 7 }, () => [0, 0, 0]) };
     buildTables();
     load();
+    const nowTimer = setInterval(() => { if (stoveClock && edited) drawTimelines(); }, 60000); // the "now" line moves
 
     // leaving the tab: stops a load in progress, keeps the chrono for the next visit (unsaved edits are dropped)
     return () => {
+        clearInterval(nowTimer);
         loading++;
         if (saved) kept.chrono = saved;
     };
