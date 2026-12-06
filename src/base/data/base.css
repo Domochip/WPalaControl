@@ -24,17 +24,8 @@
     color-scheme: light;
 }
 
-/* dark palette: follows the OS unless the theme button forced a choice (data-theme on <html>) */
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme=light]) {
-        --bg: #0f1115; --surface: #171a20; --surface-2: #1e222a; --line: #2a2f39;
-        --text: #e8eaee; --muted: #9aa2b1; --faint: #6b7382;
-        --accent: #5b8cff; --accent-soft: #1d2a47;
-        --ok: #35c27a; --ok-soft: #15301f; --warn: #f0a050; --warn-soft: #352614; --err: #f06464; --err-soft: #3a1a1a;
-        --shadow: none; color-scheme: dark;
-    }
-}
-
+/* dark palette: data-theme on <html> is always "light" or "dark" (the OS theme, or the one forced by the theme button,
+   see the <head> script of index_template.html), so pages define their dark colors once, under :root[data-theme=dark] */
 :root[data-theme=dark] {
     --bg: #0f1115; --surface: #171a20; --surface-2: #1e222a; --line: #2a2f39;
     --text: #e8eaee; --muted: #9aa2b1; --faint: #6b7382;

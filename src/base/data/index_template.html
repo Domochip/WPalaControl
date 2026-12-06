@@ -12,8 +12,18 @@
     <!-- ?v= changes with base.css content: a new firmware never uses a stale cached stylesheet -->
     <link rel="stylesheet" href="base.css?v={{CSS_HASH}}">
     <script>
-        // theme forced by the header button (see below), applied before rendering to avoid a flash
-        try { document.documentElement.dataset.theme = localStorage.getItem('theme') || ''; } catch (e) { }
+        // theme on <html>: data-theme "light" or "dark", applied before rendering to avoid a flash.
+        // The one forced by the header button (remembered by this browser, see below), else the OS one, followed when it changes
+        (function () {
+            const os = matchMedia('(prefers-color-scheme: dark)');
+            const apply = () => {
+                let forced = '';
+                try { forced = localStorage.getItem('theme') || ''; } catch (e) { }
+                document.documentElement.dataset.theme = forced || (os.matches ? 'dark' : 'light');
+            };
+            apply();
+            os.addEventListener('change', apply);
+        })();
     </script>
 </head>
 
@@ -240,6 +250,29 @@
             }
         }
 
+        // Sections shown by the values of form fields, declared in the markup:
+        //   data-when="haproto=1,2"          shown when the haproto field is 1 or 2
+        //   data-when="haproto=2 cbproto=2"  shown when one of the alternatives (separated by spaces) is true
+        //   data-when="staticip"             shown when the staticip checkbox is checked
+        //   data-unless="..."                the opposite: hidden when the condition is true
+        // A .reveal section opens and enables its fieldset (closed: its fields are neither sent nor validated);
+        // another element is hidden. configForm updates them when a field changes and once the form is loaded.
+        function updateSections(form) {
+            const holds = condition => condition.trim().split(/\s+/).some(alternative => {
+                const [name, values] = alternative.split('=');
+                const field = form.elements[name];
+                if (!field) return false;
+                return values === undefined ? field.checked : values.split(',').includes(field.value);
+            });
+            form.querySelectorAll('[data-when], [data-unless]').forEach(el => {
+                const show = 'when' in el.dataset ? holds(el.dataset.when) : !holds(el.dataset.unless);
+                if (!el.classList.contains('reveal')) return el.hidden = !show;
+                el.classList.toggle('open', show);
+                const fieldset = el.querySelector('fieldset');
+                if (fieldset) fieldset.disabled = !show;
+            });
+        }
+
         // Config forms of the Settings page: { id, form, options, loaded, dirty }
         let configForms = [];
         // the module is in Recovery Mode (reported by /gc<id>): saving leaves it
@@ -247,7 +280,8 @@
 
         // Standard config form of a part, using these elements of root:
         //   #l : "Loading..." indicator, #f : the form
-        // Loads /gc<id> into the form. Once the user changes a value, the page-wide save bar appears:
+        // Loads /gc<id> into the form, shows its sections declared with data-when / data-unless (see updateSections).
+        // Once the user changes a value, the page-wide save bar appears:
         // "Save & apply" posts every changed form as JSON to /sc<id> (see saveSettings).
         // The form's own submit button, if any, is hidden: the save bar replaces it.
         // options (all optional):
@@ -275,6 +309,7 @@
             };
             form.addEventListener('input', markDirty);
             form.addEventListener('change', markDirty);
+            form.addEventListener('change', () => updateSections(form));
 
             getJSON('/gc' + id,
                 data => {
@@ -284,6 +319,7 @@
                         $('#recoveryBanner').hidden = false;
                     }
                     fillForm(form, data);
+                    updateSections(form); // also the sections of fields the module did not send
                     options.afterLoad?.(form, data);
                     entry.savedPassword = form.elements.wp?.value; // web password as loaded (empty: none set)
                     entry.loaded = true;
@@ -596,14 +632,38 @@
             let last = 0;
             const show = () => {
                 if (!last || el.closest('.stale')) return;
-                const seconds = Math.floor((Date.now() - last) / 1000);
-                el.textContent = seconds < 2 ? 'updated just now' : `updated ${seconds}s ago`;
+                el.textContent = 'updated ' + formatAge(Math.floor((Date.now() - last) / 1000));
             };
             const timer = setInterval(show, 1000);
             return {
                 touch() { last = Date.now(); show(); },
                 stop() { clearInterval(timer); },
             };
+        }
+
+        // Age of a value from its number of seconds: "just now", "42s ago", "1h 05m ago"
+        function formatAge(seconds) {
+            if (seconds < 2) return 'just now';
+            if (seconds < 3600) return `${seconds}s ago`;
+            return `${Math.floor(seconds / 3600)}h ${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}m ago`;
+        }
+
+        // Status values that are ages in seconds (keys of the status), shown with formatAge and kept counting every second
+        // between status updates, frozen while the live updates are paused (root "stale"). Returns:
+        //   formats : the formats of these keys, for fillStatus / loadStatus (merge them with the part's own formats)
+        //   stop()  : stops the counting, to call from the part's cleanup function
+        function liveAges(root, keys) {
+            const origins = new Map(); // key -> time (ms) the value was taken
+            const formats = Object.fromEntries(keys.map(key => [key, value => {
+                origins.set(key, Date.now() - Number(value) * 1000);
+                return formatAge(Number(value));
+            }]));
+            const stop = every(1000, () => {
+                if (root.closest('.stale')) return;
+                for (const [key, origin] of origins)
+                    root.querySelectorAll(`[data-k="${key}"]`).forEach(el => el.textContent = formatAge(Math.floor((Date.now() - origin) / 1000)));
+            });
+            return { formats, stop };
         }
 
         // Live / Paused pill: <span class="pill"><span class="dot"></span><span>Waiting</span></span>
@@ -724,8 +784,7 @@
         // Theme: follows the OS until the button forces light or dark (remembered by this browser, applied in <head>)
         $('#theme').addEventListener('click', () => {
             const root = document.documentElement;
-            const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-            root.dataset.theme = dark ? 'light' : 'dark';
+            root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
             try { localStorage.setItem('theme', root.dataset.theme); } catch (e) { }
         });
 

@@ -29,7 +29,7 @@
             <span class="txt"><b>Static IP</b><span>Use a fixed address instead of DHCP</span></span>
             <input id="staticip" name="staticip" type="checkbox">
         </label>
-        <div class="reveal" id="staticipreveal"><div><div class="inner">
+        <div class="reveal" id="staticipreveal" data-when="staticip"><div><div class="inner">
         <fieldset id="staticipgroup" class="fields" disabled>
             <div class="row2">
                 <div class="field">
@@ -66,11 +66,6 @@
     // Runs as this part's init function (see registerPart in index_template.html):
     //   root : this part's <div data-part> element, query it with $('#x', root)
     //   id   : this part's id ('1'), used in API endpoints like '/gs' + id
-
-    $("#staticip", root).addEventListener('change', function () {
-        $("#staticipgroup", root).disabled = !this.checked;
-        $("#staticipreveal", root).classList.toggle('open', this.checked);
-    });
 
     // highlights the network matching the SSID field
     function selectNetwork() {
