@@ -1,8 +1,15 @@
 <style>
     /* heating colors of the stove cards (flame, cycle, target, power), --cold when the target is under the room temperature */
-    :root { --heat: #f26b2a; --heat-2: #ffb347; --heat-soft: #fdebe1; --cold: #257de0; }
-    :root[data-theme=dark] { --heat: #ff8a4c; --heat-2: #ffc46b; --heat-soft: #3a2216; --cold: #338ced; }
-    @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --heat: #ff8a4c; --heat-2: #ffc46b; --heat-soft: #3a2216; --cold: #338ced; } }
+    /* fan tracks: lit and current cells (dark: the surface is darker than the track there, so they are lightened instead) */
+    :root { --heat: #f26b2a; --heat-2: #ffb347; --heat-soft: #fdebe1; --cold: #257de0;
+        --fan-lit: color-mix(in srgb, var(--surface) 45%, transparent); --fan-on: var(--surface);
+        --fan-ring: color-mix(in srgb, var(--text) 22%, transparent); --fan-shadow: rgba(0, 0, 0, .16); }
+    :root[data-theme=dark] { --heat: #ff8a4c; --heat-2: #ffc46b; --heat-soft: #3a2216; --cold: #338ced;
+        --fan-lit: color-mix(in srgb, var(--text) 8%, var(--surface-2)); --fan-on: color-mix(in srgb, var(--text) 18%, var(--surface-2));
+        --fan-ring: color-mix(in srgb, var(--text) 40%, transparent); --fan-shadow: rgba(0, 0, 0, .4); }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --heat: #ff8a4c; --heat-2: #ffc46b; --heat-soft: #3a2216; --cold: #338ced;
+        --fan-lit: color-mix(in srgb, var(--text) 8%, var(--surface-2)); --fan-on: color-mix(in srgb, var(--text) 18%, var(--surface-2));
+        --fan-ring: color-mix(in srgb, var(--text) 40%, transparent); --fan-shadow: rgba(0, 0, 0, .4); } }
 
     /* Stove card: flame, state, cycle, on/off */
     .hero .card-b { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 28px; padding: 22px 24px; }
@@ -110,15 +117,8 @@
     .ftrack button { flex: 1; min-width: 0; border: 0; padding: 0; border-radius: 7px; background: none; cursor: pointer; font: 600 11.5px var(--mono); color: var(--faint); transition: background .15s, color .15s; }
     .ftrack button.w { flex: 1.5; font-family: inherit; font-weight: 550; font-size: 12px; }
     .ftrack button:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent); }
-    .ftrack button.fl { background: color-mix(in srgb, var(--surface) 45%, transparent); color: var(--muted); }
-    .ftrack button.on { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent), 0 1px 4px rgba(0, 0, 0, .16); }
-    /* dark: the surface is darker than the track there, so the lit and current cells are lightened instead */
-    :root[data-theme=dark] .ftrack button.fl { background: color-mix(in srgb, var(--text) 8%, var(--surface-2)); }
-    :root[data-theme=dark] .ftrack button.on { background: color-mix(in srgb, var(--text) 18%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 40%, transparent), 0 1px 4px rgba(0, 0, 0, .4); }
-    @media (prefers-color-scheme: dark) {
-        :root:not([data-theme=light]) .ftrack button.fl { background: color-mix(in srgb, var(--text) 8%, var(--surface-2)); }
-        :root:not([data-theme=light]) .ftrack button.on { background: color-mix(in srgb, var(--text) 18%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 40%, transparent), 0 1px 4px rgba(0, 0, 0, .4); }
-    }
+    .ftrack button.fl { background: var(--fan-lit); color: var(--muted); }
+    .ftrack button.on { background: var(--fan-on); color: var(--text); font-weight: 700; box-shadow: inset 0 0 0 1px var(--fan-ring), 0 1px 4px var(--fan-shadow); }
     /* right column with the three fans only: spread over the height of the left one (two stay at the top) */
     .climate .col.spread { align-content: space-between; }
 
@@ -137,7 +137,6 @@
     details.all[open] summary svg { transform: rotate(90deg); }
     details.all .kv { margin-top: 12px; grid-template-columns: 1fr 1fr; column-gap: 28px; }
 
-    /* stove not answered yet, or not answering: controls disabled, values dimmed */
     /* Stove card: today's Chrono programs on a 24 h bar (program colors of the Chrono tab), stove time cursor with its time */
     .daytl { grid-column: 1 / -1; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); cursor: pointer; }
     .daytl .h { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); margin-bottom: 24px; }
@@ -149,6 +148,7 @@
     .daytl .now { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--err); border-radius: 2px; }
     .daytl .now::before { content: attr(data-t); position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 6px; background: var(--err); color: #fff; font: 600 10.5px var(--mono); white-space: nowrap; }
     .daytl .scale-h { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); font-family: var(--mono); margin-top: 5px; }
+    /* stove not answered yet, or not answering: controls disabled, values dimmed */
     .nostove .hero button, .nostove .climate button, .nostove .scale { pointer-events: none; opacity: .45; }
     .nostove .hero .state, .nostove .flame, .nostove .temps .lbl + .v, .nostove .gap, .nostove .readings dd, .nostove .climate dd, .nostove .ctl .h .v { opacity: .45; }
 
@@ -159,11 +159,10 @@
         .state .big { font-size: 24px; }
         .phases { grid-column: 1 / -1; max-width: none; margin-bottom: 14px; }
         .onoff { grid-row: auto; grid-column: 1 / -1; justify-items: stretch; }
-        .onoff small { display: none; }
         .power-btn { width: 100%; height: 48px; border-radius: 12px; }
         .power-btn.on.hold { background: linear-gradient(90deg, rgba(255, 255, 255, .4) calc(var(--hold, 0) * 100%), transparent 0), var(--heat); }
         .hero.alarm .power-btn.hold { background: linear-gradient(90deg, color-mix(in srgb, var(--err) 30%, transparent) calc(var(--hold, 0) * 100%), transparent 0), color-mix(in srgb, var(--err) 10%, var(--surface)); }
-        .onoff small.hint { display: block; text-align: center; }
+        .onoff small { text-align: center; }
         .readings, details.all .kv { grid-template-columns: 1fr; }
         .readings { gap: 16px 0; }
         .readings .sep { height: 1px; }
@@ -279,8 +278,15 @@
     $('#appTitle').firstChild.textContent = 'Stove ';
 
     const age = ageLabel($('#lastRefresh', root));
+    // a row of a <dl class="kv">: name, value (text)
+    const kvRow = (name, value) => {
+        const el = html('<div><dt></dt><dd></dd></div>');
+        $('dt', el).textContent = name;
+        $('dd', el).textContent = value;
+        return el;
+    };
     root.classList.add('nostove'); // until the stove answered (see parseLiveData)
-    const $$ =(sel, el) => [...el.querySelectorAll(sel)];
+    const $$ = (sel, el) => [...el.querySelectorAll(sel)];
 
     // -- Stove commands -------------------------------------------------------------
 
@@ -422,12 +428,8 @@
     function drawTemp() {
         if (!stove) return;
         const cur = values[stove.thermoProbe] !== undefined ? Number(values[stove.thermoProbe]) : null;
-        $('#waterTemps', root).replaceChildren(...stove.temps.filter(([, key]) => values[key] !== undefined).map(([name, key]) => {
-            const el = html('<div><dt></dt><dd></dd></div>');
-            $('dt', el).textContent = name;
-            $('dd', el).textContent = Number(values[key]).toFixed(1) + ' °C';
-            return el;
-        }));
+        $('#waterTemps', root).replaceChildren(...stove.temps.filter(([, key]) => values[key] !== undefined)
+            .map(([name, key]) => kvRow(name, Number(values[key]).toFixed(1) + ' °C')));
         $('#cur', root).textContent = cur === null ? '-' : cur.toFixed(1);
         // current temperature: arrow under the ruler, or a tag at the end when it is out of the range
         const out = cur === null ? 0 : cur > stove.max ? 1 : cur < stove.min ? -1 : 0, curOff = $('#curOff', root);
@@ -652,6 +654,7 @@
             };
             kept.chronoAt = new Date().toLocaleTimeString();
             showChrono(values.CHRSTATUS ?? stove?.chrono);
+            showState(); // the Off line names the next Chrono start
         }, () => { chronoLoading = false; });
     }
 
@@ -666,25 +669,36 @@
         return { day: (now.getUTCDay() + 6) % 7, min: now.getUTCHours() * 60 + now.getUTCMinutes(), time: now.toISOString().substring(11, 16) };
     }
 
-    // programs of a day, by start time: { p (1..6), start, stop (minutes), t: ['HH:MM', 'HH:MM', setpoint] }
-    const dayPrograms = d => kept.chrono.week[d].filter(p => p > 0)
-        .map(p => ({ p, start: toMin(kept.chrono.progs[p - 1][0]), stop: toMin(kept.chrono.progs[p - 1][1]), t: kept.chrono.progs[p - 1] }))
-        .filter(x => x.stop > x.start).sort((a, b) => a.start - b.start);
+    const hhmm = m => m >= 1440 ? 'midnight' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+    // programs of a day, by start time: { p (1..6), start, stop (minutes), t: ['HH:MM', 'HH:MM', setpoint] }.
+    // A program ending after midnight (stop before start) runs on its own day from the start to midnight and from
+    // midnight to the stop (stove firmware, drawn the same way by the Chrono tab): two parts
+    const dayPrograms = d => kept.chrono.week[d].filter(p => p > 0).flatMap(p => {
+        const t = kept.chrono.progs[p - 1], a = toMin(t[0]), b = toMin(t[1]);
+        return (b > a ? [[a, b]] : b < a ? [[0, b], [a, 1440]] : []).map(([start, stop]) => ({ p, start, stop, t }));
+    }).filter(x => x.stop > x.start).sort((a, b) => a.start - b.start);
 
-    // program running at the stove time ("P2 until 13:30") or the next one ("next P3 at 17:00", "next P1 Tue 06:30")
-    // running program ("P3 until 22:30") or the next one; skipRunning: the stove stays off until the next program start
-    // (switched off during a program, stove firmware), so the running one is skipped
-    function chronoProgram(skipRunning) {
+    // program running at the stove time, and the next start after it: { run, next: { x, when } } with when 'at',
+    // 'tomorrow' or a short day name (null: Chrono programs or stove time not loaded yet)
+    function chronoPrograms() {
         const now = stoveNow();
-        if (!kept.chrono || !now) return '';
-        for (let i = 0; i < 8; i++) { // today, then the next 7 days
-            const d = (now.day + i) % 7;
-            for (const x of dayPrograms(d)) {
-                if (i === 0 && x.start <= now.min && now.min < x.stop && !skipRunning) return `P${x.p} until ${x.t[1]}`;
-                if (i > 0 || x.start > now.min) return `next P${x.p} ${i === 0 ? 'at' : i === 1 ? 'tomorrow' : DAYS[d].substring(0, 3)} ${x.t[0]}`;
-            }
+        if (!kept.chrono || !now) return null;
+        const today = dayPrograms(now.day);
+        let next = null;
+        for (let i = 0; i < 8 && !next; i++) { // today, then the next 7 days
+            const d = (now.day + i) % 7, x = (i ? dayPrograms(d) : today).find(x => i > 0 || x.start > now.min);
+            if (x) next = { x, when: i === 0 ? 'at' : i === 1 ? 'tomorrow' : DAYS[d].substring(0, 3) };
         }
-        return 'no program';
+        return { run: today.find(x => x.start <= now.min && now.min < x.stop), next };
+    }
+
+    // pill text: running program ("P3 until 22:30") or the next one ("next P3 at 17:00", "next P1 Tue 06:30");
+    // skipRunning: the stove stays off until the next program start (switched off during a program, stove firmware)
+    function chronoProgram(skipRunning) {
+        const c = chronoPrograms();
+        if (!c) return '';
+        if (c.run && !skipRunning) return `P${c.run.p} until ${hhmm(c.run.stop)}`;
+        return c.next ? `next P${c.next.x.p} ${c.next.when} ${hhmm(c.next.x.start)}` : 'no program';
     }
 
     // today's programs on a 24 h bar: past ones faded, the running one filled, the stove time cursor
@@ -696,7 +710,7 @@
         const run = progs.find(x => x.start <= now.min && now.min < x.stop), next = progs.find(x => x.start > now.min);
         $('#dayTlDay', root).textContent = 'Today · ' + DAYS[now.day];
         $('#dayTlProg', root).innerHTML = run ? `<b>P${run.p}</b> ${run.t[0]}–${run.t[1]} at <b>${run.t[2]} °C</b>`
-            : next ? `next <b>P${next.p}</b> at ${next.t[0]}` : progs.length ? 'no more program today' : 'no program today';
+            : next ? `next <b>P${next.p}</b> at ${hhmm(next.start)}` : progs.length ? 'no more program today' : 'no program today';
         $('#dayTlBar', root).replaceChildren(...progs.map(x => {
             const bar = document.createElement('i');
             bar.className = x === run ? 'run' : x.stop <= now.min ? 'past' : '';
@@ -709,14 +723,8 @@
 
     // next program start after the stove time: "at 17:00", "tomorrow at 06:30", "Tue at 06:30" (null: none or not loaded)
     function nextChronoStart() {
-        const now = stoveNow();
-        if (!kept.chrono || !now) return null;
-        for (let i = 0; i < 8; i++) {
-            const d = (now.day + i) % 7;
-            const x = dayPrograms(d).find(x => i > 0 || x.start > now.min);
-            if (x) return `${i === 0 ? 'at' : i === 1 ? 'tomorrow at' : DAYS[d].substring(0, 3) + ' at'} ${x.t[0]}`;
-        }
-        return null;
+        const next = chronoPrograms()?.next;
+        return next ? `${next.when === 'at' ? '' : next.when + ' '}at ${hhmm(next.x.start)}` : null;
     }
 
     function showChrono(chrstatus) {
@@ -728,7 +736,6 @@
         pill.lastElementChild.innerHTML = (chrstatus ? 'Chrono on' : 'Chrono off') + (prog ? ' · <b>' + prog + '</b>' : '');
         pill.title = 'Open the Chrono tab';
         showDayTimeline(chrstatus);
-        if (values.STATUS !== undefined) showState(); // the Off line names the next Chrono start
     }
 
     // -- Display of the stove values --------------------------------------------------
@@ -758,9 +765,7 @@
             keys.forEach(k => shown.add(k));
             return when;
         }).map(([name, , text]) => {
-            const el = html('<div><dt></dt><dd></dd></div>'), [value, unit] = [].concat(text());
-            $('dt', el).textContent = name;
-            $('dd', el).textContent = value;
+            const [value, unit] = [].concat(text()), el = kvRow(name, value);
             if (unit) $('dd', el).append(' ', Object.assign(document.createElement('small'), { textContent: unit }));
             return el;
         });
@@ -784,12 +789,7 @@
         const other = Object.keys(v).filter(k => !shown.has(k)).sort();
         $('#otherBox', root).hidden = !other.length;
         $('#otherTitle', root).textContent = `Other values (${other.length})`;
-        $('#otherValues', root).replaceChildren(...other.map(k => {
-            const el = html('<div><dt></dt><dd></dd></div>');
-            $('dt', el).textContent = k;
-            $('dd', el).textContent = typeof v[k] === 'object' ? JSON.stringify(v[k]) : v[k];
-            return el;
-        }));
+        $('#otherValues', root).replaceChildren(...other.map(k => kvRow(k, typeof v[k] === 'object' ? JSON.stringify(v[k]) : v[k])));
     }
 
     // A stove answer (GET command or live update): its values, or the "Stove not answering" alert
@@ -891,8 +891,8 @@
         loadStove();
     });
 
-    // the running program changes with the time
-    const chronoTimer = setInterval(() => { if (values.CHRSTATUS) showChrono(1); }, 30000);
+    // the running program (and the next start in the Off line) changes with the time
+    const chronoTimer = setInterval(() => { if (values.CHRSTATUS) { showChrono(1); showState(); } }, 30000);
 
     // cleanup called by unloadPage() when leaving this page
     return function () {
