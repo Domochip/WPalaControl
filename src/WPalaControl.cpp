@@ -259,7 +259,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
 
   // calculate flags (https://github.com/palazzetti/palazzetti-sdk-asset-parser-python/blob/main/palazzetti_sdk_asset_parser/data/asset_parser.json)
   bool hasSetPoint = (allStatusData.SETP != 0);
-  bool hasFineSetPoint = (_ha.mqtt.hassFineSetPoint && staticData.FLUID == 0);
+  bool hasFineSetPoint = (_fineSetPoint && staticData.FLUID == 0);
   bool hasPower = (staticData.STOVETYPE != 8);
   bool hasOnOff = (staticData.STOVETYPE != 7 && staticData.STOVETYPE != 8);
   bool hasRoomFan = (staticData.FAN2TYPE > 1);
@@ -2234,9 +2234,9 @@ void WPalaControl::setConfigDefaultValues()
   strcpy_P(_ha.mqtt.generic.baseTopic, PSTR("$model$"));
   _ha.mqtt.hassDiscoveryEnabled = true;
   strcpy_P(_ha.mqtt.hassDiscoveryPrefix, PSTR("homeassistant"));
-  _ha.mqtt.hassFineSetPoint = false;
 
   _stoveTimeSync = false;
+  _fineSetPoint = false;
 }
 
 //------------------------------------------
@@ -2256,10 +2256,13 @@ bool WPalaControl::parseConfigJSON(JsonVariant json, bool fromWebPage /* = false
   parseField(json[F("hamgbt")], _ha.mqtt.generic.baseTopic);
   parseField(json[F("hamhassde")], _ha.mqtt.hassDiscoveryEnabled);
   parseField(json[F("hamhassdp")], _ha.mqtt.hassDiscoveryPrefix);
-  parseField(json[F("hamhassfsp")], _ha.mqtt.hassFineSetPoint);
 
   // Stove
   parseField(json[F("tsync")], _stoveTimeSync);
+  // TODO remove in June 2027: hamhassfsp is the former Home Assistant only option (moved to finesp in December 2026),
+  // read here so configurations saved before keep their value until they are saved again
+  parseField(json[F("hamhassfsp")], _fineSetPoint);
+  parseField(json[F("finesp")], _fineSetPoint);
 
   return true;
 }
@@ -2292,16 +2295,16 @@ void WPalaControl::fillConfigJSON(JsonVariant json, bool forSaveFile /* = false 
 
   json[F("hamhassde")] = _ha.mqtt.hassDiscoveryEnabled;
   json[F("hamhassdp")] = _ha.mqtt.hassDiscoveryPrefix;
-  json[F("hamhassfsp")] = _ha.mqtt.hassFineSetPoint;
 
   // Stove
   json[F("tsync")] = _stoveTimeSync;
+  json[F("finesp")] = _fineSetPoint;
 
   // web page only: tell if the stove supports 0.2° setpoint (FLUID == 0)
   if (!forSaveFile)
   {
     Palazzetti::StaticData staticData;
-    json[F("hamhassfspcap")] = (_Pala.isInitialized() && _Pala.getStaticData(staticData) == Palazzetti::CommandResult::OK && staticData.FLUID == 0);
+    json[F("finespcap")] = (_Pala.isInitialized() && _Pala.getStaticData(staticData) == Palazzetti::CommandResult::OK && staticData.FLUID == 0);
   }
 }
 

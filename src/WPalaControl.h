@@ -36,7 +36,6 @@ private:
     } generic;
     bool hassDiscoveryEnabled;
     char hassDiscoveryPrefix[32 + 1];
-    bool hassFineSetPoint;
   };
 
   struct HomeAutomation
@@ -57,6 +56,7 @@ private:
   Palazzetti _Pala;
   unsigned long _lastAllStatusRefreshMillis = 0;
   bool _stoveTimeSync; // check the stove clock against NTP every hour, set it when it drifts too much
+  bool _fineSetPoint;  // 0.2° setpoint steps (SET STPF) on the Overview and in Home Assistant, used only when the stove supports it (FLUID == 0)
 
   bool _needPublish = false;
   unsigned long _lastPublishMillis = 0;

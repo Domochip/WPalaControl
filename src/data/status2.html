@@ -820,7 +820,7 @@
     const ALLS_NAMES = { DP: 'DP_PRESS', DPT: 'DP_TARGET', APLTS: 'STOVE_DATETIME', APLWDAY: 'STOVE_WDAY' };
     const liveNames = data => Object.fromEntries(Object.entries(data || {}).map(([k, v]) => [ALLS_NAMES[k] ?? k, v]));
     let stoveLoad = 0;
-    let fineSetPoint = false; // "fine setpoint" option of the MQTT settings (SET STPF with 0.2° steps)
+    let fineSetPoint = false; // "0.2° setpoint step" option of the Stove settings (SET STPF with 0.2° steps)
     function loadStove(load = ++stoveLoad) {
         const failed = () => { if (load === stoveLoad) { parseLiveData({ SUCCESS: false, noModule: true }); fadeOut($('#l', root)); } };
         const counters = () => getJSON('/cgi-bin/sendmsg.lua?cmd=GET+CNTR', response => {
@@ -873,7 +873,7 @@
         config => {
             config ??= {};
             $('#haproto', root).textContent = ['Disabled', 'MQTT'][config.haproto] ?? config.haproto;
-            fineSetPoint = !!config.hamhassfsp;
+            fineSetPoint = !!config.finesp;
             if (!kept.alls) loadStove();
             else if (stove) stove.fine = fineSetPoint && kept.stdt.FLUID === 0; // option changed in the settings meanwhile
         },

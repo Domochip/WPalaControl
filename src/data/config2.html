@@ -7,6 +7,10 @@
                 <span class="txt"><b>Synchronize stove clock</b><span>Checks the stove clock against network time (NTP) at startup, then every hour, and sets it when it drifts more than 1 minute, using the timezone of the System settings.</span></span>
                 <input id="tsync" name="tsync" type="checkbox">
             </label>
+            <label class="switch" id="finespdiv" hidden>
+                <span class="txt"><b>0.2° setpoint step</b><span>Finer setpoint on the Overview and in Home Assistant (supported by this stove)</span></span>
+                <input id="finesp" name="finesp" type="checkbox">
+            </label>
         </div>
     </div>
     <div class="card">
@@ -77,10 +81,6 @@
                     <span class="txt"><b>Home Assistant discovery</b><span>Announce the stove entities automatically</span></span>
                     <input id="hamhassde" name="hamhassde" type="checkbox">
                 </label>
-                <label class="switch" id="hamhassfspdiv" hidden>
-                    <span class="txt"><b>0.2° setpoint step</b><span>Finer setpoint in Home Assistant (supported by this stove)</span></span>
-                    <input id="hamhassfsp" name="hamhassfsp" type="checkbox">
-                </label>
             </fieldset></div></div>
         </div>
     </div>
@@ -101,17 +101,10 @@
         $('#hamtypeHelp', root).textContent = 'Published topics: ' + (mqttTypeHelp[this.value] || '');
     });
 
-    // 0.2° SetPoint step switch is shown only if the stove supports it and HA Discovery is enabled
-    let fineSetPointCapable = false;
-    function updateFineSetPointVisibility() {
-        $("#hamhassfspdiv", root).hidden = !(fineSetPointCapable && $("#hamhassde", root).checked);
-    }
-    $("#hamhassde", root).addEventListener('change', updateFineSetPointVisibility);
-
+    // 0.2° setpoint step switch: shown only if the stove supports it (FLUID == 0)
     configForm(root, id, {
         afterLoad: (form, data) => {
-            fineSetPointCapable = !!data.hamhassfspcap;
-            updateFineSetPointVisibility();
+            $("#finespdiv", root).hidden = !data.finespcap;
         }
     });
 </script>
