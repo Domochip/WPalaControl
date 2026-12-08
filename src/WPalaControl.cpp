@@ -548,13 +548,16 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
   // Feeder entity
   //
 
-  // prepare payload for Stove feeder sensor
+  // prepare payload for Stove feeder sensor: feeder (auger) ON time of each feed cycle, in seconds (stove counts it in 0.1 s steps)
   deserializeJson(json, F("{"
                           "\"default_entity_id\":\"sensor.stove_feeder\","
+                          "\"device_class\":\"duration\","
                           "\"enabled_by_default\":false,"
                           "\"entity_category\":\"diagnostic\","
                           "\"name\":\"Feeder\","
-                          "\"object_id\":\"stove_feeder\""
+                          "\"object_id\":\"stove_feeder\","
+                          "\"state_class\":\"measurement\","
+                          "\"unit_of_measurement\":\"s\""
                           "}"));
   json[F("state_topic")] = getStateTopic(F("POWR"), F("FDR"));
   setValueTemplate(F("FDR"));

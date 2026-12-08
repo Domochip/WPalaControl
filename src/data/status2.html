@@ -778,7 +778,7 @@
         $('#combValues', root).replaceChildren(...group([
             ['Flue gas', ['T3'], () => [Number(v.T3).toFixed(0), '°C']],
             ['Exhaust fan', ['F1RPM'], () => [Number(v.F1RPM).toLocaleString(), 'rpm']],
-            ['Feeder', ['FDR'], () => String(v.FDR)],
+            ['Feeder', ['FDR'], () => [String(v.FDR), 's']],
             // draft regulation: only when the stove has a target (same test as the Palazzetti library tolerance check)
             ['Delta pressure', ['DP_PRESS', 'DP_TARGET'], () => [mPa(v.DP_PRESS), `/ ${mPa(v.DP_TARGET)} mPa`], Number(v.DP_TARGET) > 0],
         ]));
