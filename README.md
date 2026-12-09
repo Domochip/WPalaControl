@@ -122,7 +122,7 @@ The web interface has four pages (**Overview**, **Chrono**, **Settings** and **F
 3. **What the stove is doing**: state with its status name and code, and the cycle (Off, Ignition, Burning, Stopping)
 4. **Power button**: click to switch on, **hold 1 second** to switch off. During an alarm, hold it to reset the alarm (this also switches the stove off)
 5. **Today's programs** with the stove time (shown when Chrono is on, click to open the Chrono page)
-6. **Temperature**: set the target with **−** / **+** or drag it along the scale (sent when you release it). The arrow is the current temperature. Steps are 0.2 °C with the **0.2° setpoint step** option, 1 °C otherwise
+6. **Temperature**: set the target with **−** / **+** or drag it along the scale (sent when you release it). The arrow is the current temperature. Steps are 0.2 °C with the [0.2° setpoint step](#stove) option, 1 °C otherwise
 7. **Heating power** (1 to 5) and **fans** of your stove (Room fan, Fan 3, Fan 4). Hydro stoves also show their water temperatures here
 8. **Readings**: combustion and usage values. **Other values** lists everything else the stove returned
 9. **Home Automation**: MQTT connection state and result of the last publish
@@ -170,6 +170,7 @@ Leave the SSID empty to keep the module in AP mode (reachable at <http://192.168
 #### Stove
 
 - **Synchronize stove clock**: keeps the stove clock on time (useful for chrono programs). The stove clock is compared with the module local time (NTP) after boot, then every hour, and set only when it drifts more than 1 minute (daylight saving time changes included). The [Chrono](#chrono) page shows the stove clock and its difference with the module time
+- **0.2° setpoint step**: the setpoint is adjusted by 0.2 °C steps (using `SET+STPF`) instead of 1 °C steps (using `SET+SETP`), on the [Overview](#overview) page and in Home Assistant. Only shown if the stove supports it (air stoves)
 
 #### Home Automation
 
@@ -181,8 +182,10 @@ Leave the SSID empty to keep the module in AP mode (reachable at <http://192.168
   - **Generic**: raw values under the base topic (e.g. `{baseTopic}/T1` = `20.00`)
   - **Generic JSON**: a JSON per category (e.g. `{baseTopic}/TMPS` = `{"INFO":{"CMD":"GET TMPS","RSP":"OK"},...}`)
   - **Generic Categorized**: raw values under a category topic (e.g. `{baseTopic}/TMPS/T1` = `20.00`)
-- **Home Assistant discovery**: enable/disable Home Assistant auto-discovery. Discovery data and states are published again when Home Assistant restarts
-  - **0.2° setpoint step**: Set Point is adjusted in Home Assistant by 0.2°C steps (using `SET+STPF`) instead of 1°C steps (using `SET+SETP`). Only shown if Home Assistant discovery is enabled and the stove supports it (air stoves)
+- **Home Assistant discovery**: enable/disable Home Assistant auto-discovery (Home Assistant 2024.11 or newer). Two devices are created: **WPalaControl** (module: Wi-Fi, MQTT, firmware update) and **Stove** (stove entities), each published as one discovery message (device discovery). Discovery data and states are published again when Home Assistant restarts
+
+> [!NOTE]
+> Device discovery is used since 4.2.0 (one discovery message per entity before). When updating from an older version, the existing Home Assistant entities are moved to it automatically at the first start: they keep their entity IDs, names, settings and history.
 
 ![Settings page: Maintenance](img/settings-maintenance.png)
 
@@ -344,7 +347,7 @@ Values published automatically every "Upload Period":
 | `SECO` | ECO Mode restart temperature threshold (PAR50: 6 -> 0.6°C) | °C |
 | `BECO` | ECO Mode active | |
 | `PWR` | Current power | 1-5 |
-| `FDR` | Feeder | |
+| `FDR` | Feeder ON time of each feed cycle | s |
 | `DP_TARGET` | Delta pressure target | mPa |
 | `DP_PRESS` | Actual delta pressure | mPa |
 
