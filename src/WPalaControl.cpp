@@ -162,9 +162,8 @@ bool WPalaControl::mqttPublishHassDiscovery()
 {
   // ---------- Main Device (Core, WiFi and WPalaControl entities) ----------
 
-  String device;
   String uniqueIdPrefix;
-  if (!mqttPublishHassMainDevice(_mqttMan, _ha.mqtt.hassDiscoveryPrefix, uniqueIdPrefix, device))
+  if (!mqttPublishHassMainDevice(_mqttMan, _ha.mqtt.hassDiscoveryPrefix, uniqueIdPrefix))
     return false;
 
   // ---------- Get Stove Device data ----------
@@ -200,22 +199,21 @@ bool WPalaControl::mqttPublishHassDiscovery()
   json[F("model")] = String(staticData.MOD);
   json[F("sw_version")] = String(staticData.VER) + F(" (") + staticData.FWDATE + ')';
   json[F("via_device")] = uniqueIdPrefix;
+  String device;
   serializeJson(json, device); // serialize to device String
 
   json.clear();
 
   // ----- Stove Entities -----
 
-  // when stove is connected the value is 2, so the availabilityJSON is set to "online" when value > 1
-  HassDiscoveryCtx ctx{_mqttMan, device, uniqueIdPrefixStove, _ha.mqtt.hassDiscoveryPrefix,
-                       F("{\"topic\":\"~/connected\",\"value_template\":\"{{ iif((value | int(0)) > 1, 'online', 'offline') }}\"}")};
-
-  mqttPublishStoveHassEntities(ctx, staticData, allStatusData);
-
-  return true;
+  // when stove is connected the value is 2, so the availability is "online" when value > 1
+  return mqttPublishHassDevice(_mqttMan, _ha.mqtt.hassDiscoveryPrefix, uniqueIdPrefixStove, device,
+                               F("{\"topic\":\"~/connected\",\"value_template\":\"{{ iif((value | int(0)) > 1, 'online', 'offline') }}\"}"),
+                               [this, &staticData, &allStatusData](HassDevice &hassDevice)
+                               { mqttAddStoveHassEntities(hassDevice, staticData, allStatusData); });
 }
 
-void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Palazzetti::StaticData &staticData, const Palazzetti::AllStatusData &allStatusData)
+void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazzetti::StaticData &staticData, const Palazzetti::AllStatusData &allStatusData)
 {
   JsonDocument json;
 
@@ -285,7 +283,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
                           "\"value_template\": \"{{ iif((value | int(0)) > 1, 'ON', 'OFF') }}\""
                           "}"));
   // publish
-  ctx.publishEntity(json, F("binary_sensor"), F("Connectivity"), false);
+  hassDevice.addEntity(json, F("binary_sensor"), F("Connectivity"), false);
 
   //
   // Status entity
@@ -302,7 +300,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
   setValueTemplate(F("STATUS"));
 
   // publish
-  ctx.publishEntity(json, F("sensor"), F("STATUS"));
+  hassDevice.addEntity(json, F("sensor"), F("STATUS"));
 
   //
   // Status Text entity
@@ -319,7 +317,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
   setTemplateField(F("value_template"), F("STATUS"), F("{% set ns = namespace(found=false) %}{% set statusList=[([0],'Off'),([1],'Off (Chrono)'),([2],'Test Fire'),([3],'Heat Up'),([4],'Fuel Ignition'),([5],'Ignition Test'),([6],'Burning'),([7],'Burning (Modulating)'),([8],'Burning (Flue Gas Limit)'),([9],'Eco Standby'),([10],'Fire Stop'),([11],'Clean Fire'),([12],'Cooling Down'),([17],'Keep Fire'),([239],'MFDoor Alarm'),([240],'Fire Error'),([241],'Chimney Alarm'),([243],'Grate Error'),([244],'NTC2 Alarm'),([245],'NTC3 Alarm'),([246],'TC2 Alarm'),([247],'Door Alarm'),([248],'Pressure Alarm'),([249],'NTC1 Alarm'),([250],'TC1 Alarm'),([252],'Gas Alarm'),([253],'No Pellet Alarm'),([254],'Config Alarm')] %}{% for num,text in statusList %}{% if int({v}) in num %}{{ text }}{% set ns.found = true %}{% break %}{% endif %}{% endfor %}{% if not ns.found %}Unknown STATUS code {{ {v} }}{% endif %}"));
 
   // publish
-  ctx.publishEntity(json, F("sensor"), F("STATUS_Text"));
+  hassDevice.addEntity(json, F("sensor"), F("STATUS_Text"));
 
   //
   // Alarm entity
@@ -336,7 +334,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
   setTemplateField(F("value_template"), F("STATUS"), F("{{ iif(({v} | int(0)) >= 239, 'ON', 'OFF') }}"));
 
   // publish
-  ctx.publishEntity(json, F("binary_sensor"), F("Alarm"));
+  hassDevice.addEntity(json, F("binary_sensor"), F("Alarm"));
 
   //
   // Thermostat entity
@@ -410,7 +408,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
   json[F("temperature_state_topic")] = getStateTopic(F("SETP"), F("SETP"));
 
   // publish
-  ctx.publishEntity(json, F("climate"), F("Thermostat"));
+  hassDevice.addEntity(json, F("climate"), F("Thermostat"));
 
   //
   // Supply Water temperature entity
@@ -434,7 +432,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
     setValueTemplate(F("T1"));
 
     // publish
-    ctx.publishEntity(json, F("sensor"), F("SupplyWaterTemp"));
+    hassDevice.addEntity(json, F("sensor"), F("SupplyWaterTemp"));
   }
 
   //
@@ -482,7 +480,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
   setValueTemplate(probeField);
 
   // publish
-  ctx.publishEntity(json, F("sensor"), tempSensorUniqueIdSuffixList[tempSensorNameIndex]);
+  hassDevice.addEntity(json, F("sensor"), tempSensorUniqueIdSuffixList[tempSensorNameIndex]);
 
   //
   // Flue Gas temperature entity (T3)
@@ -503,7 +501,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
   setValueTemplate(F("T3"));
 
   // publish
-  ctx.publishEntity(json, F("sensor"), F("FlueGasTemp"));
+  hassDevice.addEntity(json, F("sensor"), F("FlueGasTemp"));
 
   //
   // Pellet consumption entity
@@ -523,7 +521,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
   setValueTemplate(F("PQT"));
 
   // publish
-  ctx.publishEntity(json, F("sensor"), F("PQT"));
+  hassDevice.addEntity(json, F("sensor"), F("PQT"));
 
   //
   // Service time counter entity
@@ -542,7 +540,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
   setTemplateField(F("value_template"), F("SERVICETIME"), F("{{ {v}.split(':')[0] }}"));
 
   // publish
-  ctx.publishEntity(json, F("sensor"), F("ServiceTimeCounter"));
+  hassDevice.addEntity(json, F("sensor"), F("ServiceTimeCounter"));
 
   //
   // Feeder entity
@@ -563,7 +561,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
   setValueTemplate(F("FDR"));
 
   // publish
-  ctx.publishEntity(json, F("sensor"), F("Feeder"));
+  hassDevice.addEntity(json, F("sensor"), F("Feeder"));
 
   //
   // Target Differential Pressure entity
@@ -584,7 +582,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
   setTemplateField(F("value_template"), F("DP_TARGET"), F("{{ (int({v}) * 1000 / 60) | round }}"));
 
   // publish
-  ctx.publishEntity(json, F("sensor"), F("TargetDifferentialPressure"));
+  hassDevice.addEntity(json, F("sensor"), F("TargetDifferentialPressure"));
 
   //
   // Differential Pressure entity
@@ -605,7 +603,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
   setTemplateField(F("value_template"), F("DP_PRESS"), F("{{ (int({v}) * 1000 / 60) | round }}"));
 
   // publish
-  ctx.publishEntity(json, F("sensor"), F("DifferentialPressure"));
+  hassDevice.addEntity(json, F("sensor"), F("DifferentialPressure"));
 
   //
   // OnOff entity
@@ -630,7 +628,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
     setTemplateField(F("value_template"), F("STATUS"), F("{{ iif(({v} | int(0)) > 1 and ({v} | int(0)) != 10, 'ON', 'OFF') }}"));
 
     // publish
-    ctx.publishEntity(json, F("switch"), F("ON_OFF"));
+    hassDevice.addEntity(json, F("switch"), F("ON_OFF"));
   }
 
   //
@@ -663,7 +661,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
     setValueTemplate(F("SETP"));
 
     // publish
-    ctx.publishEntity(json, F("number"), F("SETP"));
+    hassDevice.addEntity(json, F("number"), F("SETP"));
   }
 
   //
@@ -689,7 +687,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
     setValueTemplate(F("PWR"));
 
     // publish
-    ctx.publishEntity(json, F("number"), F("PWR"));
+    hassDevice.addEntity(json, F("number"), F("PWR"));
   }
 
   //
@@ -730,7 +728,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
     setValueTemplate(F("F2L"));
 
     // publish
-    ctx.publishEntity(json, F("number"), F("RFAN"), false);
+    hassDevice.addEntity(json, F("number"), F("RFAN"), false);
   }
 
   //
@@ -756,7 +754,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
     setTemplateField(F("value_template"), F("F2L"), F("{{ iif(({v} | int(0)) == 7, 'ON', 'OFF') }}"));
 
     // publish
-    ctx.publishEntity(json, F("switch"), F("RFAN_Auto"));
+    hassDevice.addEntity(json, F("switch"), F("RFAN_Auto"));
   }
 
   //
@@ -796,7 +794,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
     }
 
     // publish
-    ctx.publishEntity(json, ifFan3SwitchEntity ? F("switch") : F("number"), F("FAN3"));
+    hassDevice.addEntity(json, ifFan3SwitchEntity ? F("switch") : F("number"), F("FAN3"));
   }
 
   //
@@ -836,7 +834,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
     }
 
     // publish
-    ctx.publishEntity(json, ifFan4SwitchEntity ? F("switch") : F("number"), F("FAN4"));
+    hassDevice.addEntity(json, ifFan4SwitchEntity ? F("switch") : F("number"), F("FAN4"));
   }
 
   //
@@ -854,7 +852,7 @@ void WPalaControl::mqttPublishStoveHassEntities(HassDiscoveryCtx &ctx, const Pal
                           "\"object_id\":\"stove_set_time\""
                           "}"));
   // publish
-  ctx.publishEntity(json, F("button"), F("SET_TIME"));
+  hassDevice.addEntity(json, F("button"), F("SET_TIME"));
 }
 
 bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish /* = false*/)
