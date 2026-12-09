@@ -121,7 +121,8 @@ protected:
 
 public:
   // Home Assistant device discovery: all entities of a device in one retained message (<hassDiscoveryPrefix>/device/<uniqueIdPrefix>/config),
-  // streamed without being held in memory: the entities are listed several times (migration, size, payload, cleanup) and must be the same each time
+  // streamed without being held in memory: the entities are listed several times (size, payload, plus migration and cleanup at the first publish
+  // of the device since boot) and must be the same each time
   class HassDevice
   {
   public:
@@ -220,7 +221,7 @@ protected:
   };
 
 private:
-  // Home Assistant entities of the MQTT connection (connect count and last disconnection reason), published by mqttPublishHassMainDevice
+  // Home Assistant entities of the MQTT connection (connect count and last disconnection reason), added to the main device by mqttPublishHassMainDevice
   static void mqttAddHassMqttEntities(HassDevice &hassDevice);
 };
 
