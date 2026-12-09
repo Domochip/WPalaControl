@@ -428,7 +428,7 @@ void Core::appInitWebServer(WebServer &server)
         server.client().stop();
       });
 }
-void Core::mqttPublishHassEntities(HassDiscoveryCtx &ctx)
+void Core::mqttAddHassEntities(HassDevice &hassDevice)
 {
   JsonDocument json;
 
@@ -445,7 +445,7 @@ void Core::mqttPublishHassEntities(HassDiscoveryCtx &ctx)
                           "\"state_topic\":\"~/connected\","
                           "\"value_template\": \"{{ iif((value | int(0)) > 0, 'ON', 'OFF') }}\""
                           "}"));
-  ctx.publishEntity(json, F("binary_sensor"), F("Connectivity"), false);
+  hassDevice.addEntity(json, F("binary_sensor"), F("Connectivity"), false);
 
   //
   // Update entity
@@ -461,5 +461,5 @@ void Core::mqttPublishHassEntities(HassDiscoveryCtx &ctx)
                           "\"payload_install\":\"latest\","
                           "\"state_topic\":\"~/update\""
                           "}"));
-  ctx.publishEntity(json, F("update"), F("Update"));
+  hassDevice.addEntity(json, F("update"), F("Update"));
 }

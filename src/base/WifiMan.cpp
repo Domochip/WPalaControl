@@ -464,7 +464,7 @@ void WifiMan::appRun()
 #endif
 }
 
-void WifiMan::mqttPublishHassEntities(HassDiscoveryCtx &ctx)
+void WifiMan::mqttAddHassEntities(HassDevice &hassDevice)
 {
   JsonDocument json;
 
@@ -482,7 +482,7 @@ void WifiMan::mqttPublishHassEntities(HassDiscoveryCtx &ctx)
                           "\"state_topic\":\"~/WiFi\","
                           "\"value_template\":\"{{ value_json.connectcount }}\""
                           "}"));
-  ctx.publishEntity(json, F("sensor"), F("WifiConnectCount"));
+  hassDevice.addEntity(json, F("sensor"), F("WifiConnectCount"));
 
   //
   // Wifi last disconnection reason entity
@@ -500,7 +500,7 @@ void WifiMan::mqttPublishHassEntities(HassDiscoveryCtx &ctx)
                           "{% set r={0:'No disconnection',1:'Unspecified',2:'Auth expired',3:'Auth leave',4:'Assoc expired',8:'Station left',15:'4-way handshake timeout',16:'Group key update timeout',200:'Beacon timeout',201:'No AP found',202:'Auth failed',203:'Assoc failed',204:'Handshake timeout',205:'Connection failed'} %}"
                           "{{ r.get(value_json.discoreason|int,'Unknown') }}\""
                           "}"));
-  ctx.publishEntity(json, F("sensor"), F("WifiDiscoReason"));
+  hassDevice.addEntity(json, F("sensor"), F("WifiDiscoReason"));
 
   //
   // WiFi RSSI entity
@@ -518,7 +518,7 @@ void WifiMan::mqttPublishHassEntities(HassDiscoveryCtx &ctx)
                           "\"unit_of_measurement\":\"dBm\","
                           "\"value_template\":\"{{ value_json.rssi }}\""
                           "}"));
-  ctx.publishEntity(json, F("sensor"), F("WifiRssi"));
+  hassDevice.addEntity(json, F("sensor"), F("WifiRssi"));
 
   //
   // WiFi BSSID entity
@@ -534,5 +534,5 @@ void WifiMan::mqttPublishHassEntities(HassDiscoveryCtx &ctx)
                           "\"state_topic\":\"~/WiFi\","
                           "\"value_template\":\"{{ value_json.bssid | default('') }}\""
                           "}"));
-  ctx.publishEntity(json, F("sensor"), F("WifiBssid"));
+  hassDevice.addEntity(json, F("sensor"), F("WifiBssid"));
 }

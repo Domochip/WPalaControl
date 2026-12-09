@@ -4,34 +4,147 @@
 
 Application *Application::_applicationList[AppCount] = {nullptr};
 
-void Application::HassDiscoveryCtx::publishEntity(JsonDocument &json, const __FlashStringHelper *type, const __FlashStringHelper *uniqueIdSuffix, bool withStandardAvail)
+void Application::HassDevice::addEntity(JsonDocument &json, const __FlashStringHelper *type, const __FlashStringHelper *uniqueIdSuffix, bool withDeviceAvail)
+{
+  String uniqueId = _uniqueIdPrefix + '_' + uniqueIdSuffix;
+
+  // TODO remove in December 2027 (with the Migrate and Cleanup steps): former single component discovery topics
+  if (_step == Step::Migrate || _step == Step::Cleanup)
+  {
+    // <hassDiscoveryPrefix>/<type>/<uniqueId>/config
+    String topic;
+    topic.reserve(strlen(_hassDiscoveryPrefix) + strlen_P((PGM_P)type) + uniqueId.length() + 9); // 9 = "/" + "/" + "/config"
+    topic += _hassDiscoveryPrefix;
+    topic += '/';
+    topic += type;
+    topic += '/';
+    topic += uniqueId;
+    topic += F("/config");
+
+    // migration: the entity is unloaded and keeps its settings until the device discovery brings it back,
+    // cleanup: the retained discovery message is cleared (the migrated entity is not removed)
+    if (_step == Step::Migrate)
+      _mqttMan.publish_P(topic.c_str(), PSTR("{\"migrate_discovery\":true}"), false);
+    else
+      _mqttMan.publish(topic.c_str(), "", true);
+    return;
+  }
+
+  // complete the component with common fields (the base topic "~" is not shared by the components)
+  json[F("p")] = type;
+  json["~"] = _mqttMan.getBaseTopic();
+  if (!withDeviceAvail && json[F("availability")].isNull())
+    json[F("availability")] = serialized(F("[]")); // no availability: overrides the one shared by the device
+  json[F("unique_id")] = uniqueId;
+
+  // "<uniqueIdSuffix>":{...}
+  if (!_firstEntity)
+    _out.write(',');
+  _firstEntity = false;
+  _out.write('"');
+  _out.write(uniqueIdSuffix);
+  _out.write(F("\":"));
+  serializeJson(json, _out);
+}
+
+size_t Application::HassDevice::Output::write(const uint8_t *buffer, size_t size)
+{
+  device._length += size;
+  if (device._step == Step::Write && !device._writeFailed && device._mqttMan.write(buffer, size) != size)
+    device._writeFailed = true;
+  return size;
+}
+
+void Application::HassDevice::Output::write(const __FlashStringHelper *str)
+{
+  // copied from flash in small parts (MQTT write needs RAM)
+  PGM_P p = (PGM_P)str;
+  size_t len = strlen_P(p);
+  uint8_t buf[32];
+  while (len)
+  {
+    size_t n = len < sizeof(buf) ? len : sizeof(buf);
+    memcpy_P(buf, p, n);
+    write(buf, n);
+    p += n;
+    len -= n;
+  }
+}
+
+bool Application::mqttPublishHassDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, const String &uniqueIdPrefix, const String &device,
+                                        const __FlashStringHelper *availabilityJSON, const std::function<void(HassDevice &)> &addEntities)
 {
   static const __FlashStringHelper *standardAvailabilityJSON = F("{\"topic\":\"~/connected\",\"value_template\":\"{{ iif((value | int(0)) > 0, 'online', 'offline') }}\"}");
 
-  String uniqueId = uniqueIdPrefix + '_' + uniqueIdSuffix;
+  if (!mqttMan.connected())
+    return false;
 
-  // prepare topic: <hassDiscoveryPrefix>/<type>/<uniqueId>/config
+  HassDevice hassDevice(mqttMan, uniqueIdPrefix, hassDiscoveryPrefix);
+
+  // TODO remove in December 2027: migration from single component discovery (Base 3.1.9 and before), entities keep their settings
+  // done only at the first successful publish of each device since boot (not again on MQTT reconnection or Home Assistant restart)
+  // migratedDevices: ";<uniqueIdPrefix>;<uniqueIdPrefix>;..."
+  static String migratedDevices(';');
+  String migratedEntry;
+  migratedEntry.reserve(uniqueIdPrefix.length() + 2);
+  migratedEntry += ';';
+  migratedEntry += uniqueIdPrefix;
+  migratedEntry += ';';
+  const bool migrate = (migratedDevices.indexOf(migratedEntry) < 0);
+  if (migrate)
+  {
+    hassDevice._step = HassDevice::Step::Migrate;
+    addEntities(hassDevice);
+  }
+
+  // device payload: {"dev":<device>,"o":<origin>,"availability":<availability>,"cmps":{<entities>}}
+  // written twice: length first (MQTT header), then streamed to MQTT
+  auto writePayload = [&]()
+  {
+    hassDevice._length = 0;
+    hassDevice._firstEntity = true;
+    hassDevice._out.write(F("{\"dev\":"));
+    hassDevice._out.write(device);
+    hassDevice._out.write(F(",\"o\":{\"name\":\"" CUSTOM_APP_MODEL "\",\"sw\":\"" VERSION "\",\"url\":\"https://github.com/" CUSTOM_APP_MANUFACTURER "/" CUSTOM_APP_MODEL "\"},\"availability\":"));
+    hassDevice._out.write(availabilityJSON ? availabilityJSON : standardAvailabilityJSON);
+    hassDevice._out.write(F(",\"cmps\":{"));
+    addEntities(hassDevice);
+    hassDevice._out.write(F("}}"));
+  };
+
+  hassDevice._step = HassDevice::Step::Measure;
+  writePayload();
+  const size_t length = hassDevice._length;
+
+  // <hassDiscoveryPrefix>/device/<uniqueIdPrefix>/config
   String topic;
-  topic.reserve(strlen(hassDiscoveryPrefix) + strlen_P((PGM_P)type) + uniqueId.length() + 9); // 9 = "/" + "/" + "/config"
+  topic.reserve(strlen(hassDiscoveryPrefix) + uniqueIdPrefix.length() + 15); // 15 = "/device/" + "/config"
   topic += hassDiscoveryPrefix;
-  topic += '/';
-  topic += type;
-  topic += '/';
-  topic += uniqueId;
+  topic += F("/device/");
+  topic += uniqueIdPrefix;
   topic += F("/config");
 
-  // complete payload with common fields
-  json["~"] = mqttMan.getBaseTopic();
-  if (withStandardAvail)
-    json[F("availability")] = serialized(availabilityJSON ? availabilityJSON : standardAvailabilityJSON);
-  json[F("device")] = serialized(device);
-  json[F("unique_id")] = uniqueId;
+  if (!mqttMan.beginPublish(topic.c_str(), length, true))
+    return false;
+  hassDevice._step = HassDevice::Step::Write;
+  writePayload();
+  bool ok = mqttMan.endPublish() && !hassDevice._writeFailed && hassDevice._length == length;
+  LOG_SERIAL_PRINTF_P(PSTR("Home Assistant device %s: %u bytes%s\n"), uniqueIdPrefix.c_str(), (unsigned)length, ok ? "" : " (failed)");
+  if (!ok)
+    return false;
 
-  // publish to MQTT
-  mqttMan.publish(topic.c_str(), json, true);
+  if (migrate)
+  {
+    hassDevice._step = HassDevice::Step::Cleanup;
+    addEntities(hassDevice);
+    migratedDevices += uniqueIdPrefix;
+    migratedDevices += ';';
+  }
+
+  return true;
 }
 
-void Application::mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx)
+void Application::mqttAddHassMqttEntities(HassDevice &hassDevice)
 {
   // built field by field (no JSON parsing): no ArduinoJson deserializer code in this file
   JsonDocument json;
@@ -44,7 +157,7 @@ void Application::mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx)
   json[F("object_id")] = F(CUSTOM_APP_MODEL "_mqtt_connect_count");
   json[F("state_topic")] = F("~/App");
   json[F("value_template")] = F("{{ value_json.mqttconnectcount }}");
-  ctx.publishEntity(json, F("sensor"), F("MqttConnectCount"));
+  hassDevice.addEntity(json, F("sensor"), F("MqttConnectCount"));
 
   // MQTT last disconnection reason
   json.clear();
@@ -56,7 +169,7 @@ void Application::mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx)
   json[F("state_topic")] = F("~/App");
   json[F("value_template")] = F("{% set r={0:'No disconnection',-4:'Connection timeout',-3:'Connection lost',-2:'Connect failed',-1:'Disconnected',1:'Bad protocol',2:'Bad client ID',3:'Server unavailable',4:'Bad credentials',5:'Unauthorized'} %}"
                                 "{{ r.get(value_json.mqttdiscoreason|int,'Unknown') }}");
-  ctx.publishEntity(json, F("sensor"), F("MqttDiscoReason"));
+  hassDevice.addEntity(json, F("sensor"), F("MqttDiscoReason"));
 }
 
 void Application::MqttUpdate::subscribe(MQTTMan &mqttMan)
@@ -832,7 +945,7 @@ void Application::mqttPublishAllStatus(MQTTMan &mqttMan)
       app->mqttPublishStatus(mqttMan);
 }
 
-bool Application::mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, String &uniqueIdPrefix, String &device)
+bool Application::mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, String &uniqueIdPrefix)
 {
   if (!mqttMan.connected())
     return false;
@@ -845,27 +958,26 @@ bool Application::mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDi
   uniqueIdPrefix.replace(":", "");
 
   // device JSON, built as a string (no ArduinoJson): uniqueIdPrefix and hostname never need escaping
-  device = F("{"
-             "\"configuration_url\":\"http://" CUSTOM_APP_MODEL ".local\","
-             "\"manufacturer\":\"" CUSTOM_APP_MANUFACTURER "\","
-             "\"model\":\"" CUSTOM_APP_MODEL "\","
-             "\"sw_version\":\"" VERSION "\","
-             "\"identifiers\":[\"");
+  String device = F("{"
+                    "\"configuration_url\":\"http://" CUSTOM_APP_MODEL ".local\","
+                    "\"manufacturer\":\"" CUSTOM_APP_MANUFACTURER "\","
+                    "\"model\":\"" CUSTOM_APP_MODEL "\","
+                    "\"sw_version\":\"" VERSION "\","
+                    "\"identifiers\":[\"");
   device += uniqueIdPrefix;
   device += F("\"],\"name\":\"");
   device += WiFi.getHostname();
   device += F("\"}");
 
-  // entities of each application
-  HassDiscoveryCtx ctx{mqttMan, device, uniqueIdPrefix, hassDiscoveryPrefix};
-  for (Application *app : _applicationList)
-    if (app)
-      app->mqttPublishHassEntities(ctx);
-
-  // MQTT connection entities (connect count and last disconnection reason)
-  mqttPublishHassMqttEntities(ctx);
-
-  return true;
+  // entities of each application, then MQTT connection entities (connect count and last disconnection reason)
+  return mqttPublishHassDevice(mqttMan, hassDiscoveryPrefix, uniqueIdPrefix, device, nullptr,
+                               [](HassDevice &hassDevice)
+                               {
+                                 for (Application *app : _applicationList)
+                                   if (app)
+                                     app->mqttAddHassEntities(hassDevice);
+                                 mqttAddHassMqttEntities(hassDevice);
+                               });
 }
 
 bool Application::mqttPublishUpdate(MQTTMan &mqttMan)

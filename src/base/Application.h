@@ -120,19 +120,50 @@ protected:
   virtual void setConfigDefaultValues() = 0;
 
 public:
-  struct HassDiscoveryCtx
+  // Home Assistant device discovery: all entities of a device in one retained message (<hassDiscoveryPrefix>/device/<uniqueIdPrefix>/config),
+  // streamed without being held in memory: the entities are listed several times (migration, size, payload, cleanup) and must be the same each time
+  class HassDevice
   {
-    MQTTMan &mqttMan;
-    const String &device;
-    const String &uniqueIdPrefix;
-    const char *hassDiscoveryPrefix;
-    const __FlashStringHelper *availabilityJSON;
+  public:
+    // adds an entity (component) of type (platform) with unique id <uniqueIdPrefix>_<uniqueIdSuffix> (its component id is uniqueIdSuffix):
+    // "~" (base topic) and unique_id are added to json; withDeviceAvail false: the availability of json is used, always available when it has none (e.g. connectivity sensor)
+    void addEntity(JsonDocument &json, const __FlashStringHelper *type, const __FlashStringHelper *uniqueIdSuffix, bool withDeviceAvail = true);
 
-    void publishEntity(JsonDocument &json, const __FlashStringHelper *type, const __FlashStringHelper *uniqueIdSuffix, bool withStandardAvail = true);
+  private:
+    friend class Application;
+
+    enum class Step : uint8_t
+    {
+      Migrate, // {"migrate_discovery":true} on the former single component discovery topic of each entity
+      Measure, // device payload length
+      Write,   // device payload
+      Cleanup  // former single component discovery topics cleared
+    };
+
+    HassDevice(MQTTMan &mqttMan, const String &uniqueIdPrefix, const char *hassDiscoveryPrefix)
+        : _mqttMan(mqttMan), _uniqueIdPrefix(uniqueIdPrefix), _hassDiscoveryPrefix(hassDiscoveryPrefix) {}
+
+    // payload output (also an ArduinoJson writer): counts the length, and writes to MQTT during the Write step
+    struct Output
+    {
+      HassDevice &device;
+      size_t write(uint8_t c) { return write(&c, 1); }
+      size_t write(const uint8_t *buffer, size_t size);
+      void write(const __FlashStringHelper *str);
+      void write(const String &str) { write((const uint8_t *)str.c_str(), str.length()); }
+    } _out{*this};
+
+    MQTTMan &_mqttMan;
+    const String &_uniqueIdPrefix;
+    const char *_hassDiscoveryPrefix;
+    Step _step = Step::Migrate;
+    size_t _length = 0;
+    bool _firstEntity = true;
+    bool _writeFailed = false;
   };
 
   virtual void fillStatusJSON(JsonVariant json) = 0;
-  virtual void mqttPublishHassEntities(HassDiscoveryCtx &ctx) {}; // Home Assistant entities of this application (main device)
+  virtual void mqttAddHassEntities(HassDevice &hassDevice) {}; // Home Assistant entities of this application (main device)
 
 protected:
   // MQTT status of every application (Core, WiFi then the custom application), to call from the custom application
@@ -140,9 +171,14 @@ protected:
 
   // Home Assistant discovery of the main device: Core, WiFi, custom application then MQTT connection entities,
   // to call from the custom application (MQTT connection states filled by MQTTMan::fillStatusJSON in its status)
-  // false when MQTT is not connected; uniqueIdPrefix (<model>_<mac>) and device (device JSON) receive the main device values,
-  // for other devices published next
-  static bool mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, String &uniqueIdPrefix, String &device);
+  // false when MQTT is not connected or the publish failed; uniqueIdPrefix (<model>_<mac>) receives the main device value,
+  // for other devices published next (via_device)
+  static bool mqttPublishHassMainDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, String &uniqueIdPrefix);
+
+  // Home Assistant discovery of a device: device (device JSON), availabilityJSON (shared by the entities, nullptr: standard one,
+  // online when <baseTopic>/connected > 0), addEntities adds the entities (called once per step, must add the same ones each time)
+  static bool mqttPublishHassDevice(MQTTMan &mqttMan, const char *hassDiscoveryPrefix, const String &uniqueIdPrefix, const String &device,
+                                    const __FlashStringHelper *availabilityJSON, const std::function<void(HassDevice &)> &addEntities);
 
   // Update information (<baseTopic>/update) and online update (<baseTopic>/update/install) on MQTT,
   // owned by the custom application next to its MQTTMan
@@ -185,7 +221,7 @@ protected:
 
 private:
   // Home Assistant entities of the MQTT connection (connect count and last disconnection reason), published by mqttPublishHassMainDevice
-  static void mqttPublishHassMqttEntities(HassDiscoveryCtx &ctx);
+  static void mqttAddHassMqttEntities(HassDevice &hassDevice);
 };
 
 #endif
