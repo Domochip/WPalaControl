@@ -67,6 +67,7 @@ public:
     void disconnect();
     using PubSubClient::beginPublish;
     using PubSubClient::endPublish;
+    using PubSubClient::write; // payload of beginPublish, written in parts
     using PubSubClient::publish;
     bool publish(const char *topic, JsonVariantConst payload, bool retained = false);
     bool publishToConnectedTopic(const char *payload);
