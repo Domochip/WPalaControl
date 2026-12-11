@@ -8,6 +8,13 @@
     .clock .auto { font-size: 12.5px; color: var(--muted); }
     .clock .auto b { color: var(--text); font-weight: 600; }
     .clock .auto b.on { color: var(--ok); }
+    /* where the WPalaControl time comes from: a note when it isn't network time */
+    .clknote { margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-size: 13px; display: flex; gap: 12px; align-items: flex-start; }
+    .clknote.warn { background: var(--warn-soft); color: var(--warn); }
+    .clknote.err { background: var(--err-soft); color: var(--err); }
+    .clknote .t { flex: 1; }
+    .clknote .t b { font-weight: 600; }
+    .clknote .t span { display: block; margin-top: 2px; color: var(--text); opacity: .8; }
     /* Programs and Week cards in the same columns, so the program bars and the week timelines line up: name / day (90 px),
        controls (the program times and setpoint, or the three week slots, --ctl wide), then the 24 h bar */
     #copyMon { margin-left: auto; }
@@ -94,7 +101,8 @@
         <div class="clock">
             <dl class="kv">
                 <div><dt>Stove clock</dt><dd id="stoveTime">-</dd></div>
-                <div><dt>Module time</dt><dd id="moduleTime">-</dd></div>
+                <div><dt>WPalaControl time</dt><dd id="moduleTime">-</dd></div>
+                <div><dt>Time source</dt><dd><span id="clkSrc">-</span> <span class="pill" id="clkPill" hidden></span></dd></div>
                 <div><dt>Difference</dt><dd><span class="pill" id="drift">-</span></dd></div>
             </dl>
             <div class="sync">
@@ -103,6 +111,7 @@
                 <span class="auto" title="Hourly stove clock sync from network time">Auto sync <b id="autoSync">-</b> · <a href="#" id="autoSyncLink">Settings</a></span>
             </div>
         </div>
+        <div class="clknote" id="clkNote" hidden><div class="t"></div><button type="button" class="btn sm" id="ntpLink">Network settings</button></div>
     </div>
 </div>
 
@@ -415,6 +424,30 @@
         }, () => { toast('Module time not available', true); this.disabled = false; });
     });
 
+    // Where the WPalaControl time comes from ("clocksrc" of the status): network time, its own clock once NTP is lost,
+    // the stove clock after a restart without NTP, or nothing
+    const dur = s => s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min' : s < 172800 ? Math.floor(s / 3600) + ' h' + (s % 3600 >= 60 ? ' ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') : '') : Math.floor(s / 86400) + ' days';
+    function showClockSource(src, ntpage) {
+        const C = {
+            ntp: ['network time', 'ok', 'synced'],
+            wpalacontrol: ['WPalaControl clock', 'warn', 'NTP lost',
+                ['warn', `<b>The time server hasn&rsquo;t answered for ${dur(ntpage || 0)}.</b><span>WPalaControl keeps the time with its own clock (a few seconds of drift per day). Check the Internet access, or set a local NTP server.</span>`]],
+            stove: ['stove clock', 'warn', 'NTP unreachable',
+                ['warn', '<b>WPalaControl restarted without a time server: it takes the time from the stove clock.</b><span>It switches back to network time as soon as the NTP server answers. Check the Internet access, or set a local NTP server.</span>']],
+            none: ['unknown', 'err', 'no time source',
+                ['err', '<b>The time is unknown.</b><span>The NTP server doesn&rsquo;t answer and the stove clock can&rsquo;t be read.</span>']],
+        }[src];
+        const pill = $('#clkPill', root), note = $('#clkNote', root);
+        $('#clkSrc', root).textContent = C ? C[0] : '-';
+        pill.hidden = !C;
+        if (C) { setPillState(pill, C[1]); pill.textContent = C[2]; }
+        note.hidden = !C?.[3];
+        if (C?.[3]) { note.className = 'clknote ' + C[3][0]; $('.t', note).innerHTML = C[3][1]; }
+    }
+    // (time since the last NTP synchronization: base status)
+    const loadClockSource = () => getJSON('/gs' + id, status => getJSON('/gs0', base => showClockSource(status?.clocksrc, base?.ntpage), () => showClockSource(status?.clocksrc)));
+    $('#ntpLink', root).addEventListener('click', () => openSettings('#ntps'));
+
     // -- Loading ------------------------------------------------------------------------
 
     let loading = 0;
@@ -470,10 +503,13 @@
     buildTables();
     load();
     const nowTimer = setInterval(() => { if (stoveClock && edited) drawTimelines(); }, 60000); // the "now" line moves
+    loadClockSource();
+    const clockTimer = setInterval(loadClockSource, 30000);
 
     // leaving the tab: stops a load in progress, keeps the chrono for the next visit (unsaved edits are dropped)
     return () => {
         clearInterval(nowTimer);
+        clearInterval(clockTimer);
         loading++;
         if (saved) kept.chrono = saved;
     };

@@ -1499,6 +1499,15 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdGet(const String &cmd, Jso
     {
       data["STOVE_DATETIME"] = dateTimeData.STOVE_DATETIME;
       data["STOVE_WDAY"] = dateTimeData.STOVE_WDAY;
+
+      // kept for the clock: the stove clock is used while NTP never answered since boot
+      // (GET TIME is part of every publish, so it stays up to date)
+      const char *s = dateTimeData.STOVE_DATETIME;
+      if (strlen(s) == 19 && atoi(s) >= 2020 && dateTimeData.STOVE_WDAY >= 1 && dateTimeData.STOVE_WDAY <= 7)
+      {
+        _stoveClockSecond = (dateTimeData.STOVE_WDAY - 1) * 86400L + atoi(s + 11) * 3600L + atoi(s + 14) * 60 + atoi(s + 17);
+        _stoveClockReadMillis = millis();
+      }
     }
   }
   else if (cmd == F("GET TMPS"))
@@ -2132,6 +2141,57 @@ void WPalaControl::publishTick()
 }
 
 //------------------------------------------
+// Where the time comes from: network time (NTP), then the module clock once NTP is lost (it keeps running, see
+// TimeManager::getNtpState), the stove clock when NTP never answered since boot (from the last GET TIME, see executePalaCmd)
+WPalaControl::ClockSource WPalaControl::clockSource()
+{
+  switch (TimeManager::getNtpState())
+  {
+  case TimeManager::NtpState::Synced:
+    return ClockSource::Ntp;
+  case TimeManager::NtpState::Lost:
+    return ClockSource::Module;
+  default:
+    return _stoveClockSecond >= 0 ? ClockSource::Stove : ClockSource::None;
+  }
+}
+
+//------------------------------------------
+// Current minute of the week (Monday 00:00 = 0), read from the current clock, -1 when the time is unknown
+int16_t WPalaControl::clockMinuteOfWeek()
+{
+  switch (clockSource())
+  {
+  case ClockSource::Ntp:
+  case ClockSource::Module:
+  {
+    time_t now = time(nullptr);
+    struct tm tmInfo;
+    localtime_r(&now, &tmInfo);
+    return ((tmInfo.tm_wday + 6) % 7) * 1440 + tmInfo.tm_hour * 60 + tmInfo.tm_min;
+  }
+  case ClockSource::Stove:
+    return ((_stoveClockSecond + (millis() - _stoveClockReadMillis) / 1000) / 60) % 10080;
+  default:
+    return -1;
+  }
+}
+
+//------------------------------------------
+// A change of clock source is sent to the web pages
+void WPalaControl::clockRun()
+{
+  ClockSource source = clockSource();
+  if (source == _lastClockSource)
+    return;
+  _lastClockSource = source;
+
+  JsonDocument status;
+  fillStatusJSON(status);
+  _sse.broadcast(status);
+}
+
+//------------------------------------------
 // Compare the stove clock with the local time (NTP must be synchronized, stove communication initialized)
 // and set it through SET TIME only when it drifts more than 60 seconds (or can't be read as a date),
 // so the new stove time is also published (SSE and MQTT)
@@ -2324,6 +2384,9 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
     // MQTT connection count and last disconnection reason (for debug and statistic)
     _mqttMan.fillStatusJSON(json);
   }
+
+  static const char *const clockNames[] = {"none", "ntp", "wpalacontrol", "stove"};
+  json[F("clocksrc")] = clockNames[(uint8_t)clockSource()];
 }
 
 //------------------------------------------
@@ -2580,6 +2643,9 @@ void WPalaControl::appRun()
     _stoveTimeSyncInterval = stoveTimeSync() ? 3600000UL : 60000UL;
     _lastStoveTimeSyncMillis = millis();
   }
+
+  // clock source
+  clockRun();
 
   // request a publish every uploadPeriod seconds (60 s when Home Automation is disabled)
   const unsigned long publishPeriod = (_ha.protocol == HaProtocol::Mqtt ? _ha.uploadPeriod : 60) * 1000UL;

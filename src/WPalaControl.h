@@ -67,7 +67,22 @@ private:
   unsigned long _lastStoveTimeSyncMillis = 0;
   unsigned long _stoveTimeSyncInterval = 0; // 0: as soon as NTP is synchronized, then 1 hour (1 minute after a failure)
 
+  // Clock: where the local time comes from (no RTC on the module)
+  enum class ClockSource : uint8_t
+  {
+    None,   // time unknown
+    Ntp,    // network time
+    Module, // module clock, NTP lost after a synchronization
+    Stove   // stove clock, NTP never reached since boot
+  };
+  ClockSource _lastClockSource = ClockSource::None; // last one sent to the web pages (see clockRun)
+  int32_t _stoveClockSecond = -1;          // stove clock of the last GET TIME: second of the week (Monday 00:00:00 = 0), -1 never read since boot
+  unsigned long _stoveClockReadMillis = 0; // when it was read (millis)
+
   void broadcastMqttStatus();
+  ClockSource clockSource();
+  int16_t clockMinuteOfWeek();
+  void clockRun();
   void mqttConnectedCallback(bool firstConnection);
   void mqttDisconnectedCallback();
   void mqttMessageCallback(char *topic, uint8_t *payload, unsigned int length);
