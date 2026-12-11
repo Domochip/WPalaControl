@@ -16,7 +16,7 @@
             <div><dt>Firmware</dt><dd data-k="version"></dd></div>
             <div><dt>Serial number</dt><dd data-k="sn"></dd></div>
             <div><dt>Uptime</dt><dd data-k="uptime">-</dd></div>
-            <div><dt>Local time</dt><dd id="time">-</dd></div>
+            <div><dt>Local time</dt><dd><span id="time">-</span> <button type="button" class="pill" id="ntpPill" style="border:0;cursor:pointer" hidden></button></dd></div>
             <div data-show="timezone"><dt>Timezone</dt><dd data-k="timezone"></dd></div>
             <div><dt>Free heap</dt><dd><span data-k="freeheap">-</span> <span id="heapTotal">KB</span></dd></div>
         </dl>
@@ -76,11 +76,27 @@
                 $('#time', root).title = status.localtime || '';
             }
             tickClocks();
+            showNtp(status);
 
             // heap size: only when the firmware knows it (ESP32)
             if (status.heapsize) $('#heapTotal', root).textContent = `KB / ${Math.round(status.heapsize / 1024)} KB`;
         },
     };
+    // NTP state next to the local time: synced (green), lost after a synchronization (the time keeps running on the module
+    // clock), or never reached since boot (after 2 minutes: NTP usually answers within seconds); opens the NTP server setting
+    const ago = s => s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min' : s < 172800 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' days';
+    function showNtp(status) {
+        const pill = $('#ntpPill', root), never = status.ntp === 'never' && Number(status.uptime) >= 120;
+        pill.hidden = !['synced', 'lost'].includes(status.ntp) && !never;
+        if (pill.hidden) return;
+        setPillState(pill, status.ntp === 'synced' ? 'ok' : status.ntp === 'lost' ? 'warn' : 'err');
+        pill.textContent = status.ntp === 'synced' ? 'synced' : status.ntp === 'lost' ? 'NTP lost' : 'NTP unreachable';
+        pill.title = status.ntp === 'synced' ? 'Network time, last synchronized ' + ago(status.ntpage) + ' ago'
+            : status.ntp === 'lost' ? `No answer from the time server for ${ago(status.ntpage)}: the time keeps running on the module clock. Check the Internet access or the NTP server`
+            : 'The time server has not answered since the module started. Check the Internet access or the NTP server';
+    }
+    $('#ntpPill', root).addEventListener('click', () => openSettings('#ntps'));
+
     loadStatus(root, id, statusOptions);
 
     $('#clrCrashes', root).addEventListener('click', function () {
