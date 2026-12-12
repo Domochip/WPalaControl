@@ -47,6 +47,8 @@
     #chronoPill { border: 0; cursor: pointer; font: inherit; }
     #chronoPill:hover { filter: brightness(.96); }
     #chronoPill b { font-weight: 600; }
+    /* phone: which chrono and its state only, the program details are on the Chrono tab */
+    @media (max-width: 520px) { #chronoPill .pd { display: none; } }
     .hero.alarm .flame { background: radial-gradient(circle at 50% 85%, color-mix(in srgb, var(--err) 18%, transparent), transparent 70%); }
     .hero.alarm .big { color: var(--err); }
     .hero.alarm .phases { opacity: .4; }
@@ -140,12 +142,17 @@
     .daytl .h { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); margin-bottom: 24px; }
     .daytl .h b { color: var(--text); font-weight: 600; }
     .daytl .bar { position: relative; height: 22px; background: var(--surface-2); border-radius: 8px; }
-    .daytl .bar i { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; background: color-mix(in srgb, var(--c) 22%, var(--surface)); box-shadow: inset 0 0 0 1.5px var(--c); }
-    .daytl .bar i.run { background: var(--c); }
-    .daytl .bar i.past { opacity: .45; }
+    /* slots in their color (current and still to come), the current one ringed, past ones grey */
+    .daytl .bar i { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; background: var(--c); }
+    .daytl .bar i.run { box-shadow: 0 0 0 2px var(--surface-2), 0 0 0 3.5px var(--c); }
+    .daytl .bar i.past { filter: grayscale(1); opacity: .4; }
     .daytl .now { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--err); border-radius: 2px; }
     .daytl .now::before { content: attr(data-t); position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 6px; background: var(--err); color: #fff; font: 600 10.5px var(--mono); white-space: nowrap; }
-    .daytl .scale-h { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); font-family: var(--mono); margin-top: 5px; }
+    /* hour labels centered on their hour (0h and 24h aligned with the bar ends) */
+    .daytl .scale-h { position: relative; height: 1.4em; font-size: 10.5px; color: var(--faint); font-family: var(--mono); margin-top: 5px; }
+    .daytl .scale-h span { position: absolute; transform: translateX(-50%); }
+    .daytl .scale-h span:first-child { transform: none; }
+    .daytl .scale-h span:last-child { transform: translateX(-100%); }
     /* stove not answered yet, or not answering: controls disabled, values dimmed */
     .nostove .hero button, .nostove .climate button, .nostove .scale { pointer-events: none; opacity: .45; }
     .nostove .hero .state, .nostove .flame, .nostove .temps .lbl + .v, .nostove .gap, .nostove .readings dd, .nostove .climate dd, .nostove .ctl .h .v { opacity: .45; }
@@ -203,7 +210,7 @@
         <button type="button" class="daytl" id="dayTl" hidden title="Open the Chrono tab">
             <span class="h"><span id="dayTlDay"></span><span id="dayTlProg"></span></span>
             <span class="bar" id="dayTlBar"></span>
-            <span class="scale-h" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></span>
+            <span class="scale-h" aria-hidden="true"><span style="left:0">0h</span><span style="left:25%">6h</span><span style="left:50%">12h</span><span style="left:75%">18h</span><span style="left:100%">24h</span></span>
         </button>
     </div>
 </div>
@@ -711,19 +718,26 @@
         const now = stoveNow(), el = $('#dayTl', root);
         el.hidden = !chrstatus || !kept.chrono || !now;
         if (el.hidden) return;
-        const progs = dayPrograms(now.day), pct = m => m / 14.4 + '%';
+        const progs = dayPrograms(now.day);
         const run = progs.find(x => x.start <= now.min && now.min < x.stop), next = progs.find(x => x.start > now.min);
         $('#dayTlDay', root).textContent = 'Today · ' + DAYS[now.day];
         $('#dayTlProg', root).innerHTML = run ? `<b>P${run.p}</b> ${run.t[0]}–${run.t[1]} at <b>${run.t[2]} °C</b>`
             : next ? `next <b>P${next.p}</b> at ${hhmm(next.start)}` : progs.length ? 'no more program today' : 'no program today';
-        $('#dayTlBar', root).replaceChildren(...progs.map(x => {
+        drawDayBar(progs.map(x => ({ start: x.start, stop: x.stop, run: x === run, color: PROG_COLORS[x.p - 1], title: `P${x.p} ${x.t[0]}–${x.t[1]} · ${x.t[2]} °C` })), now.min, now.time);
+    }
+
+    // the 24 h bar of the day: slots { start, stop (minutes), run, color, title }, past ones faded, the one running filled,
+    // then the time cursor with its time
+    function drawDayBar(items, nowMin, nowTime) {
+        const pct = m => m / 14.4 + '%';
+        $('#dayTlBar', root).replaceChildren(...items.map(x => {
             const bar = document.createElement('i');
-            bar.className = x === run ? 'run' : x.stop <= now.min ? 'past' : '';
-            bar.style.cssText = `left:${pct(x.start)};width:${pct(x.stop - x.start)};--c:${PROG_COLORS[x.p - 1]}`;
-            bar.title = `P${x.p} ${x.t[0]}–${x.t[1]} · ${x.t[2]} °C`;
+            bar.className = x.run ? 'run' : x.stop <= nowMin ? 'past' : '';
+            bar.style.cssText = `left:${pct(x.start)};width:${pct(x.stop - x.start)};--c:${x.color}`;
+            bar.title = x.title;
             return bar;
-        }), Object.assign(document.createElement('span'), { className: 'now', style: `left:${pct(now.min)}` }));
-        $('#dayTlBar .now', root).dataset.t = now.time;
+        }), Object.assign(document.createElement('span'), { className: 'now', style: `left:${pct(nowMin)}` }));
+        $('#dayTlBar .now', root).dataset.t = nowTime;
     }
 
     // next program start after the stove time: "at 17:00", "tomorrow at 06:30", "Tue at 06:30" (null: none or not loaded)
@@ -732,13 +746,95 @@
         return next ? `${next.when === 'at' ? '' : next.when + ' '}at ${hhmm(next.x.start)}` : null;
     }
 
+    // -- WPalaControl chrono: when it runs the stove (configuration chrsrc 1), the pill shows its state (chrst of the module
+    // status) and its slots (configuration chr), at the WPalaControl time (clockmow of the status) --------------------------
+
+    let wpc = null;       // { progs: { program id: { name, setp (°C) } }, week: [[{ start, end, p }] x7] (minutes) }, null: the stove chrono runs the stove
+    let wpcStatus = null; // { st (chrst), src (clocksrc), mow (clockmow), at (when it was received) }
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+    // WPalaControl chrono from the configuration (same compact form as the Chrono tab: "start-end:program" slots per day)
+    function wpcFromConfig(config) {
+        if (config?.chrsrc !== 1) return null;
+        const progs = {};
+        (config.chr?.p || []).forEach((x, i) => { if (x) progs[i + 1] = { name: x[0], setp: x[1] / 10 }; });
+        const week = [0, 1, 2, 3, 4, 5, 6].map(d => (config.chr?.w?.[d] || '').split(',').filter(Boolean)
+            .map(x => x.split(/[-:]/).map(Number)).map(([start, end, p]) => ({ start, end, p })));
+        return { progs, week };
+    }
+    const W_COLORS = ['#2f6fed', '#17a35a', '#d9822b', '#7a5af8', '#d64545', '#1aa3b8', '#c2559a', '#7d8a2e']; // same as the Chrono tab
+
+    // WPalaControl time: day (0 Monday) and minute, from the last status (clockmow, moves on with the time), null: unknown
+    function wpcNow() {
+        if (!wpcStatus || !(wpcStatus.mow >= 0)) return null;
+        const m = (wpcStatus.mow + Math.floor((Date.now() - wpcStatus.at) / 60000)) % 10080;
+        return { day: Math.floor(m / 1440), min: m % 1440 };
+    }
+
+    // status received (load or live update): the WPalaControl chrono state and time
+    function wpcFromStatus(status) {
+        if (!('chrst' in status)) return;
+        wpcStatus = { st: status.chrst, src: status.clocksrc, mow: status.clockmow, at: Date.now() };
+        if (wpc) showChrono(values.CHRSTATUS);
+    }
+
+    // slot in progress ("Comfort until 22:00") or the next start ("next Eco at 17:30", "next Eco tomorrow 06:30",
+    // "next Eco Tue 06:30"), like the stove chrono programs
+    function wpcProgram() {
+        const now = wpcNow();
+        if (!now) return '';
+        const run = wpc.week[now.day].find(s => s.start <= now.min && now.min < s.end);
+        if (run) return `${wpc.progs[run.p].name} until ${hhmm(run.end)}`;
+        for (let i = 0; i < 8; i++) {
+            const x = wpc.week[(now.day + i) % 7].find(s => i > 0 || s.start > now.min);
+            if (x) return `next ${wpc.progs[x.p].name} ${i === 0 ? 'at' : i === 1 ? 'tomorrow' : DAYS[(now.day + i) % 7].substring(0, 3)} ${hhmm(x.start)}`;
+        }
+        return 'no slot';
+    }
+
+    // today's slots on the 24 h bar, like the stove chrono programs (WPalaControl chrono on or paused, time known)
+    function showWpcTimeline(shown) {
+        const now = wpcNow(), el = $('#dayTl', root);
+        el.hidden = !shown || !now;
+        if (el.hidden) return;
+        const slots = wpc.week[now.day], run = slots.find(s => s.start <= now.min && now.min < s.end), next = slots.find(s => s.start > now.min);
+        const name = s => esc(wpc.progs[s.p].name);
+        $('#dayTlDay', root).textContent = 'Today · ' + DAYS[now.day];
+        $('#dayTlProg', root).innerHTML = run ? `<b>${name(run)}</b> ${hhmm(run.start)}–${hhmm(run.end)} at <b>${fmt(wpc.progs[run.p].setp)} °C</b>`
+            : next ? `next <b>${name(next)}</b> at ${hhmm(next.start)}` : slots.length ? 'no more slot today' : 'no slot today';
+        drawDayBar(slots.map(s => ({ start: s.start, stop: s.end, run: s === run, color: W_COLORS[s.p - 1], title: `${wpc.progs[s.p].name} ${hhmm(s.start)}–${hhmm(s.end)} · ${fmt(wpc.progs[s.p].setp)} °C` })),
+            now.min, hhmm(now.min));
+    }
+
+    function showWpcChrono() {
+        const pill = $('#chronoPill', root), st = wpcStatus?.st;
+        pill.hidden = false;
+        let text = 'WPalaControl chrono off', state = '', detail = '';
+        if (st === 'paused') {
+            text = 'WPalaControl chrono paused';
+            state = 'warn';
+            detail = wpcStatus.src === 'none' ? 'time unknown' : 'waiting for the stove';
+        }
+        else if (st === 'slot' || st === 'gap') {
+            text = 'WPalaControl chrono on';
+            state = 'ok';
+            detail = wpcProgram();
+        }
+        setPillState(pill, state);
+        pill.lastElementChild.innerHTML = text + (detail ? '<span class="pd"> · <b>' + esc(detail) + '</b></span>' : '');
+        pill.title = 'WPalaControl chrono · open the Chrono tab';
+        showWpcTimeline(st === 'slot' || st === 'gap' || st === 'paused');
+    }
+
     function showChrono(chrstatus) {
+        // the stove chrono switched on (on the stove or the app) takes over: the module then goes back to the stove chrono
+        if (wpc && !chrstatus) return showWpcChrono();
         const pill = $('#chronoPill', root);
         pill.hidden = false;
         setPillState(pill, chrstatus ? 'ok' : '');
         if (chrstatus) loadChrono();
         const prog = chrstatus ? chronoProgram(values.STATUS === 1) : '';
-        pill.lastElementChild.innerHTML = (chrstatus ? 'Chrono on' : 'Chrono off') + (prog ? ' · <b>' + prog + '</b>' : '');
+        pill.lastElementChild.innerHTML = (chrstatus ? 'Stove chrono on' : 'Stove chrono off') + (prog ? '<span class="pd"> · <b>' + prog + '</b></span>' : '');
         pill.title = 'Open the Chrono tab';
         showDayTimeline(chrstatus);
     }
@@ -865,7 +961,7 @@
     }
 
     // status values (/gs2 or SSE event, both send the full status) are displayed with data-k / data-show
-    loadStatus(root, id, { afterLoad: colorPills });
+    loadStatus(root, id, { afterLoad: status => { colorPills(status); wpcFromStatus(status); } });
 
     // protocol name and fine setpoint option come from the configuration (haproto 0:Disabled, 1:MQTT),
     // the first stove load waits for it (the fine setpoint option is part of the stove description)
@@ -874,6 +970,8 @@
             config ??= {};
             $('#haproto', root).textContent = ['Disabled', 'MQTT'][config.haproto] ?? config.haproto;
             fineSetPoint = !!config.finesp;
+            wpc = wpcFromConfig(config);
+            if (wpc) showChrono(values.CHRSTATUS);
             if (!kept.alls) loadStove();
             else if (stove) stove.fine = fineSetPoint && kept.stdt.FLUID === 0; // option changed in the settings meanwhile
         },
@@ -889,15 +987,16 @@
         if (!('SUCCESS' in msg)) {
             fillStatus(root, msg);
             colorPills(msg);
+            wpcFromStatus(msg);
         }
         else parseLiveData(msg);
     }, $('#liveState', root), () => {
-        loadStatus(root, id, { afterLoad: colorPills });
+        loadStatus(root, id, { afterLoad: status => { colorPills(status); wpcFromStatus(status); } });
         loadStove();
     });
 
     // the running program (and the next start in the Off line) changes with the time
-    const chronoTimer = setInterval(() => { if (values.CHRSTATUS) { showChrono(1); showState(); } }, 30000);
+    const chronoTimer = setInterval(() => { if (values.CHRSTATUS || wpc) { showChrono(values.CHRSTATUS); showState(); } }, 30000);
 
     // cleanup called by unloadPage() when leaving this page
     return function () {
