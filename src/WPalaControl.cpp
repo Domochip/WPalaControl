@@ -2222,7 +2222,8 @@ void WPalaControl::switchStoveChronoOff()
 //   - a slot ends without another one following: the stove is switched off (offBetweenSlots)
 // When the chrono starts running (switched on, saved, time known again, boot), the slot in progress is applied; between slots
 // the stove is left as it is until the next change. Paused while the time is unknown: nothing is switched.
-// reapplyHourly: the slot settings are applied again every hour (manual changes last until then)
+// reapplyHourly: the slot settings are applied again every hour (manual changes last until then).
+// The settings are sent once; switching the stove on or off is tried again until done (see chronoSwitchRetry)
 WPalaControl::ChronoState WPalaControl::chronoState()
 {
   if (_chronoSource != ChronoSource::WPalaControl || !_chrono.enabled)
@@ -2244,19 +2245,22 @@ void WPalaControl::chronoRun()
   {
     bool wasRunning = _chronoSlotStart != CHRONO_NOT_RUNNING;
     _chronoSlotStart = slotStart;
+    _chronoSwitchPending = ChronoSwitch::None; // a switch still being retried is dropped: the new slot decides
     if (slotStart >= 0)
     {
       chronoApplyProgram(*_chrono.programOfSlot(slotStart));
-      chronoSwitchStove(true);
+      chronoSwitchRequest(ChronoSwitch::On);
     }
     else if (slotStart == -1 && wasRunning && _chrono.offBetweenSlots)
-      chronoSwitchStove(false);
+      chronoSwitchRequest(ChronoSwitch::Off);
   }
   else if (slotStart >= 0 && _chrono.reapplyHourly && millis() - _chronoLastApplyMillis >= 3600000UL)
   {
     chronoApplyProgram(*_chrono.programOfSlot(slotStart));
-    chronoSwitchStove(true);
+    chronoSwitchRequest(ChronoSwitch::On);
   }
+  else
+    chronoSwitchRetry();
 
   // status sent to the web pages when the slot or the state changes (switched off, or the stove chrono chosen, change the
   // state without changing the slot)
@@ -2329,12 +2333,44 @@ void WPalaControl::chronoApplyProgram(const WPalaControlChrono::Program &prog)
 }
 
 //------------------------------------------
-// Switch the stove on or off, only when it isn't already: an alarm, a stove starting or stopping, is left as it is
+// Ask the engine to switch the stove on or off (new request, or a retry of the one in progress): tried right away, kept to be
+// tried again by chronoRun when it isn't done
+void WPalaControl::chronoSwitchRequest(ChronoSwitch target)
+{
+  if (_chronoSwitchPending != target)
+    _chronoSwitchSinceMillis = millis(); // new request: its 30 minutes start
+  _chronoSwitchLastTryMillis = millis();
+  _chronoSwitchPending = chronoSwitchStove(target == ChronoSwitch::On) ? ChronoSwitch::None : target;
+}
+
+//------------------------------------------
+// Switch not done yet (see chronoSwitchRequest): tried again every 30 seconds, given up after 30 minutes
+void WPalaControl::chronoSwitchRetry()
+{
+  if (_chronoSwitchPending == ChronoSwitch::None || millis() - _chronoSwitchLastTryMillis < 30000UL)
+    return;
+
+  if (millis() - _chronoSwitchSinceMillis >= 1800000UL)
+  {
+    LOG_SERIAL_PRINTLN(F("WPalaControl chrono: stove not switched, given up after 30 minutes"));
+    _chronoSwitchPending = ChronoSwitch::None;
+    return;
+  }
+
+  chronoSwitchRequest(_chronoSwitchPending);
+}
+
+//------------------------------------------
+// Switch the stove on or off, only when it isn't already. Returns true when there is nothing more to do: switched, already in
+// that state, an alarm (left as it is), or a stove without on / off. Returns false to be tried again: the stove not answering,
+// the command refused, or a stove in Fire Stop (still cooling) to be switched on
 bool WPalaControl::chronoSwitchStove(bool on)
 {
   Palazzetti::StaticData staticData;
-  if (_Pala.getStaticData(staticData) != Palazzetti::CommandResult::OK || staticData.STOVETYPE == 7 || staticData.STOVETYPE == 8)
-    return false; // no on / off on this stove
+  if (_Pala.getStaticData(staticData) != Palazzetti::CommandResult::OK)
+    return false;
+  if (staticData.STOVETYPE == 7 || staticData.STOVETYPE == 8)
+    return true; // no on / off on this stove
 
   Palazzetti::StatusData status;
   if (_Pala.getStatus(status) != Palazzetti::CommandResult::OK)
@@ -2342,12 +2378,18 @@ bool WPalaControl::chronoSwitchStove(bool on)
 
   // same rule as the Overview and Home Assistant: on when the status is above 1, except Fire Stop (10)
   bool isOn = status.STATUS > 1 && status.STATUS != 10;
-  if (status.STATUS >= 239 || isOn == on || (on && status.STATUS == 10))
-    return false;
+  if (status.STATUS >= 239 || isOn == on)
+    return true;
+  if (on && status.STATUS == 10)
+    return false; // switched on once cooled down
 
-  LOG_SERIAL_PRINTLN(on ? F("WPalaControl chrono: stove switched on") : F("WPalaControl chrono: stove switched off"));
   JsonDocument json;
-  return executePalaCmd(on ? F("CMD ON") : F("CMD OFF"), json, true);
+  bool done = executePalaCmd(on ? F("CMD ON") : F("CMD OFF"), json, true);
+  if (done)
+    LOG_SERIAL_PRINTLN(on ? F("WPalaControl chrono: stove switched on") : F("WPalaControl chrono: stove switched off"));
+  else
+    LOG_SERIAL_PRINTLN(on ? F("WPalaControl chrono: stove not switched on, tried again in 30 seconds") : F("WPalaControl chrono: stove not switched off, tried again in 30 seconds"));
+  return done;
 }
 
 //------------------------------------------

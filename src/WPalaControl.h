@@ -88,6 +88,19 @@ private:
   ChronoState chronoState();
   void chronoRun();
   void chronoApplyProgram(const WPalaControlChrono::Program &prog);
+  // switching the stove on or off asked by the engine, retried every 30 seconds until done (stove not answering, Fire Stop
+  // before switching on), for 30 minutes at most; dropped at the next change of slot
+  enum class ChronoSwitch : uint8_t
+  {
+    None,
+    On,
+    Off
+  };
+  ChronoSwitch _chronoSwitchPending = ChronoSwitch::None;
+  unsigned long _chronoSwitchSinceMillis = 0;   // when it was asked
+  unsigned long _chronoSwitchLastTryMillis = 0; // last try
+  void chronoSwitchRequest(ChronoSwitch target);
+  void chronoSwitchRetry();
   bool chronoSwitchStove(bool on);
 
   bool _needPublish = false;
