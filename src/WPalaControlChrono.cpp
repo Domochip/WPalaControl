@@ -205,3 +205,27 @@ void WPalaControlChrono::fillJSON(JsonVariant json) const
     jweek.add(buf);
   }
 }
+
+//------------------------------------------
+int16_t WPalaControlChrono::slotStartAt(int16_t minuteOfWeek) const
+{
+  if (minuteOfWeek < 0 || minuteOfWeek >= 7 * 1440)
+    return -1;
+  uint8_t d = minuteOfWeek / 1440;
+  uint16_t m = minuteOfWeek % 1440;
+  for (const Slot &s : week[d])
+    if (s.prog != NO_PROG && s.start <= m && m < s.end)
+      return d * 1440 + s.start;
+  return -1;
+}
+
+//------------------------------------------
+const WPalaControlChrono::Program *WPalaControlChrono::programOfSlot(int16_t slotStart) const
+{
+  if (slotStart < 0 || slotStart >= 7 * 1440)
+    return nullptr;
+  for (const Slot &s : week[slotStart / 1440])
+    if (s.prog != NO_PROG && s.start == slotStart % 1440)
+      return &progs[s.prog - 1];
+  return nullptr;
+}

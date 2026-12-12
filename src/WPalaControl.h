@@ -70,6 +70,15 @@ private:
   ChronoSource _chronoSource = ChronoSource::Stove;
   bool _stoveChronoOffPending = false; // the stove chrono must be switched off, if on, as the WPalaControl chrono runs the stove
   void switchStoveChronoOff();
+  // engine (see chronoRun): slot in progress, its start as a minute of the week, -1 between slots, CHRONO_NOT_RUNNING when the
+  // WPalaControl chrono doesn't run the stove, is off, or is paused (time unknown, stove communication not initialized)
+  static const int16_t CHRONO_NOT_RUNNING = -2;
+  int16_t _chronoSlotStart = CHRONO_NOT_RUNNING;
+  unsigned long _chronoLastRunMillis = 0;  // last evaluation (every 10 seconds)
+  unsigned long _chronoLastApplyMillis = 0; // last time the slot settings were applied (reapplyHourly)
+  void chronoRun();
+  void chronoApplyProgram(const WPalaControlChrono::Program &prog);
+  bool chronoSwitchStove(bool on);
 
   bool _needPublish = false;
   unsigned long _lastPublishMillis = 0;

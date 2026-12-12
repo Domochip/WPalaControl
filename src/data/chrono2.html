@@ -88,7 +88,11 @@
     /* only the sections of the chrono shown (the one in use, or the one chosen before Save & apply) */
     .src-wpc #chronoError, .src-wpc #chronoMain, .src-wpc #chronoBody, .src-wpc #readAt { display: none !important; }
     [data-part]:not(.src-wpc) #wpcMain, [data-part]:not(.src-wpc) #wpcBody { display: none !important; }
-    /* status: now / next change, Timer, clock */
+    /* WPalaControl chrono: what runs now and the next change */
+    .wstat { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 11px; font-size: 13px; }
+    .wstat .k { color: var(--muted); }
+    .wstat b { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .wstat.paused b { color: var(--err); }
     /* off: slots hatched, a note on top */
     .woff-note { display: none; align-items: center; gap: 12px; padding: 12px 16px; border: 1px dashed var(--line); border-radius: 12px; background: var(--surface); font-size: 14px; }
     .woff-note .t { flex: 1; color: var(--muted); }
@@ -254,6 +258,7 @@
     <!-- WPalaControl chrono: on / off -->
     <div class="card-b" id="wpcMain" inert>
         <label class="switch"><span class="txt"><b>Chrono enabled</b><span>WPalaControl switches the stove and applies each slot's settings</span></span><input type="checkbox" id="wpcOn"></label>
+        <div class="wstat" id="wStat"><div><span class="k">Now:</span> <b id="wNow">-</b></div><div><span class="k">Next change:</span> <b id="wNext">-</b></div></div>
     </div>
     <div class="card-b" id="chronoMain" inert>
         <label class="switch"><span class="txt"><b>Chrono enabled</b><span>The stove follows the weekly schedule below</span></span><input type="checkbox" id="chronoOn" disabled></label>
@@ -654,7 +659,7 @@
         if (C?.[3]) { note.className = 'clknote ' + C[3][0]; $('.t', note).innerHTML = C[3][1]; }
     }
     // (time since the last NTP synchronization: base status)
-    const loadClockSource = () => getJSON('/gs' + id, status => (wClock(status?.clockmow), getJSON('/gs0', base => showClockSource(status?.clocksrc, base?.ntpage), () => showClockSource(status?.clocksrc))));
+    const loadClockSource = () => getJSON('/gs' + id, status => (wClock(status), getJSON('/gs0', base => showClockSource(status?.clocksrc, base?.ntpage), () => showClockSource(status?.clocksrc))));
     $('#ntpLink', root).addEventListener('click', () => openSettings('#ntps'));
 
     // -- WPalaControl chrono: weekly schedule run by the module (config "chr", saved with POST /chrono) ----------------
@@ -1034,7 +1039,8 @@
 
     // chr: WPalaControl chrono changes; wpc (optional): chrono running the stove, sent as chrsrc (true: 1, the WPalaControl chrono, false: 0, the stove chrono)
     function postChrono(chr, wpc) {
-        return new Promise(resolve => post('/chrono', JSON.stringify(wpc === undefined ? { chr } : { chrsrc: wpc ? 1 : 0, chr }), () => resolve(true), r => {
+        // the chrono state (now / next change) read again once the module has applied the change
+        return new Promise(resolve => post('/chrono', JSON.stringify(wpc === undefined ? { chr } : { chrsrc: wpc ? 1 : 0, chr }), () => (resolve(true), setTimeout(loadClockSource, 1500)), r => {
             toast('Chrono not saved: ' + (r || 'WPalaControl not answering'), true);
             resolve(false);
         }));
@@ -1087,6 +1093,7 @@
         wSaved = fromChr(config?.chr, config?.chrsrc === 1);
         $$('input[name=chrsrc]', root).forEach(r => r.disabled = false);
         wDiscard();
+        wShowStatus();
         $('#wpcMain', root).inert = $('#wpcBody', root).inert = false;
         if (wSaved.wpc) fadeOut($('#l', root));
         wFanLimits();
@@ -1101,12 +1108,43 @@
         });
     }
 
-    // WPalaControl time received (see loadClockSource): the "today" row and the time line follow it
-    // (not redrawn while dragging or typing)
-    function wClock(mow) {
-        wStatus = { mow, at: Date.now() };
+    // Status received (see loadClockSource): the "today" row and the time line follow the WPalaControl time
+    // (not redrawn while dragging or typing), now / next change follow the chrono state (chrst)
+    function wClock(status) {
+        wStatus = { mow: status?.clockmow, st: status?.chrst, src: status?.clocksrc, at: Date.now() };
         const typing = root.contains(document.activeElement) && document.activeElement.matches('input[type=text], input[type=time]');
         if (wEdit && !typing && !document.body.classList.contains('wdragging')) wDraw(true);
+        wShowStatus();
+    }
+
+    // Now / next change of the saved WPalaControl chrono, at the WPalaControl time
+    function wShowStatus() {
+        const nowEl = $('#wNow', root), nextEl = $('#wNext', root);
+        if (!wSaved) return;
+        const st = wStatus?.st, now = wNow(), paused = st === 'paused' && wSaved.wpc && wSaved.on;
+        let a = '-', b = '-';
+        if (!wSaved.wpc) a = 'stove chrono in use';
+        else if (!wSaved.on || st === 'off') a = 'chrono off, the stove is left as it is';
+        else if (paused) { a = wStatus.src === 'none' ? 'paused: the time is unknown, the stove is left as it is' : 'paused: waiting for the stove'; b = 'as soon as it runs again'; }
+        else if (now) {
+            const prog = pid => wSaved.progs.find(x => x.id === pid);
+            const cur = wSaved.week[now.d].find(s => s.start <= now.m && now.m < s.end);
+            a = cur ? `${prog(cur.p).name} until ${hmEnd(cur.end)}` : `between slots${wSaved.gap ? ', stove off' : ''}`;
+            // first slot start or end after now, within a week (a start wins over an end at the same time)
+            let next = null;
+            for (let k = 0; k < 8; k++)
+                for (const s of wSaved.week[(now.d + k) % 7])
+                    for (const [t, p] of [[k * 1440 + s.start, s.p], [k * 1440 + s.end, 0]])
+                        if (t > now.m && (!next || t < next.t || (t === next.t && p))) next = { t, p };
+            if (next) {
+                const k = Math.floor(next.t / 1440), m = next.t % 1440;
+                const when = (k === 0 ? '' : k === 1 ? 'tomorrow ' : DAYS[(now.d + k) % 7] + ' ') + hm(m);
+                b = `${when}, ${next.p ? prog(next.p).name : wSaved.gap ? 'stove off' : 'end of slot'}`;
+            }
+        }
+        nowEl.textContent = a;
+        nextEl.textContent = b;
+        $('#wStat', root).classList.toggle('paused', paused);
     }
 
     // -- Loading ------------------------------------------------------------------------

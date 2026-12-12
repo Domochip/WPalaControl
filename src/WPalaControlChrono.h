@@ -41,6 +41,11 @@ public:
   void setDefaultValues();
   bool parseJSON(JsonVariant json);
   void fillJSON(JsonVariant json) const;
+
+  // slot in progress at a minute of the week (Monday 00:00 = 0): its start as a minute of the week, -1 between slots
+  int16_t slotStartAt(int16_t minuteOfWeek) const;
+  // program of the slot starting at that minute of the week (see slotStartAt), nullptr when there is no such slot
+  const Program *programOfSlot(int16_t slotStart) const;
 };
 
 #endif

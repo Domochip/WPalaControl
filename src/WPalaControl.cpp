@@ -2202,11 +2202,9 @@ void WPalaControl::clockRun()
 
 //------------------------------------------
 // When the WPalaControl chrono runs the stove (chosen on the Chrono page, configuration restored, boot), the stove chrono
-// is switched off, as both would switch the stove; done once, as soon as the stove communication is initialized
+// is switched off, as both would switch the stove.
 void WPalaControl::switchStoveChronoOff()
 {
-  if (!_stoveChronoOffPending || !_Pala.isInitialized())
-    return;
   _stoveChronoOffPending = false;
 
   Palazzetti::AllStatusData allStatus;
@@ -2216,6 +2214,123 @@ void WPalaControl::switchStoveChronoOff()
   JsonDocument json;
   if (executePalaCmd(F("SET CSST 0"), json, true))
     LOG_SERIAL_PRINTLN(F("WPalaControl chrono runs the stove: stove chrono switched off"));
+}
+
+//------------------------------------------
+// WPalaControl chrono engine, called by appRun every 10 seconds. At each change of the slot in progress:
+//   - a slot starts: its program is applied (setpoint, power, fans), then the stove switched on
+//   - a slot ends without another one following: the stove is switched off (offBetweenSlots)
+// When the chrono starts running (switched on, saved, time known again, boot), the slot in progress is applied; between slots
+// the stove is left as it is until the next change. Paused while the time is unknown: nothing is switched.
+// reapplyHourly: the slot settings are applied again every hour (manual changes last until then)
+void WPalaControl::chronoRun()
+{
+  int16_t mow = clockMinuteOfWeek();
+  int16_t slotStart = CHRONO_NOT_RUNNING;
+  if (_chronoSource == ChronoSource::WPalaControl && _chrono.enabled && _Pala.isInitialized() && !_stoveChronoOffPending && mow >= 0)
+    slotStart = _chrono.slotStartAt(mow);
+
+  if (slotStart != _chronoSlotStart)
+  {
+    bool wasRunning = _chronoSlotStart != CHRONO_NOT_RUNNING;
+    _chronoSlotStart = slotStart;
+    if (slotStart >= 0)
+    {
+      chronoApplyProgram(*_chrono.programOfSlot(slotStart));
+      chronoSwitchStove(true);
+    }
+    else if (slotStart == -1 && wasRunning && _chrono.offBetweenSlots)
+      chronoSwitchStove(false);
+
+    JsonDocument status;
+    fillStatusJSON(status);
+    _sse.broadcast(status);
+  }
+  else if (slotStart >= 0 && _chrono.reapplyHourly && millis() - _chronoLastApplyMillis >= 3600000UL)
+  {
+    chronoApplyProgram(*_chrono.programOfSlot(slotStart));
+    chronoSwitchStove(true);
+  }
+}
+
+//------------------------------------------
+// Apply the settings of a program (start of a slot, Save & apply, reapplyHourly), before the stove is switched on:
+// setpoint, then power, room fan, fan 3 and fan 4. A setting left as it is (KEEP) is not sent, nor one the stove doesn't have
+// (same capability tests as the Home Assistant discovery). Each command is sent through executePalaCmd, so its result is
+// published like a command from the web page or MQTT. A command that fails is not retried: the settings are sent again
+// at the next slot, or within the hour with reapplyHourly
+void WPalaControl::chronoApplyProgram(const WPalaControlChrono::Program &prog)
+{
+  // counted even if the stove doesn't answer: reapplyHourly then tries again in an hour, not every 10 seconds
+  _chronoLastApplyMillis = millis();
+
+  // stove capabilities (read once from the stove, then kept by the Palazzetti library)
+  Palazzetti::StaticData staticData;
+  if (_Pala.getStaticData(staticData) != Palazzetti::CommandResult::OK)
+    return;
+
+  LOG_SERIAL_PRINTF_P(PSTR("WPalaControl chrono: program %s\n"), prog.name);
+
+  char cmd[24];
+  JsonDocument json; // answer of each command (not used, only published)
+
+  // setpoint (always set, the program stores it in tenths of °C): 0.2° steps (SET STPF 20.4) when the "0.2° setpoint step"
+  // option is on and the stove supports it (FLUID == 0), otherwise rounded to the nearest whole degree (SET SETP 20)
+  if (_fineSetPoint && staticData.FLUID == 0)
+    snprintf_P(cmd, sizeof(cmd), PSTR("SET STPF %u.%u"), prog.setp / 10, prog.setp % 10);
+  else
+    snprintf_P(cmd, sizeof(cmd), PSTR("SET SETP %u"), (prog.setp + 5) / 10);
+  executePalaCmd(cmd, json, true);
+
+  // heating power 1..5 (no power on STOVETYPE 8)
+  if (prog.power != WPalaControlChrono::KEEP && staticData.STOVETYPE != 8)
+  {
+    snprintf_P(cmd, sizeof(cmd), PSTR("SET POWR %u"), prog.power);
+    executePalaCmd(cmd, json, true);
+  }
+  // room fan 0..7 (0 Off, 6 High, 7 Auto), when the stove has one (FAN2TYPE > 1)
+  if (prog.fan != WPalaControlChrono::KEEP && staticData.FAN2TYPE > 1)
+  {
+    snprintf_P(cmd, sizeof(cmd), PSTR("SET RFAN %u"), prog.fan);
+    executePalaCmd(cmd, json, true);
+  }
+
+  // fan 3 and fan 4 0..5: their limits come from the stove.
+  Palazzetti::AllStatusData allStatus;
+  bool fanLimits = _Pala.getAllStatus(false, allStatus) == Palazzetti::CommandResult::OK;
+  // fan 3 when FAN2TYPE > 3, fan 4 when FAN2TYPE > 2 (fan order is not the expected one, same tests as the Home Assistant discovery)
+  if (prog.fan3 != WPalaControlChrono::KEEP && staticData.FAN2TYPE > 3)
+  {
+    snprintf_P(cmd, sizeof(cmd), PSTR("SET FN3L %u"), (fanLimits && allStatus.FANLMINMAX[3] == 1 && prog.fan3) ? 1 : prog.fan3);
+    executePalaCmd(cmd, json, true);
+  }
+  if (prog.fan4 != WPalaControlChrono::KEEP && staticData.FAN2TYPE > 2)
+  {
+    snprintf_P(cmd, sizeof(cmd), PSTR("SET FN4L %u"), (fanLimits && allStatus.FANLMINMAX[5] == 1 && prog.fan4) ? 1 : prog.fan4);
+    executePalaCmd(cmd, json, true);
+  }
+}
+
+//------------------------------------------
+// Switch the stove on or off, only when it isn't already: an alarm, a stove starting or stopping, is left as it is
+bool WPalaControl::chronoSwitchStove(bool on)
+{
+  Palazzetti::StaticData staticData;
+  if (_Pala.getStaticData(staticData) != Palazzetti::CommandResult::OK || staticData.STOVETYPE == 7 || staticData.STOVETYPE == 8)
+    return false; // no on / off on this stove
+
+  Palazzetti::StatusData status;
+  if (_Pala.getStatus(status) != Palazzetti::CommandResult::OK)
+    return false;
+
+  // same rule as the Overview and Home Assistant: on when the status is above 1, except Fire Stop (10)
+  bool isOn = status.STATUS > 1 && status.STATUS != 10;
+  if (status.STATUS >= 239 || isOn == on || (on && status.STATUS == 10))
+    return false;
+
+  LOG_SERIAL_PRINTLN(on ? F("WPalaControl chrono: stove switched on") : F("WPalaControl chrono: stove switched off"));
+  JsonDocument json;
+  return executePalaCmd(on ? F("CMD ON") : F("CMD OFF"), json, true);
 }
 
 //------------------------------------------
@@ -2429,6 +2544,15 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
   json[F("clocksrc")] = clockNames[(uint8_t)clockSource()];
   // current minute of the week of that clock (Monday 00:00 = 0), -1 unknown: "today" and the time line of the WPalaControl chrono
   json[F("clockmow")] = clockMinuteOfWeek();
+
+  // WPalaControl chrono: off (not running the stove, or off), paused (time unknown, stove communication not initialized),
+  // gap (between slots) or slot (a slot in progress)
+  if (_chronoSource != ChronoSource::WPalaControl || !_chrono.enabled)
+    json[F("chrst")] = F("off");
+  else if (_chronoSlotStart == CHRONO_NOT_RUNNING)
+    json[F("chrst")] = F("paused");
+  else
+    json[F("chrst")] = _chronoSlotStart < 0 ? F("gap") : F("slot");
 }
 
 //------------------------------------------
@@ -2690,6 +2814,9 @@ void WPalaControl::appInitWebServer(WebServer &server)
       return;
     }
     _stoveChronoOffPending = _chronoSource == ChronoSource::WPalaControl;
+    // "Save & apply": the slot in progress is applied again with the saved settings
+    _chronoSlotStart = CHRONO_NOT_RUNNING;
+    _chronoLastRunMillis = millis() - 10000; // evaluated at the next loop
 
     server.send(200, F("application/json"), F("{}")); });
 
@@ -2730,8 +2857,16 @@ void WPalaControl::appRun()
   // clock source
   clockRun();
 
-  // WPalaControl chrono running the stove: stove chrono switched off
-  switchStoveChronoOff();
+  // stove chrono switched off once, after the WPalaControl chrono was chosen, as soon as the stove communication is initialized
+  if (_stoveChronoOffPending && _Pala.isInitialized())
+    switchStoveChronoOff();
+
+  // WPalaControl chrono evaluated every 10 seconds (also when it doesn't run the stove: its state is then "not running")
+  if (millis() - _chronoLastRunMillis >= 10000)
+  {
+    _chronoLastRunMillis = millis();
+    chronoRun();
+  }
 
   // request a publish every uploadPeriod seconds (60 s when Home Automation is disabled)
   const unsigned long publishPeriod = (_ha.protocol == HaProtocol::Mqtt ? _ha.uploadPeriod : 60) * 1000UL;
