@@ -515,6 +515,43 @@
     function updateDirty() {
         const { progs, slots, on } = changes();
         setUnsaved(progs.length + slots.length + (on ? 1 : 0) + wChanges() + (srcPending() ? 1 : 0));
+        saveNote();
+    }
+
+    // Note on what Save & apply does to the stove right away: the Stove chrono turned off when the WPalaControl chrono is
+    // chosen, and the slot or program in progress started (settings, stove switched on) when a chrono that wasn't
+    // running is chosen or switched on during one of its slots or programs. Hidden otherwise (the save bar is enough).
+    // The WPalaControl chrono starting between slots leaves the stove as it is until its next slot (a stove still burning
+    // isn't switched off, even with "switch the stove off between slots"): said too.
+    function saveNote() {
+        const el = $('#srcPend', root);
+        if (!wSaved || !wEdit) return void (el.hidden = true);
+        const wpcNext = (chosenSrc() ?? (wSaved.wpc ? 'wpc' : 'stove')) === 'wpc';
+        const parts = [];
+        if (wpcNext && !wSaved.wpc && saved?.on) parts.push('the Stove chrono is turned off');
+        if (wpcNext && wEdit.on && !(wSaved.wpc && wSaved.on)) {
+            const now = wNow(), slot = now && wEdit.week[now.d].find(x => x.start <= now.m && now.m < x.end);
+            if (slot) { const x = wProg(slot.p); parts.push(`${x.name} starts right away (until ${hmEnd(slot.end)}: ${progSum(x)})`, 'the stove is switched on'); }
+            else if (now && wEdit.gap) {
+                let next = null;
+                for (let i = 0; i < 8 && !next; i++) {
+                    const x = wEdit.week[(now.d + i) % 7].find(x => i > 0 || x.start > now.m);
+                    if (x) next = `${wProg(x.p).name}, ${i === 0 ? 'today' : i === 1 ? 'tomorrow' : DAYS[(now.d + i) % 7]} at ${hm(x.start)}`;
+                }
+                parts.push(next ? `the stove stays as it is until the next slot (${next})` : 'the stove stays as it is (no slot set)');
+            }
+        }
+        const stoveOnNext = srcPending() ? onAfter : edited?.on;
+        if (!wpcNext && stoveOnNext && !(!wSaved.wpc && saved?.on)) {
+            const now = stoveNow();
+            // a program ending after midnight also runs from midnight to its stop on its own day (stove firmware)
+            const inProg = ([start, stop], m) => { const a = minutes(start), b = minutes(stop); return b > a ? a <= m && m < b : b < a && (m >= a || m < b); };
+            const p = now && edited.week[now.wday].find(p => p && inProg(edited.progs[p - 1], now.minutes));
+            if (p) { const [, stop, setp] = edited.progs[p - 1]; parts.push(`P${p} starts right away (until ${stop}: ${setp} °C)`, 'the stove is switched on'); }
+        }
+        el.hidden = !parts.length;
+        // "On Save & apply: a, b and c."
+        el.textContent = parts.length ? 'On Save & apply: ' + (parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' : '') + parts.at(-1) + '.' : '';
     }
 
     $('#chronoBody', root).addEventListener('input', evt => {
@@ -600,6 +637,7 @@
                 if (ts !== null) {
                     stoveClock = { ms: ts, wday: wday - 1, at: Date.now() };
                     if (edited) drawTimelines();
+                    saveNote();
                 }
                 const drift = ts !== null && tm !== null ? Math.round((ts - tm) / 1000) : null;
                 setPillState($('#drift', root), drift === null ? '' : Math.abs(drift) < 30 ? 'ok' : 'warn');
@@ -1019,11 +1057,6 @@
             $('#chronoOn', root).checked = onAfter;
             $('#chronoBody', root).classList.toggle('chrono-off', !onAfter);
         }
-        const pend = srcPending();
-        $('#srcPend', root).hidden = !pend;
-        if (pend) $('#srcPend', root).textContent = wpc
-            ? `Not applied yet: Save & apply uses the WPalaControl chrono (${wEdit.on ? 'on' : 'off'}) and turns the stove chrono off.`
-            : `Not applied yet: Save & apply uses the stove chrono and turns it ${onAfter ? 'on' : 'off'}.`;
         updateDirty();
     }
     $$('input[name=chrsrc]', root).forEach(r => r.addEventListener('change', () => {
@@ -1102,6 +1135,7 @@
     // (not redrawn while dragging or typing)
     function wClock(mow) {
         wStatus = { mow, at: Date.now() };
+        saveNote();
         const typing = root.contains(document.activeElement) && document.activeElement.matches('input[type=text], input[type=time]');
         if (wEdit && !typing && !document.body.classList.contains('wdragging')) wDraw(true);
     }
@@ -1162,7 +1196,7 @@
     else edited = { on: null, progs: Array.from({ length: 6 }, () => ['', '', '']), week: Array.from({ length: 7 }, () => [0, 0, 0]) };
     buildTables();
     load();
-    const nowTimer = setInterval(() => { if (stoveClock && edited) drawTimelines(); }, 60000); // the "now" line moves
+    const nowTimer = setInterval(() => { if (stoveClock && edited) drawTimelines(); saveNote(); }, 60000); // the "now" line moves
     loadClockSource();
     const clockTimer = setInterval(loadClockSource, 30000);
 
