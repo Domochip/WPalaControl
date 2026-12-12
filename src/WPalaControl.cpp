@@ -2223,6 +2223,15 @@ void WPalaControl::switchStoveChronoOff()
 // When the chrono starts running (switched on, saved, time known again, boot), the slot in progress is applied; between slots
 // the stove is left as it is until the next change. Paused while the time is unknown: nothing is switched.
 // reapplyHourly: the slot settings are applied again every hour (manual changes last until then)
+WPalaControl::ChronoState WPalaControl::chronoState()
+{
+  if (_chronoSource != ChronoSource::WPalaControl || !_chrono.enabled)
+    return ChronoState::Off;
+  if (_chronoSlotStart == CHRONO_NOT_RUNNING)
+    return ChronoState::Paused;
+  return _chronoSlotStart < 0 ? ChronoState::Gap : ChronoState::Slot;
+}
+
 void WPalaControl::chronoRun()
 {
   int16_t mow = clockMinuteOfWeek();
@@ -2230,7 +2239,8 @@ void WPalaControl::chronoRun()
   if (_chronoSource == ChronoSource::WPalaControl && _chrono.enabled && _Pala.isInitialized() && !_stoveChronoOffPending && mow >= 0)
     slotStart = _chrono.slotStartAt(mow);
 
-  if (slotStart != _chronoSlotStart)
+  bool slotChanged = slotStart != _chronoSlotStart;
+  if (slotChanged)
   {
     bool wasRunning = _chronoSlotStart != CHRONO_NOT_RUNNING;
     _chronoSlotStart = slotStart;
@@ -2241,15 +2251,22 @@ void WPalaControl::chronoRun()
     }
     else if (slotStart == -1 && wasRunning && _chrono.offBetweenSlots)
       chronoSwitchStove(false);
-
-    JsonDocument status;
-    fillStatusJSON(status);
-    _sse.broadcast(status);
   }
   else if (slotStart >= 0 && _chrono.reapplyHourly && millis() - _chronoLastApplyMillis >= 3600000UL)
   {
     chronoApplyProgram(*_chrono.programOfSlot(slotStart));
     chronoSwitchStove(true);
+  }
+
+  // status sent to the web pages when the slot or the state changes (switched off, or the stove chrono chosen, change the
+  // state without changing the slot)
+  ChronoState state = chronoState();
+  if (slotChanged || state != _chronoLastState)
+  {
+    _chronoLastState = state;
+    JsonDocument status;
+    fillStatusJSON(status);
+    _sse.broadcast(status);
   }
 }
 
@@ -2545,14 +2562,9 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
   // current minute of the week of that clock (Monday 00:00 = 0), -1 unknown: "today" and the time line of the WPalaControl chrono
   json[F("clockmow")] = clockMinuteOfWeek();
 
-  // WPalaControl chrono: off (not running the stove, or off), paused (time unknown, stove communication not initialized),
-  // gap (between slots) or slot (a slot in progress)
-  if (_chronoSource != ChronoSource::WPalaControl || !_chrono.enabled)
-    json[F("chrst")] = F("off");
-  else if (_chronoSlotStart == CHRONO_NOT_RUNNING)
-    json[F("chrst")] = F("paused");
-  else
-    json[F("chrst")] = _chronoSlotStart < 0 ? F("gap") : F("slot");
+  // WPalaControl chrono state (see ChronoState)
+  static const char *const chronoStateNames[] = {"off", "paused", "gap", "slot"};
+  json[F("chrst")] = chronoStateNames[(uint8_t)chronoState()];
 }
 
 //------------------------------------------

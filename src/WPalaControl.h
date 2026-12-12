@@ -76,6 +76,16 @@ private:
   int16_t _chronoSlotStart = CHRONO_NOT_RUNNING;
   unsigned long _chronoLastRunMillis = 0;  // last evaluation (every 10 seconds)
   unsigned long _chronoLastApplyMillis = 0; // last time the slot settings were applied (reapplyHourly)
+  // state shown by the web pages (status "chrst")
+  enum class ChronoState : uint8_t
+  {
+    Off,    // the WPalaControl chrono doesn't run the stove, or is off
+    Paused, // time unknown, stove communication not initialized
+    Gap,    // between slots
+    Slot    // a slot in progress
+  };
+  ChronoState _chronoLastState = ChronoState::Off; // last one sent to the web pages (see chronoRun)
+  ChronoState chronoState();
   void chronoRun();
   void chronoApplyProgram(const WPalaControlChrono::Program &prog);
   bool chronoSwitchStove(bool on);
