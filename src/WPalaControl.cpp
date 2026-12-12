@@ -1687,6 +1687,15 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
       if (cmdSuccess == Palazzetti::CommandResult::OK)
       {
         data["CHRSTATUS"] = CHRSTATUSResult;
+
+        // stove chrono switched on (app, Home Assistant, Chrono page) while the WPalaControl chrono is the one used: both would
+        // switch the stove, so the stove chrono becomes the one used
+        if (CHRSTATUSResult && _chronoSource == ChronoSource::WPalaControl)
+        {
+          _chronoSource = ChronoSource::Stove;
+          saveConfig();
+          LOG_SERIAL_PRINTLN(F("Stove chrono switched on: WPalaControl chrono no longer used"));
+        }
       }
     }
   }
@@ -2192,6 +2201,24 @@ void WPalaControl::clockRun()
 }
 
 //------------------------------------------
+// When the WPalaControl chrono runs the stove (chosen on the Chrono page, configuration restored, boot), the stove chrono
+// is switched off, as both would switch the stove; done once, as soon as the stove communication is initialized
+void WPalaControl::switchStoveChronoOff()
+{
+  if (!_stoveChronoOffPending || !_Pala.isInitialized())
+    return;
+  _stoveChronoOffPending = false;
+
+  Palazzetti::AllStatusData allStatus;
+  if (_Pala.getAllStatus(false, allStatus) != Palazzetti::CommandResult::OK || !allStatus.CHRSTATUS)
+    return;
+
+  JsonDocument json;
+  if (executePalaCmd(F("SET CSST 0"), json, true))
+    LOG_SERIAL_PRINTLN(F("WPalaControl chrono runs the stove: stove chrono switched off"));
+}
+
+//------------------------------------------
 // Compare the stove clock with the local time (NTP must be synchronized, stove communication initialized)
 // and set it through SET TIME only when it drifts more than 60 seconds (or can't be read as a date),
 // so the new stove time is also published (SSE and MQTT)
@@ -2295,6 +2322,9 @@ void WPalaControl::setConfigDefaultValues()
 
   _stoveTimeSync = false;
   _fineSetPoint = false;
+
+  _chronoSource = ChronoSource::Stove;
+  _chrono.setDefaultValues();
 }
 
 //------------------------------------------
@@ -2321,6 +2351,12 @@ bool WPalaControl::parseConfigJSON(JsonVariant json, bool fromWebPage /* = false
   // read here so configurations saved before keep their value until they are saved again
   parseField(json[F("hamhassfsp")], _fineSetPoint);
   parseField(json[F("finesp")], _fineSetPoint);
+
+  // WPalaControl chrono
+  // chrono running the stove (chrsrc, 0: the stove chrono, 1: the WPalaControl chrono), and the WPalaControl chrono settings (chr)
+  parseField(json[F("chrsrc")], _chronoSource);
+  if (!json[F("chr")].isNull() && !_chrono.parseJSON(json[F("chr")]))
+    return false;
 
   return true;
 }
@@ -2358,6 +2394,10 @@ void WPalaControl::fillConfigJSON(JsonVariant json, bool forSaveFile /* = false 
   json[F("tsync")] = _stoveTimeSync;
   json[F("finesp")] = _fineSetPoint;
 
+  // WPalaControl chrono
+  json[F("chrsrc")] = (uint8_t)_chronoSource;
+  _chrono.fillJSON(json[F("chr")].to<JsonObject>());
+
   // web page only: tell if the stove supports 0.2° setpoint (FLUID == 0)
   if (!forSaveFile)
   {
@@ -2387,6 +2427,8 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
 
   static const char *const clockNames[] = {"none", "ntp", "wpalacontrol", "stove"};
   json[F("clocksrc")] = clockNames[(uint8_t)clockSource()];
+  // current minute of the week of that clock (Monday 00:00 = 0), -1 unknown: "today" and the time line of the WPalaControl chrono
+  json[F("clockmow")] = clockMinuteOfWeek();
 }
 
 //------------------------------------------
@@ -2444,6 +2486,9 @@ bool WPalaControl::appInit(bool reInit /* = false */)
 
   // synchronize the stove clock as soon as possible (boot, or the option just enabled)
   _stoveTimeSyncInterval = 0;
+
+  // WPalaControl chrono running the stove: the stove chrono is switched off (boot, configuration saved or restored)
+  _stoveChronoOffPending = _chronoSource == ChronoSource::WPalaControl;
 
   // Start UDP Server
   _udpServer.begin(54549);
@@ -2610,6 +2655,44 @@ void WPalaControl::appInitWebServer(WebServer &server)
         server.send(200, F("application/json"), "");
         { auto client = server.client(); serializeJson(json, client); } });
 
+  // Chrono: {"chrsrc":0|1,"chr":{...}}, both optional: chrono running the stove
+  // (0: the stove chrono, 1: the WPalaControl chrono) and the WPalaControl chrono settings (see WPalaControlChrono::parseJSON, only the keys present are changed);
+  // saved without restarting the application, nothing changed when a value is invalid
+  server.on(F("/chrono"), HTTP_POST, [this, &server]()
+            {
+    SERVER_KEEPALIVE_FALSE()
+    JsonDocument json;
+    if (deserializeJson(json, server.arg(F("plain"))))
+    {
+      server.send(400, F("text/html"), F("Malformed JSON"));
+      return;
+    }
+
+    JsonVariant chrsrc = json[F("chrsrc")], chr = json[F("chr")];
+    if ((!chrsrc.isNull() && (!chrsrc.is<uint8_t>() || chrsrc.as<uint8_t>() > (uint8_t)ChronoSource::WPalaControl)) || (chrsrc.isNull() && chr.isNull()))
+    {
+      server.send(400, F("text/html"), F("Invalid chrono"));
+      return;
+    }
+    WPalaControlChrono before = _chrono;
+    ChronoSource sourceBefore = _chronoSource;
+    if (!chr.isNull() && !_chrono.parseJSON(chr))
+    {
+      server.send(400, F("text/html"), F("Invalid chrono"));
+      return;
+    }
+    parseField(chrsrc, _chronoSource);
+    if (!saveConfig())
+    {
+      _chrono = before;
+      _chronoSource = sourceBefore;
+      server.send(500, F("text/html"), F("Chrono hasn't been saved"));
+      return;
+    }
+    _stoveChronoOffPending = _chronoSource == ChronoSource::WPalaControl;
+
+    server.send(200, F("application/json"), F("{}")); });
+
   // Palazzetti API is used by clients without authentication
   allowAnonymous(F("/cgi-bin/sendmsg.lua"));
 
@@ -2646,6 +2729,9 @@ void WPalaControl::appRun()
 
   // clock source
   clockRun();
+
+  // WPalaControl chrono running the stove: stove chrono switched off
+  switchStoveChronoOff();
 
   // request a publish every uploadPeriod seconds (60 s when Home Automation is disabled)
   const unsigned long publishPeriod = (_ha.protocol == HaProtocol::Mqtt ? _ha.uploadPeriod : 60) * 1000UL;

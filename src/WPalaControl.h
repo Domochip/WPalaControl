@@ -6,6 +6,7 @@
 #include "base/MQTTMan.h"
 #include "base/SSEServer.h"
 #include "base/Application.h"
+#include "WPalaControlChrono.h"
 
 #include <Palazzetti.h>
 #include <WiFiUdp.h>
@@ -57,6 +58,18 @@ private:
   unsigned long _lastAllStatusRefreshMillis = 0;
   bool _stoveTimeSync; // check the stove clock against NTP every hour, set it when it drifts too much
   bool _fineSetPoint;  // 0.2° setpoint steps (SET STPF) on the Overview and in Home Assistant, used only when the stove supports it (FLUID == 0)
+
+  // WPalaControl chrono (weekly schedule run by WPalaControl, see WPalaControlChrono.h)
+  WPalaControlChrono _chrono;
+  // chrono running the stove (configuration "chrsrc")
+  enum class ChronoSource : uint8_t
+  {
+    Stove,       // 0: the stove chrono
+    WPalaControl // 1: the WPalaControl chrono
+  };
+  ChronoSource _chronoSource = ChronoSource::Stove;
+  bool _stoveChronoOffPending = false; // the stove chrono must be switched off, if on, as the WPalaControl chrono runs the stove
+  void switchStoveChronoOff();
 
   bool _needPublish = false;
   unsigned long _lastPublishMillis = 0;
