@@ -512,15 +512,15 @@
 
     // changed programs and day slots, compared to the stove
     function changes() {
-        if (!saved) return { progs: [], slots: [] };
+        if (!saved) return { progs: [], slots: [], on: false };
         const progs = edited.progs.map((p, i) => i).filter(i => edited.progs[i].join() !== saved.progs[i].join());
         const slots = [];
         edited.week.forEach((day, d) => day.forEach((p, s) => { if (p !== saved.week[d][s]) slots.push([d, s, p]); }));
-        return { progs, slots };
+        return { progs, slots, on: edited.on !== null && edited.on !== saved.on };
     }
     function updateDirty() {
-        const { progs, slots } = changes();
-        setUnsaved(progs.length + slots.length + wChanges() + (srcPending() ? 1 : 0));
+        const { progs, slots, on } = changes();
+        setUnsaved(progs.length + slots.length + (on ? 1 : 0) + wChanges() + (srcPending() ? 1 : 0));
     }
 
     $('#chronoBody', root).addEventListener('input', evt => {
@@ -537,12 +537,13 @@
     });
 
     // Save (save bar of the page, like the Settings): one SET CPRD per changed program, then one SET CDAY per changed day slot,
-    // one after the other. Stops at the first refused command (toast), what was saved before stays saved.
+    // then SET CSST when the chrono was switched on or off, one after the other. Stops at the first refused command (toast),
+    // what was saved before stays saved.
     async function save() {
         // WPalaControl chrono (and the choice of the chrono) first, then the stove chrono
         if ((srcPending() || wChanges()) && !await wSave()) return updateDirty();
-        const { progs, slots } = changes();
-        if (!progs.length && !slots.length) return updateDirty();
+        const { progs, slots, on } = changes();
+        if (!progs.length && !slots.length && !on) return updateDirty();
         const invalid = $('#chronoBody', root).querySelector('input:invalid');
         if (invalid) { invalid.reportValidity(); return; }
         for (const i of progs) {
@@ -556,6 +557,13 @@
             if (!r.SUCCESS) return updateDirty();
             saved.week[d][s] = p;
         }
+        if (on) {
+            const r = await stoveCmdAsync('SET CSST ' + (edited.on ? 1 : 0));
+            if (!r.SUCCESS) return updateDirty();
+            saved.on = edited.on = !!r.DATA?.CHRSTATUS;
+            $('#chronoOn', root).checked = saved.on;
+            $('#chronoBody', root).classList.toggle('chrono-off', !saved.on);
+        }
         updateDirty();
         toast('Chrono saved to the stove');
     }
@@ -568,17 +576,13 @@
     // "Turn Chrono on" of the Chrono off note: same as the switch
     $('#turnOn', root).addEventListener('click', () => { const sw = $('#chronoOn', root); sw.checked = true; sw.dispatchEvent(new Event('change')); });
 
-    // Chrono on / off: applied right away
+    // Chrono on / off: a change like the others, applied with Save & apply
     $('#chronoOn', root).addEventListener('change', function () {
         const on = this.checked;
-        if (srcPending()) { onAfter = on; return wShowSource(); } // stove chrono chosen, not saved yet: applied with Save & apply
-        this.disabled = true;
-        stoveCmd('SET CSST ' + (on ? 1 : 0), r => {
-            this.disabled = false;
-            const status = r.SUCCESS ? !!r.DATA?.CHRSTATUS : saved.on;
-            this.checked = saved.on = edited.on = status;
-            $('#chronoBody', root).classList.toggle('chrono-off', !status);
-        });
+        if (srcPending()) { onAfter = on; return wShowSource(); } // stove chrono chosen, not saved yet: on / off sent with the choice
+        edited.on = on;
+        $('#chronoBody', root).classList.toggle('chrono-off', !on);
+        updateDirty();
     });
 
     // -- Clocks -----------------------------------------------------------------------
@@ -1003,10 +1007,10 @@
 
     const chosenSrc = () => $('input[name=chrsrc]:checked', root)?.value;
     const srcPending = () => !!wSaved && !!chosenSrc() && chosenSrc() !== (wSaved.wpc ? 'wpc' : 'stove');
-    // changes to the WPalaControl chrono: programs (1), each day, between slots, manual changes
+    // changes to the WPalaControl chrono: on / off, programs (1), each day, between slots, manual changes
     function wChanges() {
         if (!wSaved || !wEdit) return 0;
-        return (JSON.stringify(wEdit.progs) !== JSON.stringify(wSaved.progs) ? 1 : 0)
+        return (wEdit.on !== wSaved.on ? 1 : 0) + (JSON.stringify(wEdit.progs) !== JSON.stringify(wSaved.progs) ? 1 : 0)
             + wEdit.week.filter((day, d) => JSON.stringify(day) !== JSON.stringify(wSaved.week[d])).length
             + (wEdit.gap !== wSaved.gap ? 1 : 0) + (wEdit.rea !== wSaved.rea ? 1 : 0);
     }
@@ -1046,19 +1050,13 @@
         }));
     }
 
-    // WPalaControl chrono switch: applied right away when it is the chrono in use, with Save & apply otherwise
-    $('#wpcOn', root).addEventListener('change', async function () {
+    // WPalaControl chrono switch: a change like the others, applied with Save & apply
+    $('#wpcOn', root).addEventListener('change', function () {
         wEdit.on = this.checked;
-        if (srcPending()) return wShowSource();
-        this.disabled = true;
-        const ok = await postChrono({ on: this.checked });
-        this.disabled = false;
-        if (ok) { wSaved.on = this.checked; toast(`WPalaControl chrono ${this.checked ? 'on' : 'off'}`); }
-        else wEdit.on = wSaved.on;
         wShowSource();
     });
 
-    // Save & apply of the WPalaControl part: programs, slots, behaviour, and the chrono chosen.
+    // Save & apply of the WPalaControl part: on / off, programs, slots, behaviour, and the chrono chosen.
     // The module turns the stove chrono off when the WPalaControl chrono is chosen; it is turned on or off here otherwise
     async function wSave() {
         const unnamed = $('#wProgs .wpname:invalid', root);
