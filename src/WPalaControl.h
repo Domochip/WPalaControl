@@ -95,7 +95,7 @@ private:
   // after a change of the WPalaControl chrono: the slot in progress is applied again at the next loop ("Save & apply")
   void chronoRestart();
   // switching the stove on or off asked by the engine, retried every 30 seconds until done (stove not answering, Fire Stop
-  // before switching on), for 30 minutes at most; dropped at the next change of slot
+  // before switching on), for 30 minutes at most; dropped at the next change of slot, or when a user switches the stove
   enum class ChronoSwitch : uint8_t
   {
     None,

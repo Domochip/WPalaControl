@@ -1146,9 +1146,13 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
-      // switched off by a user (Overview, Home Assistant, API), not by the chrono or the Timer: the Timer is cancelled
+      // switched off by a user (Overview, Home Assistant, API), not by the chrono or the Timer: the Timer is cancelled, and a
+      // switch of the chrono or the Timer still being tried again is dropped (it would undo this one)
       if (!_chronoSwitching)
+      {
         timerCancel();
+        _chronoSwitchPending = ChronoSwitch::None;
+      }
       data["STATUS"] = statusData.STATUS;
       data["LSTATUS"] = statusData.LSTATUS;
       data["FSTATUS"] = statusData.FSTATUS;
@@ -1164,9 +1168,13 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
-      // switched on by a user (Overview, Home Assistant, API), not by the chrono or the Timer: the Timer is cancelled
+      // switched on by a user (Overview, Home Assistant, API), not by the chrono or the Timer: the Timer is cancelled, and a
+      // switch of the chrono or the Timer still being tried again is dropped (it would undo this one)
       if (!_chronoSwitching)
+      {
         timerCancel();
+        _chronoSwitchPending = ChronoSwitch::None;
+      }
       data["STATUS"] = statusData.STATUS;
       data["LSTATUS"] = statusData.LSTATUS;
       data["FSTATUS"] = statusData.FSTATUS;
