@@ -2632,22 +2632,35 @@ void WPalaControl::chronoApplyProgram(const WPalaControlChrono::Program &prog)
 // tried again by chronoRun when it isn't done
 void WPalaControl::chronoSwitchRequest(ChronoSwitch target)
 {
-  if (_chronoSwitchPending != target)
-    _chronoSwitchSinceMillis = millis(); // new request: its 30 minutes start
+  bool newRequest = _chronoSwitchPending != target;
   _chronoSwitchLastTryMillis = millis();
-  _chronoSwitchPending = chronoSwitchStove(target == ChronoSwitch::On) ? ChronoSwitch::None : target;
+  ChronoSwitchResult result = chronoSwitchStove(target == ChronoSwitch::On);
+  if (result == ChronoSwitchResult::Done)
+  {
+    _chronoSwitchPending = ChronoSwitch::None;
+    return;
+  }
+
+  // new request, or Fire Stop started or ended: its own limit starts (see chronoSwitchRetry)
+  bool fireStop = result == ChronoSwitchResult::FireStop;
+  if (newRequest || fireStop != _chronoSwitchFireStop)
+    _chronoSwitchSinceMillis = millis();
+  _chronoSwitchFireStop = fireStop;
+  _chronoSwitchPending = target;
 }
 
 //------------------------------------------
-// Switch not done yet (see chronoSwitchRequest): tried again every 30 seconds, given up after 30 minutes
+// Switch not done yet (see chronoSwitchRequest): tried again every 30 seconds, given up after 5 minutes (stove not answering,
+// command refused) or 1 hour in Fire Stop
 void WPalaControl::chronoSwitchRetry()
 {
   if (_chronoSwitchPending == ChronoSwitch::None || millis() - _chronoSwitchLastTryMillis < 30000UL)
     return;
 
-  if (millis() - _chronoSwitchSinceMillis >= 1800000UL)
+  if (millis() - _chronoSwitchSinceMillis >= (_chronoSwitchFireStop ? 3600000UL : 300000UL))
   {
-    LOG_SERIAL_PRINTLN(F("WPalaControl chrono: stove not switched, given up after 30 minutes"));
+    LOG_SERIAL_PRINTLN(_chronoSwitchFireStop ? F("WPalaControl chrono: stove not switched on, still in Fire Stop after 1 hour, given up")
+                                             : F("WPalaControl chrono: stove not switched, given up after 5 minutes"));
     _chronoSwitchPending = ChronoSwitch::None;
     return;
   }
@@ -2656,27 +2669,27 @@ void WPalaControl::chronoSwitchRetry()
 }
 
 //------------------------------------------
-// Switch the stove on or off, only when it isn't already. Returns true when there is nothing more to do: switched, already in
-// that state, an alarm (left as it is), or a stove without on / off. Returns false to be tried again: the stove not answering,
-// the command refused, or a stove in Fire Stop (still cooling) to be switched on
-bool WPalaControl::chronoSwitchStove(bool on)
+// Switch the stove on or off, only when it isn't already. Done when there is nothing more to do: switched, already in that
+// state, an alarm (left as it is), or a stove without on / off. Failed: the stove not answering, the command refused.
+// FireStop: a stove in Fire Stop (still cooling) to be switched on
+WPalaControl::ChronoSwitchResult WPalaControl::chronoSwitchStove(bool on)
 {
   Palazzetti::StaticData staticData;
   if (_Pala.getStaticData(staticData) != Palazzetti::CommandResult::OK)
-    return false;
+    return ChronoSwitchResult::Failed;
   if (staticData.STOVETYPE == 7 || staticData.STOVETYPE == 8)
-    return true; // no on / off on this stove
+    return ChronoSwitchResult::Done; // no on / off on this stove
 
   Palazzetti::StatusData status;
   if (_Pala.getStatus(status) != Palazzetti::CommandResult::OK)
-    return false;
+    return ChronoSwitchResult::Failed;
 
   // same rule as the Overview and Home Assistant: on when the status is above 1, except Fire Stop (10)
   bool isOn = status.STATUS > 1 && status.STATUS != 10;
   if (status.STATUS >= 239 || isOn == on)
-    return true;
+    return ChronoSwitchResult::Done;
   if (on && status.STATUS == 10)
-    return false; // switched on once cooled down
+    return ChronoSwitchResult::FireStop; // switched on once cooled down
 
   JsonDocument json;
   _chronoSwitching = true;
@@ -2686,7 +2699,7 @@ bool WPalaControl::chronoSwitchStove(bool on)
     LOG_SERIAL_PRINTLN(on ? F("WPalaControl chrono: stove switched on") : F("WPalaControl chrono: stove switched off"));
   else
     LOG_SERIAL_PRINTLN(on ? F("WPalaControl chrono: stove not switched on, tried again in 30 seconds") : F("WPalaControl chrono: stove not switched off, tried again in 30 seconds"));
-  return done;
+  return done ? ChronoSwitchResult::Done : ChronoSwitchResult::Failed;
 }
 
 //------------------------------------------

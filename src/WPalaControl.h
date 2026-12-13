@@ -94,8 +94,9 @@ private:
   bool chronoEnable(bool enabled);
   // after a change of the WPalaControl chrono: the slot in progress is applied again at the next loop ("Save & apply")
   void chronoRestart();
-  // switching the stove on or off asked by the engine, retried every 30 seconds until done (stove not answering, Fire Stop
-  // before switching on), for 30 minutes at most; dropped at the next change of slot, or when a user switches the stove
+  // switching the stove on or off asked by the engine, retried every 30 seconds until done: for 5 minutes when the stove
+  // doesn't answer or refuses, while the stove is in Fire Stop before switching on (1 hour at most); dropped at the next
+  // change of slot, or when a user switches the stove
   enum class ChronoSwitch : uint8_t
   {
     None,
@@ -103,11 +104,18 @@ private:
     Off
   };
   ChronoSwitch _chronoSwitchPending = ChronoSwitch::None;
-  unsigned long _chronoSwitchSinceMillis = 0;   // when it was asked
+  unsigned long _chronoSwitchSinceMillis = 0;   // when it was asked, or when the reason it isn't done changed
   unsigned long _chronoSwitchLastTryMillis = 0; // last try
+  bool _chronoSwitchFireStop = false;           // waiting for the end of Fire Stop (1 hour limit instead of 5 minutes)
   void chronoSwitchRequest(ChronoSwitch target);
   void chronoSwitchRetry();
-  bool chronoSwitchStove(bool on);
+  enum class ChronoSwitchResult : uint8_t
+  {
+    Done,    // switched, or nothing to do
+    Failed,  // stove not answering, command refused
+    FireStop // Fire Stop before switching on: waits for the stove to cool
+  };
+  ChronoSwitchResult chronoSwitchStove(bool on);
   // true while chronoSwitchStove sends CMD ON / OFF for the WPalaControl chrono or the Timer
   // (avoids cancelling the Timer)
   bool _chronoSwitching = false;
