@@ -926,10 +926,14 @@
         if (wpc || values.CHRSTATUS) showChrono(values.CHRSTATUS); // the dashed line on today's bar
     }
 
-    // Timer running, on the clock whose minute of the day is nowMin: { a, left (minutes), min (minute of the day), time 'HH:MM', today }
+    // Timer running: { a, left (minutes), min (minute of the day), time 'HH:MM', today }; its end comes from the module (tmr.end,
+    // minute of the week of the WPalaControl clock), counted from nowMin (minute of the day) while that clock is unknown
     function timerEnd(nowMin = clockMin()) {
         if (!tmStatus) return null;
-        const left = Math.max(0, Math.ceil((tmStatus.left - (Date.now() - tmStatus.at) / 1000) / 60)), end = nowMin + left;
+        const left = Math.max(0, Math.ceil((tmStatus.left - (Date.now() - tmStatus.at) / 1000) / 60)), day = wpcNow()?.day;
+        if (tmStatus.end >= 0 && day !== undefined)
+            return { a: tmStatus.a, left, min: tmStatus.end % 1440, time: hhmm(tmStatus.end % 1440), today: Math.floor(tmStatus.end / 1440) === day };
+        const end = nowMin + left;
         return { a: tmStatus.a, left, min: end % 1440, time: hhmm(end % 1440), today: end < 1440 };
     }
 

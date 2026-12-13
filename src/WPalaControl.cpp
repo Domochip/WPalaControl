@@ -855,7 +855,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   hassDevice.addEntity(json, F("button"), F("SET_TIME"));
 
   //
-  // Chrono entities (see chronoPublish)
+  // Chrono entities (see mqttPublishWpcl)
   //
 
   // prepare payload for the Current program sensor: program of the slot in progress, "Between slots", "Paused", "Chrono off" or
@@ -887,6 +887,43 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   setValueTemplate(F("CHRONO_ENABLED"));
   // add to the stove device
   hassDevice.addEntity(json, F("switch"), F("CHRONO"));
+
+  //
+  // Timer entities (see mqttPublishWpcl), for stoves with on / off
+  //
+
+  if (!hasOnOff)
+    return;
+
+  // prepare payload for the Timer sensor: "On at 12:30", "Off at 06:30 tomorrow", "No timer"
+  deserializeJson(json, F("{"
+                          "\"default_entity_id\":\"sensor.stove_timer\","
+                          "\"icon\":\"mdi:timer-outline\","
+                          "\"name\":\"Timer\","
+                          "\"object_id\":\"stove_timer\""
+                          "}"));
+  json[F("state_topic")] = getStateTopic(F("WPCL"), F("TIMER"));
+  setValueTemplate(F("TIMER"));
+  // add to the stove device
+  hassDevice.addEntity(json, F("sensor"), F("TIMER"));
+
+  // prepare payload for the Set timer select: "No timer" cancels, "On in 1 h"... starts a Timer (minutes from the option text);
+  // "Other": a Timer set on the Overview with another delay (sends nothing)
+  deserializeJson(json, F("{"
+                          "\"command_template\":\"{% if value == 'No timer' %}SET+TIMC{% elif value != 'Other' %}{% set p = value.split(' ') %}"
+                          "SET+TIMR+{{ 1 if p[0] == 'On' else 0 }}+{{ (p[2] | int) * (60 if p[3] == 'h' else 1) }}{% endif %}\","
+                          "\"command_topic\":\"~/cmd\","
+                          "\"default_entity_id\":\"select.stove_set_timer\","
+                          "\"icon\":\"mdi:timer-edit-outline\","
+                          "\"name\":\"Set timer\","
+                          "\"object_id\":\"stove_set_timer\","
+                          "\"options\":[\"No timer\",\"On in 30 min\",\"On in 1 h\",\"On in 2 h\",\"On in 4 h\",\"On in 8 h\","
+                          "\"Off in 30 min\",\"Off in 1 h\",\"Off in 2 h\",\"Off in 4 h\",\"Off in 8 h\",\"Other\"]"
+                          "}"));
+  json[F("state_topic")] = getStateTopic(F("WPCL"), F("TIMER_SET"));
+  setValueTemplate(F("TIMER_SET"));
+  // add to the stove device
+  hassDevice.addEntity(json, F("select"), F("TIMER_SET"));
 }
 
 bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish /* = false*/)
@@ -1019,8 +1056,10 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
   if (cmdProcessed)
   {
     // if MQTT protocol is enabled then update connected topic to reflect stove connectivity
-    // (not for SET CHRO with the WPalaControl chrono: nothing is sent to the stove)
-    if (_ha.protocol == HaProtocol::Mqtt && !(cmd.startsWith(F("SET CHRO ")) && _chronoSource == ChronoSource::WPalaControl))
+    // (not for the Timer commands and SET CHRO with the WPalaControl chrono: nothing is sent to the stove)
+    bool stoveCmd = !cmd.startsWith(F("SET TIMR")) && cmd != F("SET TIMC") &&
+                    !(cmd.startsWith(F("SET CHRO ")) && _chronoSource == ChronoSource::WPalaControl);
+    if (_ha.protocol == HaProtocol::Mqtt && stoveCmd)
       mqttPublishStoveConnected(cmdSuccess);
 
     // if communication with stove was successful
@@ -1738,7 +1777,7 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
           LOG_SERIAL_PRINTLN(F("Stove chrono switched on: WPalaControl chrono no longer used"));
         }
         // Home Assistant "Chrono" switch and "Current program" sensor
-        chronoPublish();
+        mqttPublishWpcl();
       }
     }
   }
@@ -1758,7 +1797,7 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
         if (cmdSuccess == Palazzetti::CommandResult::OK)
         {
           data["CHRSTATUS"] = CHRSTATUSResult;
-          chronoPublish();
+          mqttPublishWpcl();
         }
       }
       // the WPalaControl chrono publishes its change of state (see chronoRestart and chronoRun)
@@ -1767,6 +1806,29 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
       else
         info["MSG"] = F("Chrono hasn't been saved");
     }
+  }
+  else if (cmd.startsWith(F("SET TIMR ")))
+  {
+    // Timer started (not sent to the stove): switches the stove off (0) or on (1) after the minutes given (1..1440)
+    cmdProcessed = true;
+
+    if (requireParams(2, 1440) && paramInRange(0, 1))
+    {
+      if (!cmdParams[1])
+        info["MSG"] = F("Incorrect Parameter Value : 0");
+      else
+      {
+        timerStart(cmdParams[0] ? ChronoSwitch::On : ChronoSwitch::Off, cmdParams[1]);
+        cmdSuccess = Palazzetti::CommandResult::OK;
+      }
+    }
+  }
+  else if (cmd == F("SET TIMC"))
+  {
+    // Timer cancelled
+    cmdProcessed = true;
+    timerCancel();
+    cmdSuccess = Palazzetti::CommandResult::OK;
   }
   else if (cmd.startsWith(F("SET CSTH ")))
   {
@@ -2217,7 +2279,7 @@ void WPalaControl::publishTick()
   }
 
   // WPalaControl chrono state (the stove chrono isn't read when the stove didn't answer: one more timeout)
-  if (!chronoPublish(stoveAnswered))
+  if (!mqttPublishWpcl(stoveAnswered))
     _haSendFailed = true;
 
   // session result, for the status
@@ -2243,8 +2305,8 @@ WPalaControl::ClockSource WPalaControl::clockSource()
 }
 
 //------------------------------------------
-// Current minute of the week (Monday 00:00 = 0), read from the current clock, -1 when the time is unknown
-int16_t WPalaControl::clockMinuteOfWeek()
+// Current second of the week (Monday 00:00:00 = 0), read from the current clock, -1 when the time is unknown
+int32_t WPalaControl::clockSecondOfWeek()
 {
   switch (clockSource())
   {
@@ -2254,13 +2316,21 @@ int16_t WPalaControl::clockMinuteOfWeek()
     time_t now = time(nullptr);
     struct tm tmInfo;
     localtime_r(&now, &tmInfo);
-    return ((tmInfo.tm_wday + 6) % 7) * 1440 + tmInfo.tm_hour * 60 + tmInfo.tm_min;
+    return ((tmInfo.tm_wday + 6) % 7) * 86400L + tmInfo.tm_hour * 3600L + tmInfo.tm_min * 60 + tmInfo.tm_sec;
   }
   case ClockSource::Stove:
-    return ((_stoveClockSecond + (millis() - _stoveClockReadMillis) / 1000) / 60) % 10080;
+    return (_stoveClockSecond + (millis() - _stoveClockReadMillis) / 1000) % 604800L;
   default:
     return -1;
   }
+}
+
+//------------------------------------------
+// Current minute of the week (Monday 00:00 = 0), -1 when the time is unknown
+int16_t WPalaControl::clockMinuteOfWeek()
+{
+  int32_t sow = clockSecondOfWeek();
+  return sow < 0 ? -1 : sow / 60;
 }
 
 //------------------------------------------
@@ -2348,20 +2418,22 @@ void WPalaControl::chronoRun()
     JsonDocument status;
     fillStatusJSON(status);
     _sse.broadcast(status);
-    chronoPublish();
+    mqttPublishWpcl();
   }
 }
 
 //------------------------------------------
-// Publish the WPalaControl chrono state (category WPCL: values of WPalaControl, not a Palazzetti category; Home Assistant
-// "Current program" sensor and "Chrono" switch):
+// Publish the chrono and Timer state (category WPCL: values of WPalaControl, not a Palazzetti category, all in each message;
+// Home Assistant "Current program", "Chrono", "Timer" and "Set timer"):
 //   CHRONO_PROGRAM: program of the slot in progress, "Between slots", "Paused" ("Paused: no time" while the time is unknown),
 //                   "Chrono off", or "Stove chrono" when the stove chrono is used
 //   CHRONO_ENABLED: the chrono in use (stove or WPalaControl) on (1) or off (0), Home Assistant "Chrono" switch; the
 //                   stove chrono is read from the stove (readStove), not published when it isn't read or the stove doesn't answer
+//   TIMER: "On at 12:30", "Off at 06:30 tomorrow" ("On in 45 min" while the time is unknown), "No timer"
+//   TIMER_SET: option of the Home Assistant "Set timer" select: "No timer", "On in 1 h"... ("Other" for another delay)
 // (keys at most 14 characters: the topic buffer of mqttPublishData fits "/WPCL/CHRONO_PROGRAM")
 // Returns false when MQTT is used and the publish failed
-bool WPalaControl::chronoPublish(bool readStove /* = true */)
+bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
 {
   if (_ha.protocol != HaProtocol::Mqtt)
     return true;
@@ -2397,6 +2469,37 @@ bool WPalaControl::chronoPublish(bool readStove /* = true */)
     break;
   }
 
+  if (_timerAction == ChronoSwitch::None)
+    data[F("TIMER")] = F("No timer");
+  else
+  {
+    const char *action = _timerAction == ChronoSwitch::On ? "On" : "Off";
+    int16_t end = timerEndMinuteOfWeek(), now = clockMinuteOfWeek();
+    char text[24];
+    if (end < 0)
+    {
+      unsigned long elapsed = millis() - _timerStartMillis;
+      snprintf_P(text, sizeof(text), PSTR("%s in %lu min"), action, elapsed >= _timerDurationMillis ? 0 : (_timerDurationMillis - elapsed + 59999) / 60000);
+    }
+    else
+      snprintf_P(text, sizeof(text), PSTR("%s at %02u:%02u%s"), action, end % 1440 / 60, end % 60, end / 1440 != now / 1440 ? " tomorrow" : "");
+    data[F("TIMER")] = text;
+  }
+
+  // option of the "Set timer" select matching the Timer (its whole delay: 30 min, 1, 2, 4 or 8 h)
+  uint16_t minutes = _timerDurationMillis / 60000;
+  if (_timerAction == ChronoSwitch::None)
+    data[F("TIMER_SET")] = F("No timer");
+  else if (minutes != 30 && minutes != 60 && minutes != 120 && minutes != 240 && minutes != 480)
+    data[F("TIMER_SET")] = F("Other");
+  else
+  {
+    char option[16];
+    snprintf_P(option, sizeof(option), minutes < 60 ? PSTR("%s in %u min") : PSTR("%s in %u h"), _timerAction == ChronoSwitch::On ? "On" : "Off",
+               minutes < 60 ? minutes : minutes / 60);
+    data[F("TIMER_SET")] = option;
+  }
+
   return mqttPublishData(F("WPCL"), json);
 }
 
@@ -2423,7 +2526,7 @@ void WPalaControl::chronoRestart()
   _chronoLastRunMillis = millis() - 10000; // evaluated at the next loop
   // the engine publishes its changes of state; staying Off ("Chrono off", "Stove chrono", stove chrono on or off) is published here
   if (chronoState() == ChronoState::Off && _chronoLastState == ChronoState::Off)
-    chronoPublish();
+    mqttPublishWpcl();
 }
 
 //------------------------------------------
@@ -2547,6 +2650,17 @@ bool WPalaControl::chronoSwitchStove(bool on)
 }
 
 //------------------------------------------
+// Timer set (replaces the one running): the stove switched on or off after that many minutes
+void WPalaControl::timerStart(ChronoSwitch action, uint16_t minutes)
+{
+  _timerAction = action;
+  _timerStartMillis = millis();
+  _timerDurationMillis = minutes * 60000UL;
+  LOG_SERIAL_PRINTF_P(PSTR("Timer: stove %s in %u min\n"), action == ChronoSwitch::On ? "on" : "off", minutes);
+  timerChanged();
+}
+
+//------------------------------------------
 // Timer ended: the stove is switched through the engine (tried again until done, see chronoSwitchRequest)
 void WPalaControl::timerRun()
 {
@@ -2557,10 +2671,7 @@ void WPalaControl::timerRun()
   _timerAction = ChronoSwitch::None;
   LOG_SERIAL_PRINTLN(action == ChronoSwitch::On ? F("Timer: switching the stove on") : F("Timer: switching the stove off"));
   chronoSwitchRequest(action);
-
-  JsonDocument status;
-  fillStatusJSON(status);
-  _sse.broadcast(status);
+  timerChanged();
 }
 
 //------------------------------------------
@@ -2571,10 +2682,30 @@ void WPalaControl::timerCancel()
 
   _timerAction = ChronoSwitch::None;
   LOG_SERIAL_PRINTLN(F("Timer cancelled"));
+  timerChanged();
+}
 
+//------------------------------------------
+// Timer set, ended or cancelled: sent to the web pages and published (Home Assistant "Timer" sensor)
+void WPalaControl::timerChanged()
+{
   JsonDocument status;
   fillStatusJSON(status);
   _sse.broadcast(status);
+  mqttPublishWpcl();
+}
+
+//------------------------------------------
+// When the running Timer ends, as a minute of the week of the current clock (from seconds: the same minute at every call),
+// -1 when the time is unknown or no Timer runs
+int16_t WPalaControl::timerEndMinuteOfWeek()
+{
+  int32_t sow = clockSecondOfWeek();
+  if (_timerAction == ChronoSwitch::None || sow < 0)
+    return -1;
+  unsigned long elapsed = millis() - _timerStartMillis;
+  unsigned long left = elapsed >= _timerDurationMillis ? 0 : (_timerDurationMillis - elapsed) / 1000;
+  return ((sow + left) / 60) % 10080;
 }
 
 //------------------------------------------
@@ -2793,13 +2924,14 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
   static const char *const chronoStateNames[] = {"off", "paused", "gap", "slot"};
   json[F("chrst")] = chronoStateNames[(uint8_t)chronoState()];
 
-  // Timer: {"a": "on" | "off", "left": seconds} while it runs, null otherwise
+  // Timer: {"a": "on" | "off", "left": seconds, "end": minute of the week it ends (-1 time unknown)} while it runs, null otherwise
   if (_timerAction != ChronoSwitch::None)
   {
     JsonObject tmr = json[F("tmr")].to<JsonObject>();
     tmr[F("a")] = _timerAction == ChronoSwitch::On ? F("on") : F("off");
     unsigned long elapsed = millis() - _timerStartMillis;
     tmr[F("left")] = elapsed >= _timerDurationMillis ? 0 : (_timerDurationMillis - elapsed + 999) / 1000;
+    tmr[F("end")] = timerEndMinuteOfWeek();
   }
   else
     json[F("tmr")] = nullptr;
@@ -3070,7 +3202,7 @@ void WPalaControl::appInitWebServer(WebServer &server)
     server.send(200, F("application/json"), F("{}")); });
 
   // Timer: {"action":"on"|"off","minutes":1..1440} switches the stove once after that delay (replaces the one running),
-  // {"cancel":true} cancels it; answers the status (see fillStatusJSON, "tmr"), also sent to the web pages
+  // {"cancel":true} cancels it; answers the status (see fillStatusJSON, "tmr")
   server.on(F("/timer"), HTTP_POST, [this, &server]()
             {
     SERVER_KEEPALIVE_FALSE()
@@ -3093,15 +3225,11 @@ void WPalaControl::appInitWebServer(WebServer &server)
         server.send(400, F("text/html"), F("Invalid timer"));
         return;
       }
-      _timerAction = on ? ChronoSwitch::On : ChronoSwitch::Off;
-      _timerStartMillis = millis();
-      _timerDurationMillis = minutes * 60000UL;
-      LOG_SERIAL_PRINTF_P(PSTR("Timer: stove %s in %u min\n"), action, minutes);
+      timerStart(on ? ChronoSwitch::On : ChronoSwitch::Off, minutes);
     }
 
     json.clear();
     fillStatusJSON(json);
-    _sse.broadcast(json);
     server.setContentLength(measureJson(json));
     server.send(200, F("application/json"), "");
     { auto client = server.client(); serializeJson(json, client); } });

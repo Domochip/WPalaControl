@@ -88,7 +88,7 @@ private:
   ChronoState chronoState();
   void chronoRun();
   void chronoApplyProgram(const WPalaControlChrono::Program &prog);
-  bool chronoPublish(bool readStove = true);
+  bool mqttPublishWpcl(bool readStove = true);
   // the WPalaControl chrono switched on or off (Home Assistant), saved; false when it couldn't be saved
   bool chronoEnable(bool enabled);
   // after a change of the WPalaControl chrono: the slot in progress is applied again at the next loop ("Save & apply")
@@ -116,8 +116,11 @@ private:
   ChronoSwitch _timerAction = ChronoSwitch::None; // None: no Timer
   unsigned long _timerStartMillis = 0;
   unsigned long _timerDurationMillis = 0;
+  void timerStart(ChronoSwitch action, uint16_t minutes);
   void timerRun();
   void timerCancel();
+  void timerChanged();
+  int16_t timerEndMinuteOfWeek();
 
   bool _needPublish = false;
   unsigned long _lastPublishMillis = 0;
@@ -142,6 +145,7 @@ private:
 
   void broadcastMqttStatus();
   ClockSource clockSource();
+  int32_t clockSecondOfWeek();
   int16_t clockMinuteOfWeek();
   void clockRun();
   void mqttConnectedCallback(bool firstConnection);
