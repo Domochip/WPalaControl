@@ -853,6 +853,40 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
                           "}"));
   // add to the stove device
   hassDevice.addEntity(json, F("button"), F("SET_TIME"));
+
+  //
+  // Chrono entities (see chronoPublish)
+  //
+
+  // prepare payload for the Current program sensor: program of the slot in progress, "Between slots", "Paused", "Chrono off" or
+  // "Stove chrono"
+  deserializeJson(json, F("{"
+                          "\"default_entity_id\":\"sensor.stove_current_program\","
+                          "\"icon\":\"mdi:calendar-clock\","
+                          "\"name\":\"Current program\","
+                          "\"object_id\":\"stove_current_program\""
+                          "}"));
+  json[F("state_topic")] = getStateTopic(F("WPCL"), F("CHRONO_PROGRAM"));
+  setValueTemplate(F("CHRONO_PROGRAM"));
+  // add to the stove device
+  hassDevice.addEntity(json, F("sensor"), F("CurrentProgram"));
+
+  // prepare payload for the Chrono switch: chrono in use (stove or WPalaControl) on or off
+  deserializeJson(json, F("{"
+                          "\"command_topic\":\"~/cmd\","
+                          "\"default_entity_id\":\"switch.stove_chrono\","
+                          "\"icon\":\"mdi:calendar-clock\","
+                          "\"name\":\"Chrono\","
+                          "\"object_id\":\"stove_chrono\","
+                          "\"payload_off\":\"SET+CHRO+0\","
+                          "\"payload_on\":\"SET+CHRO+1\","
+                          "\"state_off\":\"0\","
+                          "\"state_on\":\"1\""
+                          "}"));
+  json[F("state_topic")] = getStateTopic(F("WPCL"), F("CHRONO_ENABLED"));
+  setValueTemplate(F("CHRONO_ENABLED"));
+  // add to the stove device
+  hassDevice.addEntity(json, F("switch"), F("CHRONO"));
 }
 
 bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish /* = false*/)
@@ -985,7 +1019,8 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
   if (cmdProcessed)
   {
     // if MQTT protocol is enabled then update connected topic to reflect stove connectivity
-    if (_ha.protocol == HaProtocol::Mqtt)
+    // (not for SET CHRO with the WPalaControl chrono: nothing is sent to the stove)
+    if (_ha.protocol == HaProtocol::Mqtt && !(cmd.startsWith(F("SET CHRO ")) && _chronoSource == ChronoSource::WPalaControl))
       mqttPublishStoveConnected(cmdSuccess);
 
     // if communication with stove was successful
@@ -1696,7 +1731,35 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
           saveConfig();
           LOG_SERIAL_PRINTLN(F("Stove chrono switched on: WPalaControl chrono no longer used"));
         }
+        // Home Assistant "Chrono" switch and "Current program" sensor
+        chronoPublish();
       }
+    }
+  }
+  else if (cmd.startsWith(F("SET CHRO ")))
+  {
+    // chrono in use switched off (0) or on (1): the stove chrono (as SET CSST) or the WPalaControl chrono (saved, not sent to
+    // the stove, see executePalaCmd)
+    cmdProcessed = true;
+
+    if (requireParams(1, 1))
+    {
+      if (_chronoSource == ChronoSource::Stove)
+      {
+        palaCategory = F("CHRD");
+        uint8_t CHRSTATUSResult;
+        cmdSuccess = _Pala.setChronoStatus(cmdParams[0], &CHRSTATUSResult);
+        if (cmdSuccess == Palazzetti::CommandResult::OK)
+        {
+          data["CHRSTATUS"] = CHRSTATUSResult;
+          chronoPublish();
+        }
+      }
+      // the WPalaControl chrono publishes its change of state (see chronoRestart and chronoRun)
+      else if (chronoEnable(cmdParams[0]))
+        cmdSuccess = Palazzetti::CommandResult::OK;
+      else
+        info["MSG"] = F("Chrono hasn't been saved");
     }
   }
   else if (cmd.startsWith(F("SET CSTH ")))
@@ -2135,13 +2198,21 @@ void WPalaControl::publishTick()
   _haSendFailed = false;
 
   // execute commands
+  bool stoveAnswered = true;
   for (const __FlashStringHelper *cmd : cmdList)
   {
     JsonDocument json;
     // execute command with publish flag to true
     if (!executePalaCmd(cmd, json, true))
+    {
+      stoveAnswered = false;
       break;
+    }
   }
+
+  // WPalaControl chrono state (the stove chrono isn't read when the stove didn't answer: one more timeout)
+  if (!chronoPublish(stoveAnswered))
+    _haSendFailed = true;
 
   // session result, for the status
   _haSendResult = _haSendFailed ? 0 : 1;
@@ -2271,7 +2342,82 @@ void WPalaControl::chronoRun()
     JsonDocument status;
     fillStatusJSON(status);
     _sse.broadcast(status);
+    chronoPublish();
   }
+}
+
+//------------------------------------------
+// Publish the WPalaControl chrono state (category WPCL: values of WPalaControl, not a Palazzetti category; Home Assistant
+// "Current program" sensor and "Chrono" switch):
+//   CHRONO_PROGRAM: program of the slot in progress, "Between slots", "Paused" ("Paused: no time" while the time is unknown),
+//                   "Chrono off", or "Stove chrono" when the stove chrono is used
+//   CHRONO_ENABLED: the chrono in use (stove or WPalaControl) on (1) or off (0), Home Assistant "Chrono" switch; the
+//                   stove chrono is read from the stove (readStove), not published when it isn't read or the stove doesn't answer
+// (keys at most 14 characters: the topic buffer of mqttPublishData fits "/WPCL/CHRONO_PROGRAM")
+// Returns false when MQTT is used and the publish failed
+bool WPalaControl::chronoPublish(bool readStove /* = true */)
+{
+  if (_ha.protocol != HaProtocol::Mqtt)
+    return true;
+
+  JsonDocument json;
+  JsonObject data = json["DATA"].to<JsonObject>();
+  const WPalaControlChrono::Program *prog;
+
+  if (_chronoSource == ChronoSource::WPalaControl)
+    data[F("CHRONO_ENABLED")] = _chrono.enabled ? 1 : 0;
+  else if (readStove)
+  {
+    uint16_t chronoStatus; // bit 0: stove chrono on (see Palazzetti::setChronoStatus)
+    if (_Pala.readData(0x207e, true, &chronoStatus) == Palazzetti::CommandResult::OK)
+      data[F("CHRONO_ENABLED")] = chronoStatus & 1;
+  }
+
+  switch (chronoState())
+  {
+  case ChronoState::Off:
+    data[F("CHRONO_PROGRAM")] = _chronoSource == ChronoSource::Stove ? F("Stove chrono") : F("Chrono off");
+    break;
+  case ChronoState::Paused:
+    data[F("CHRONO_PROGRAM")] = clockSource() == ClockSource::None ? F("Paused: no time") : F("Paused");
+    break;
+  case ChronoState::Gap:
+    data[F("CHRONO_PROGRAM")] = F("Between slots");
+    break;
+  case ChronoState::Slot: // program always found (_chronoSlotStart is reset when the chrono changes), checked anyway
+    prog = _chrono.programOfSlot(_chronoSlotStart);
+    if (prog)
+      data[F("CHRONO_PROGRAM")] = prog->name;
+    break;
+  }
+
+  return mqttPublishData(F("WPCL"), json);
+}
+
+//------------------------------------------
+bool WPalaControl::chronoEnable(bool enabled)
+{
+  if (_chrono.enabled == enabled)
+    return true;
+
+  _chrono.enabled = enabled;
+  if (!saveConfig())
+  {
+    _chrono.enabled = !enabled;
+    return false;
+  }
+  chronoRestart();
+  return true;
+}
+
+//------------------------------------------
+void WPalaControl::chronoRestart()
+{
+  _chronoSlotStart = CHRONO_NOT_RUNNING;
+  _chronoLastRunMillis = millis() - 10000; // evaluated at the next loop
+  // the engine publishes its changes of state; staying Off ("Chrono off", "Stove chrono", stove chrono on or off) is published here
+  if (chronoState() == ChronoState::Off && _chronoLastState == ChronoState::Off)
+    chronoPublish();
 }
 
 //------------------------------------------
@@ -2869,8 +3015,7 @@ void WPalaControl::appInitWebServer(WebServer &server)
     }
     _stoveChronoOffPending = _chronoSource == ChronoSource::WPalaControl;
     // "Save & apply": the slot in progress is applied again with the saved settings
-    _chronoSlotStart = CHRONO_NOT_RUNNING;
-    _chronoLastRunMillis = millis() - 10000; // evaluated at the next loop
+    chronoRestart();
 
     server.send(200, F("application/json"), F("{}")); });
 
