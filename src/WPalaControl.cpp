@@ -51,6 +51,10 @@ void WPalaControl::mqttMessageCallback(char *topic, uint8_t *payload, unsigned i
   const size_t baseTopicLen = strlen(baseTopic);
   if (strncmp(topic, baseTopic, baseTopicLen) == 0 && strcmp_P(topic + baseTopicLen, PSTR("/cmd")) == 0)
   {
+    // empty message: nothing to do (the topic emptied at the first connection, Home Assistant "Set timer" set to "Other")
+    if (!length)
+      return;
+
     String cmd;
     JsonDocument json;
 
@@ -2471,7 +2475,8 @@ void WPalaControl::chronoRun()
 //   CHRONO_PROGRAM: program of the slot in progress, "Between slots", "Paused" ("Paused: no time" while the time is unknown),
 //                   "Chrono off", or "Stove chrono" when the stove chrono is used
 //   CHRONO_ENABLED: the chrono in use (stove or WPalaControl) on (1) or off (0), Home Assistant "Chrono" switch; the
-//                   stove chrono is read from the stove (readStove), not published when it isn't read or the stove doesn't answer
+//                   stove chrono is read from the stove (readStove, and only while the stove answered its last command: no
+//                   timeout for every Timer or chrono change while it doesn't), not published when it isn't read
 //   TIMER: "On at 12:30", "Off at 06:30 tomorrow" ("On in 45 min" while the time is unknown), "No timer"
 //   TIMER_SET: option of the Home Assistant "Set timer" select: "No timer", "On in 1 h"... ("Other" for another delay)
 // (keys at most 14 characters: the topic buffer of mqttPublishData fits "/WPCL/CHRONO_PROGRAM")
@@ -2487,7 +2492,7 @@ bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
 
   if (_chronoSource == ChronoSource::WPalaControl)
     data[F("CHRONO_ENABLED")] = _chrono.enabled ? 1 : 0;
-  else if (readStove)
+  else if (readStove && _stoveConnected)
   {
     uint16_t chronoStatus; // bit 0: stove chrono on (see Palazzetti::setChronoStatus)
     if (_Pala.readData(0x207e, true, &chronoStatus) == Palazzetti::CommandResult::OK)
@@ -2901,7 +2906,13 @@ bool WPalaControl::parseConfigJSON(JsonVariant json, bool fromWebPage /* = false
 
   // WPalaControl chrono
   // chrono running the stove (chrsrc, 0: the stove chrono, 1: the WPalaControl chrono), and the WPalaControl chrono settings (chr)
-  parseField(json[F("chrsrc")], _chronoSource);
+  JsonVariant chrsrc = json[F("chrsrc")];
+  if (!chrsrc.isNull())
+  {
+    if (!chrsrc.is<uint8_t>() || chrsrc.as<uint8_t>() > (uint8_t)ChronoSource::WPalaControl)
+      return false;
+    _chronoSource = (ChronoSource)chrsrc.as<uint8_t>();
+  }
   if (!json[F("chr")].isNull() && !_chrono.parseJSON(json[F("chr")]))
     return false;
 
