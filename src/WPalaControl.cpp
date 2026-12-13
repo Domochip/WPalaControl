@@ -2369,18 +2369,30 @@ void WPalaControl::clockRun()
 
 //------------------------------------------
 // When the WPalaControl chrono runs the stove (chosen on the Chrono page, configuration restored, boot), the stove chrono
-// is switched off, as both would switch the stove.
+// is switched off, as both would switch the stove. Tried again every 30 seconds while the stove doesn't answer or refuses
+// (the WPalaControl chrono stays paused until then); dropped when the stove chrono is chosen again.
 void WPalaControl::switchStoveChronoOff()
 {
-  _stoveChronoOffPending = false;
+  _stoveChronoOffLastTryMillis = millis();
 
-  Palazzetti::AllStatusData allStatus;
-  if (_Pala.getAllStatus(false, allStatus) != Palazzetti::CommandResult::OK || !allStatus.CHRSTATUS)
+  if (_chronoSource != ChronoSource::WPalaControl)
+  {
+    _stoveChronoOffPending = false;
+    return;
+  }
+
+  uint16_t chronoStatus; // bit 0: stove chrono on (see Palazzetti::setChronoStatus)
+  if (_Pala.readData(0x207e, true, &chronoStatus) != Palazzetti::CommandResult::OK)
     return;
 
   JsonDocument json;
-  if (executePalaCmd(F("SET CSST 0"), json, true))
+  if (!(chronoStatus & 1))
+    _stoveChronoOffPending = false;
+  else if (executePalaCmd(F("SET CSST 0"), json, true))
+  {
+    _stoveChronoOffPending = false;
     LOG_SERIAL_PRINTLN(F("WPalaControl chrono runs the stove: stove chrono switched off"));
+  }
 }
 
 //------------------------------------------
@@ -3015,6 +3027,7 @@ bool WPalaControl::appInit(bool reInit /* = false */)
 
   // WPalaControl chrono running the stove: the stove chrono is switched off (boot, configuration saved or restored)
   _stoveChronoOffPending = _chronoSource == ChronoSource::WPalaControl;
+  _stoveChronoOffLastTryMillis = millis() - 30000UL; // tried at once
 
   // Start UDP Server
   _udpServer.begin(54549);
@@ -3216,6 +3229,7 @@ void WPalaControl::appInitWebServer(WebServer &server)
       return;
     }
     _stoveChronoOffPending = _chronoSource == ChronoSource::WPalaControl;
+    _stoveChronoOffLastTryMillis = millis() - 30000UL; // tried at once
     // "Save & apply": the slot in progress is applied again with the saved settings
     chronoRestart();
 
@@ -3291,8 +3305,9 @@ void WPalaControl::appRun()
   // clock source
   clockRun();
 
-  // stove chrono switched off once, after the WPalaControl chrono was chosen, as soon as the stove communication is initialized
-  if (_stoveChronoOffPending && _Pala.isInitialized())
+  // stove chrono switched off after the WPalaControl chrono was chosen, as soon as the stove communication is initialized
+  // (tried again every 30 seconds until done)
+  if (_stoveChronoOffPending && _Pala.isInitialized() && millis() - _stoveChronoOffLastTryMillis >= 30000UL)
     switchStoveChronoOff();
 
   // Timer
