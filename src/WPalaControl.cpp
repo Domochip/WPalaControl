@@ -158,6 +158,24 @@ bool WPalaControl::mqttPublishData(const __FlashStringHelper *palaCategory, cons
   return res;
 }
 
+// Home Assistant entities of the WPalaControl device
+void WPalaControl::mqttAddHassEntities(HassDevice &hassDevice)
+{
+  // Time source sensor: where the WPalaControl time comes from (clocksrc of the status, see clockSource)
+  JsonDocument json;
+  deserializeJson(json, F("{"
+                          "\"default_entity_id\":\"sensor." CUSTOM_APP_MODEL "_time_source\","
+                          "\"entity_category\":\"diagnostic\","
+                          "\"icon\":\"mdi:clock-check-outline\","
+                          "\"name\":\"Time source\","
+                          "\"object_id\":\"" CUSTOM_APP_MODEL "_time_source\","
+                          "\"state_topic\":\"~/App\","
+                          "\"value_template\":\"{{ {'ntp':'Network time','wpalacontrol':'WPalaControl clock','stove':'Stove clock','none':'Unknown'}"
+                          ".get(value_json.clocksrc, value_json.clocksrc) }}\""
+                          "}"));
+  hassDevice.addEntity(json, F("sensor"), F("TimeSource"));
+}
+
 bool WPalaControl::mqttPublishHassDiscovery()
 {
   // ---------- Main Device (Core, WiFi and MQTT entities) ----------
@@ -2334,7 +2352,7 @@ int16_t WPalaControl::clockMinuteOfWeek()
 }
 
 //------------------------------------------
-// A change of clock source is sent to the web pages
+// A change of clock source is sent to the web pages and published (Home Assistant "Time source")
 void WPalaControl::clockRun()
 {
   ClockSource source = clockSource();
@@ -2345,6 +2363,8 @@ void WPalaControl::clockRun()
   JsonDocument status;
   fillStatusJSON(status);
   _sse.broadcast(status);
+  if (_ha.protocol == HaProtocol::Mqtt && _mqttMan.connected())
+    mqttPublishAllStatus(_mqttMan);
 }
 
 //------------------------------------------

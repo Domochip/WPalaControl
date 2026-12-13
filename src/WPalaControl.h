@@ -154,6 +154,7 @@ private:
   void mqttPublishStoveConnected(Palazzetti::CommandResult cmdResult);
   bool mqttPublishData(const __FlashStringHelper *palaCategory, const JsonDocument &jsonDoc);
   bool mqttPublishHassDiscovery();
+  void mqttAddHassEntities(HassDevice &hassDevice) override;
   void mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazzetti::StaticData &staticData, const Palazzetti::AllStatusData &allStatusData);
 
   bool executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish = false);
