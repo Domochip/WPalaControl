@@ -107,6 +107,17 @@ private:
   void chronoSwitchRequest(ChronoSwitch target);
   void chronoSwitchRetry();
   bool chronoSwitchStove(bool on);
+  // true while chronoSwitchStove sends CMD ON / OFF for the WPalaControl chrono or the Timer
+  // (avoids cancelling the Timer)
+  bool _chronoSwitching = false;
+
+  // Timer: switches the stove on or off once, after a delay (Overview), counted from when it was set (no clock needed, lost on
+  // restart); switched through the engine (same retries); independent of the chronos, which keep acting at their own times
+  ChronoSwitch _timerAction = ChronoSwitch::None; // None: no Timer
+  unsigned long _timerStartMillis = 0;
+  unsigned long _timerDurationMillis = 0;
+  void timerRun();
+  void timerCancel();
 
   bool _needPublish = false;
   unsigned long _lastPublishMillis = 0;

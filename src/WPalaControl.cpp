@@ -1089,6 +1089,9 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
+      // switched off by a user (Overview, Home Assistant, API), not by the chrono or the Timer: the Timer is cancelled
+      if (!_chronoSwitching)
+        timerCancel();
       data["STATUS"] = statusData.STATUS;
       data["LSTATUS"] = statusData.LSTATUS;
       data["FSTATUS"] = statusData.FSTATUS;
@@ -1104,6 +1107,9 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
+      // switched on by a user (Overview, Home Assistant, API), not by the chrono or the Timer: the Timer is cancelled
+      if (!_chronoSwitching)
+        timerCancel();
       data["STATUS"] = statusData.STATUS;
       data["LSTATUS"] = statusData.LSTATUS;
       data["FSTATUS"] = statusData.FSTATUS;
@@ -2530,12 +2536,45 @@ bool WPalaControl::chronoSwitchStove(bool on)
     return false; // switched on once cooled down
 
   JsonDocument json;
+  _chronoSwitching = true;
   bool done = executePalaCmd(on ? F("CMD ON") : F("CMD OFF"), json, true);
+  _chronoSwitching = false;
   if (done)
     LOG_SERIAL_PRINTLN(on ? F("WPalaControl chrono: stove switched on") : F("WPalaControl chrono: stove switched off"));
   else
     LOG_SERIAL_PRINTLN(on ? F("WPalaControl chrono: stove not switched on, tried again in 30 seconds") : F("WPalaControl chrono: stove not switched off, tried again in 30 seconds"));
   return done;
+}
+
+//------------------------------------------
+// Timer ended: the stove is switched through the engine (tried again until done, see chronoSwitchRequest)
+void WPalaControl::timerRun()
+{
+  if (_timerAction == ChronoSwitch::None || millis() - _timerStartMillis < _timerDurationMillis)
+    return;
+
+  ChronoSwitch action = _timerAction;
+  _timerAction = ChronoSwitch::None;
+  LOG_SERIAL_PRINTLN(action == ChronoSwitch::On ? F("Timer: switching the stove on") : F("Timer: switching the stove off"));
+  chronoSwitchRequest(action);
+
+  JsonDocument status;
+  fillStatusJSON(status);
+  _sse.broadcast(status);
+}
+
+//------------------------------------------
+void WPalaControl::timerCancel()
+{
+  if (_timerAction == ChronoSwitch::None)
+    return;
+
+  _timerAction = ChronoSwitch::None;
+  LOG_SERIAL_PRINTLN(F("Timer cancelled"));
+
+  JsonDocument status;
+  fillStatusJSON(status);
+  _sse.broadcast(status);
 }
 
 //------------------------------------------
@@ -2753,6 +2792,17 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
   // WPalaControl chrono state (see ChronoState)
   static const char *const chronoStateNames[] = {"off", "paused", "gap", "slot"};
   json[F("chrst")] = chronoStateNames[(uint8_t)chronoState()];
+
+  // Timer: {"a": "on" | "off", "left": seconds} while it runs, null otherwise
+  if (_timerAction != ChronoSwitch::None)
+  {
+    JsonObject tmr = json[F("tmr")].to<JsonObject>();
+    tmr[F("a")] = _timerAction == ChronoSwitch::On ? F("on") : F("off");
+    unsigned long elapsed = millis() - _timerStartMillis;
+    tmr[F("left")] = elapsed >= _timerDurationMillis ? 0 : (_timerDurationMillis - elapsed + 999) / 1000;
+  }
+  else
+    json[F("tmr")] = nullptr;
 }
 
 //------------------------------------------
@@ -3019,6 +3069,43 @@ void WPalaControl::appInitWebServer(WebServer &server)
 
     server.send(200, F("application/json"), F("{}")); });
 
+  // Timer: {"action":"on"|"off","minutes":1..1440} switches the stove once after that delay (replaces the one running),
+  // {"cancel":true} cancels it; answers the status (see fillStatusJSON, "tmr"), also sent to the web pages
+  server.on(F("/timer"), HTTP_POST, [this, &server]()
+            {
+    SERVER_KEEPALIVE_FALSE()
+    JsonDocument json;
+    if (deserializeJson(json, server.arg(F("plain"))))
+    {
+      server.send(400, F("text/html"), F("Malformed JSON"));
+      return;
+    }
+
+    if (json[F("cancel")].as<bool>())
+      timerCancel();
+    else
+    {
+      const char *action = json[F("action")] | "";
+      uint16_t minutes = json[F("minutes")] | 0;
+      bool on = !strcmp_P(action, PSTR("on"));
+      if ((!on && strcmp_P(action, PSTR("off"))) || minutes < 1 || minutes > 1440)
+      {
+        server.send(400, F("text/html"), F("Invalid timer"));
+        return;
+      }
+      _timerAction = on ? ChronoSwitch::On : ChronoSwitch::Off;
+      _timerStartMillis = millis();
+      _timerDurationMillis = minutes * 60000UL;
+      LOG_SERIAL_PRINTF_P(PSTR("Timer: stove %s in %u min\n"), action, minutes);
+    }
+
+    json.clear();
+    fillStatusJSON(json);
+    _sse.broadcast(json);
+    server.setContentLength(measureJson(json));
+    server.send(200, F("application/json"), "");
+    { auto client = server.client(); serializeJson(json, client); } });
+
   // Palazzetti API is used by clients without authentication
   allowAnonymous(F("/cgi-bin/sendmsg.lua"));
 
@@ -3059,6 +3146,9 @@ void WPalaControl::appRun()
   // stove chrono switched off once, after the WPalaControl chrono was chosen, as soon as the stove communication is initialized
   if (_stoveChronoOffPending && _Pala.isInitialized())
     switchStoveChronoOff();
+
+  // Timer
+  timerRun();
 
   // WPalaControl chrono evaluated every 10 seconds (also when it doesn't run the stove: its state is then "not running")
   if (millis() - _chronoLastRunMillis >= 10000)
