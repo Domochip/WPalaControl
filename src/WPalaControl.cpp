@@ -2432,7 +2432,10 @@ void WPalaControl::chronoRun()
   {
     bool wasRunning = _chronoSlotStart != CHRONO_NOT_RUNNING;
     _chronoSlotStart = slotStart;
-    _chronoSwitchPending = ChronoSwitch::None; // a switch still being retried is dropped: the new slot decides
+    // a switch of the chrono still being retried is dropped: the new slot decides (one of the Timer is kept, unless the
+    // new slot switches the stove itself)
+    if (!_chronoSwitchTimer)
+      _chronoSwitchPending = ChronoSwitch::None;
     if (slotStart >= 0)
     {
       chronoApplyProgram(*_chrono.programOfSlot(slotStart));
@@ -2628,11 +2631,12 @@ void WPalaControl::chronoApplyProgram(const WPalaControlChrono::Program &prog)
 }
 
 //------------------------------------------
-// Ask the engine to switch the stove on or off (new request, or a retry of the one in progress): tried right away, kept to be
-// tried again by chronoRun when it isn't done
-void WPalaControl::chronoSwitchRequest(ChronoSwitch target)
+// Ask the engine to switch the stove on or off (new request, or a retry of the one in progress), for the chrono or the Timer
+// (fromTimer): tried right away, kept to be tried again by chronoRun when it isn't done
+void WPalaControl::chronoSwitchRequest(ChronoSwitch target, bool fromTimer /* = false */)
 {
   bool newRequest = _chronoSwitchPending != target;
+  _chronoSwitchTimer = fromTimer;
   _chronoSwitchLastTryMillis = millis();
   ChronoSwitchResult result = chronoSwitchStove(target == ChronoSwitch::On);
   if (result == ChronoSwitchResult::Done)
@@ -2665,7 +2669,7 @@ void WPalaControl::chronoSwitchRetry()
     return;
   }
 
-  chronoSwitchRequest(_chronoSwitchPending);
+  chronoSwitchRequest(_chronoSwitchPending, _chronoSwitchTimer);
 }
 
 //------------------------------------------
@@ -2723,7 +2727,7 @@ void WPalaControl::timerRun()
   ChronoSwitch action = _timerAction;
   _timerAction = ChronoSwitch::None;
   LOG_SERIAL_PRINTLN(action == ChronoSwitch::On ? F("Timer: switching the stove on") : F("Timer: switching the stove off"));
-  chronoSwitchRequest(action);
+  chronoSwitchRequest(action, true);
   timerChanged();
 }
 
