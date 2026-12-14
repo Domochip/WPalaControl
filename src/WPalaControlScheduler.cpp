@@ -121,8 +121,8 @@ void WPalaControl::stoveSwitchRetry()
 
   if (millis() - _switchSinceMillis >= (_switchFireStop ? 3600000UL : 300000UL))
   {
-    LOG_SERIAL_PRINTLN(_switchFireStop ? F("WPalaControl chrono: stove not switched on, still in Fire Stop after 1 hour, given up")
-                                       : F("WPalaControl chrono: stove not switched, given up after 5 minutes"));
+    LOG_SERIAL_PRINTLN(_switchFireStop ? F("Stove switch: not switched on, still in Fire Stop after 1 hour, given up")
+                                       : F("Stove switch: not switched, given up after 5 minutes"));
     _switchPending = StoveSwitch::None;
     return;
   }
@@ -155,10 +155,7 @@ WPalaControl::StoveSwitchResult WPalaControl::switchStove(bool on)
 
   JsonDocument json;
   bool done = executePalaCmd(on ? F("CMD ON") : F("CMD OFF"), json, true, false);
-  if (done)
-    LOG_SERIAL_PRINTLN(on ? F("WPalaControl chrono: stove switched on") : F("WPalaControl chrono: stove switched off"));
-  else
-    LOG_SERIAL_PRINTLN(on ? F("WPalaControl chrono: stove not switched on, tried again in 30 seconds") : F("WPalaControl chrono: stove not switched off, tried again in 30 seconds"));
+  LOG_SERIAL_PRINTF_P(done ? PSTR("Stove switch: switched %s\n") : PSTR("Stove switch: not switched %s, tried again in 30 seconds\n"), on ? "on" : "off");
   return done ? StoveSwitchResult::Done : StoveSwitchResult::Failed;
 }
 
@@ -346,16 +343,11 @@ Palazzetti::CommandResult WPalaControl::readStoveChronoOn(bool &on)
 //------------------------------------------
 // When the WPalaControl chrono runs the stove (chosen on the Chrono page, configuration restored, boot), the stove chrono
 // is switched off, as both would switch the stove. Tried again every 30 seconds while the stove doesn't answer or refuses
-// (the WPalaControl chrono stays paused until then); dropped when the stove chrono is chosen again.
+// (the WPalaControl chrono stays paused until then); dropped when the stove chrono is chosen again (chronoConfigApplied,
+// stoveChronoTakesOver).
 void WPalaControl::switchStoveChronoOff()
 {
   _stoveChronoOffLastTryMillis = millis();
-
-  if (_chronoSource != ChronoSource::WPalaControl)
-  {
-    _stoveChronoOffPending = false;
-    return;
-  }
 
   bool on;
   if (readStoveChronoOn(on) != Palazzetti::CommandResult::OK)
@@ -380,6 +372,7 @@ void WPalaControl::stoveChronoTakesOver()
     return;
 
   _chronoSource = ChronoSource::Stove;
+  _stoveChronoOffPending = false;
   saveConfig();
   LOG_SERIAL_PRINTLN(F("Stove chrono switched on: WPalaControl chrono no longer used"));
 }
@@ -494,13 +487,16 @@ bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
     break;
   }
 
-  char action[4]; // Timer action, copied from flash
-  strcpy_P(action, _timerAction == StoveSwitch::On ? PSTR("On") : PSTR("Off"));
-
   if (_timerAction == StoveSwitch::None)
+  {
     data[F("TIMER")] = F("No timer");
+    data[F("TIMER_SET")] = F("No timer");
+  }
   else
   {
+    char action[4]; // copied from flash
+    strcpy_P(action, _timerAction == StoveSwitch::On ? PSTR("On") : PSTR("Off"));
+
     int16_t end = timerEndMinuteOfWeek(), now = clockMinuteOfWeek();
     char text[24];
     if (end < 0)
@@ -508,19 +504,16 @@ bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
     else
       snprintf_P(text, sizeof(text), end / 1440 != now / 1440 ? PSTR("%s at %02u:%02u tomorrow") : PSTR("%s at %02u:%02u"), action, end % 1440 / 60, end % 60);
     data[F("TIMER")] = text;
-  }
 
-  // option of the "Set timer" select matching the Timer (its whole delay: 30 min, 1, 2, 4 or 8 h)
-  uint16_t minutes = _timerDurationMillis / 60000;
-  if (_timerAction == StoveSwitch::None)
-    data[F("TIMER_SET")] = F("No timer");
-  else if (minutes != 30 && minutes != 60 && minutes != 120 && minutes != 240 && minutes != 480)
-    data[F("TIMER_SET")] = F("Other");
-  else
-  {
-    char option[16];
-    snprintf_P(option, sizeof(option), minutes < 60 ? PSTR("%s in %u min") : PSTR("%s in %u h"), action, minutes < 60 ? minutes : minutes / 60);
-    data[F("TIMER_SET")] = option;
+    // option of the "Set timer" select matching the Timer (its whole delay: 30 min, 1, 2, 4 or 8 h)
+    uint16_t minutes = _timerDurationMillis / 60000;
+    if (minutes != 30 && minutes != 60 && minutes != 120 && minutes != 240 && minutes != 480)
+      data[F("TIMER_SET")] = F("Other");
+    else
+    {
+      snprintf_P(text, sizeof(text), minutes < 60 ? PSTR("%s in %u min") : PSTR("%s in %u h"), action, minutes < 60 ? minutes : minutes / 60);
+      data[F("TIMER_SET")] = text;
+    }
   }
 
   return mqttPublishData(F("WPCL"), json);
