@@ -826,7 +826,7 @@
     }
     const W_COLORS = ['#2f6fed', '#17a35a', '#d9822b', '#7a5af8', '#d64545', '#1aa3b8', '#c2559a', '#7d8a2e']; // same as the Chrono tab
 
-    // WPalaControl time: day (0 Monday) and minute, from the last status (clockmow, moves on with the time), null: unknown
+    // WPalaControl time: day (0 Monday) and minute, from the last WPC ALLS (CLOCKMOW, moves on with the time), null: unknown
     function wpcNow() {
         if (!wpcStatus || !(wpcStatus.mow >= 0)) return null;
         const m = (wpcStatus.mow + Math.floor((Date.now() - wpcStatus.at) / 60000)) % 10080;
@@ -904,7 +904,7 @@
     // -- Timer: switches the stove on or off once (the opposite of its state unless chosen), after 15 min .. 24 h (run by WPalaControl, set with WPC
     // TMWR, counted from when it was set; TIMER of WPC ALLS: { ACTION: 0 | 1, LEFT (s), END }, null when none) ------------
 
-    let tmStatus = null; // { a, left (s), at (when it was received) }
+    let tmStatus = null; // { a, left (s), end (minute of the week, -1 unknown), at (when it was received) }
     let draft = 60, tmEditing = false; // delay chosen (minutes), panel showing the choice while a Timer runs
     // action chosen in the panel, null: the opposite of the stove state (on or off already is allowed: the chrono may switch it
     // in the meantime; the module then does nothing when the stove is still in that state)
@@ -928,7 +928,7 @@
         if (wpc || values.CHRSTATUS) showChrono(values.CHRSTATUS); // the dashed line on today's bar
     }
 
-    // Timer running: { a, left (minutes), min (minute of the day), time 'HH:MM', today }; its end comes from the module (tmr.end,
+    // Timer running: { a, left (minutes), min (minute of the day), time 'HH:MM', today }; its end comes from the module (END of TIMER,
     // minute of the week of the WPalaControl clock), counted from nowMin (minute of the day) while that clock is unknown
     function timerEnd(nowMin = clockMin()) {
         if (!tmStatus) return null;

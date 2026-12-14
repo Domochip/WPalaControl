@@ -69,7 +69,7 @@ private:
     Module, // module clock, NTP lost after a synchronization
     Stove   // stove clock, NTP never reached since boot
   };
-  ClockSource _lastClockSource = ClockSource::None; // last one sent to the web pages (see clockRun)
+  ClockSource _lastClockSource = ClockSource::None; // last one published (see clockRun)
   int32_t _stoveClockSecond = -1;          // stove clock of the last GET TIME: second of the week (Monday 00:00:00 = 0), -1 never read since boot
   unsigned long _stoveClockReadMillis = 0; // when it was read (millis)
   ClockSource clockSource();
@@ -103,7 +103,7 @@ private:
   unsigned long _chronoLastRunMillis = 0;  // last evaluation (every 10 seconds)
   bool _chronoChanged = false;              // chrono settings or chrono in use changed: engine run and state published at the next loop
   unsigned long _chronoLastApplyMillis = 0; // last time the slot settings were applied (reapplyHourly)
-  // state shown by the web pages (CHRST of WPC ALLS)
+  // state for WPC ALLS (CHRST) and Home Assistant "Current program"
   enum class ChronoState : uint8_t
   {
     Off,    // the WPalaControl chrono doesn't run the stove, or is off
@@ -120,7 +120,7 @@ private:
   bool switchStoveChronoOff();
   // stove chrono on (bit 0 of 0x207e, see Palazzetti::setChronoStatus)
   Palazzetti::CommandResult readStoveChronoOn(bool &on);
-  // the stove chrono switched on (SET CSST, or seen on by publishTick: stove panel, app): it becomes the one used
+  // the stove chrono switched on (SET CSST, or seen on by schedulerPublishTick: stove panel, app): it becomes the one used
   void stoveChronoTakesOver();
 
   // Timer: switches the stove on or off once, after a delay (WPC TMWR: Overview, Home Assistant, API), counted from when it

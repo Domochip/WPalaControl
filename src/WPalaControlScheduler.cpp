@@ -515,7 +515,7 @@ void WPalaControl::schedulerFillJSON(JsonVariant json)
 //   TIMER_TEXT: "On at 12:30", "Off at 06:30 tomorrow" ("On in 45 min" while the time is unknown), "No timer" (the Timer
 //               as values: TIMER of the WPC commands)
 //   TIMER_SET: option of the Home Assistant "Set timer" select: "No timer", "On in 1 h"... ("Other" for another delay)
-// (keys at most 14 characters: the topic buffer of mqttPublishData fits "/WPC/CHRONO_PROGRAM")
+// (keys at most 15 characters: the topic buffer of mqttPublishData is sized for "/TIME/STOVE_DATETIME")
 // Returns false when MQTT is used and the publish failed
 bool WPalaControl::mqttPublishWpc()
 {
