@@ -343,6 +343,7 @@ void WPalaControl::chronoApplyProgram(const WPalaControlChrono::Program &prog)
 //==========================================
 
 //------------------------------------------
+// Stove chrono on: bit 0 of 0x207e (see Palazzetti::setChronoStatus), read directly as GET CHRD reads the whole chrono
 Palazzetti::CommandResult WPalaControl::readStoveChronoOn(bool &on)
 {
   uint16_t chronoStatus;
