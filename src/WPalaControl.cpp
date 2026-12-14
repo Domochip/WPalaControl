@@ -2830,39 +2830,6 @@ void WPalaControl::appInitWebServer(WebServer &server)
 
     server.send(200, F("application/json"), F("{}")); });
 
-  // Timer: {"action":"on"|"off","minutes":1..1440} switches the stove once after that delay (replaces the one running),
-  // {"cancel":true} cancels it; answers the status (see fillStatusJSON, "tmr")
-  server.on(F("/timer"), HTTP_POST, [this, &server]()
-            {
-    SERVER_KEEPALIVE_FALSE()
-    JsonDocument json;
-    if (deserializeJson(json, server.arg(F("plain"))))
-    {
-      server.send(400, F("text/html"), F("Malformed JSON"));
-      return;
-    }
-
-    if (json[F("cancel")].as<bool>())
-      timerCancel();
-    else
-    {
-      const char *action = json[F("action")] | "";
-      uint16_t minutes = json[F("minutes")] | 0;
-      bool on = !strcmp_P(action, PSTR("on"));
-      if ((!on && strcmp_P(action, PSTR("off"))) || minutes < 1 || minutes > 1440)
-      {
-        server.send(400, F("text/html"), F("Invalid timer"));
-        return;
-      }
-      timerStart(on ? TimerAction::On : TimerAction::Off, minutes);
-    }
-
-    json.clear();
-    fillStatusJSON(json);
-    server.setContentLength(measureJson(json));
-    server.send(200, F("application/json"), "");
-    { auto client = server.client(); serializeJson(json, client); } });
-
   // Palazzetti API is used by clients without authentication
   allowAnonymous(F("/cgi-bin/sendmsg.lua"));
 
