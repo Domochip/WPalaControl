@@ -1077,8 +1077,11 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
       cmdSuccess = executePalaCmdCmd(cmd, data, info, palaCategory, cmdProcessed, fromUser);
     else if (cmd.startsWith(F("GET ")))
       cmdSuccess = executePalaCmdGet(cmd, data, info, palaCategory, cmdProcessed, cmdParamNumber, cmdParams);
-    else if (cmd.startsWith(F("SET ")) || cmd.startsWith(F("WPC CHWR "))) // WPC CHWR with the stove chrono in use: as SET CSST
+    else if (cmd.startsWith(F("SET ")))
       cmdSuccess = executePalaCmdSet(cmd, data, info, palaCategory, cmdProcessed, cmdParamNumber, cmdParams);
+    // WPC CHWR with the stove chrono in use (the WPalaControl one: see executeLocalCmd): SET CSST, with the same parameter
+    else if (cmd.startsWith(F("WPC CHWR ")))
+      cmdSuccess = executePalaCmdSet(String(F("SET CSST ")), data, info, palaCategory, cmdProcessed, cmdParamNumber, cmdParams);
     else if (cmd.startsWith(F("EXT ")))
       cmdSuccess = executePalaCmdExt(cmd, data, info, palaCategory, cmdProcessed, cmdParamNumber, cmdParams);
   }
@@ -1175,8 +1178,8 @@ static bool requireParams(JsonObject &info, uint8_t cmdParamNumber, const uint16
 // native commands nor collide with a future one
 //   WPC TMRD                   Timer read
 //   WPC TMWR <0|1> <minutes>   Timer set: the stove switched off (0) or on (1) after 1..1440 minutes; WPC TMWR 0 0 cancels it
-//   WPC CHWR <0|1>             chrono in use switched off (0) or on (1): here the WPalaControl one (the stove one: as SET CSST,
-//                              see executePalaCmdSet)
+//   WPC CHWR <0|1>             chrono in use switched off (0) or on (1): here the WPalaControl one (the stove one: sent as
+//                              SET CSST, see executePalaCmd)
 //   WPC CJRD                   chrono read: {"chrsrc":0|1,"chr":{...}} (see chronoSave)
 //   WPC CJWR <json>            chrono saved, same JSON as WPC CJRD, only the keys present changed (see chronoSave): about
 //                              1.1 KB at most (8 programs, 8 slots every day); through MQTT, '+' is read as a space (as in
@@ -1876,8 +1879,7 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
     if (requireParams(2))
       cmdSuccess = _Pala.setChronoStopMM(cmdParams[0], cmdParams[1]);
   }
-  // (WPC CHWR: chrono in use switched off (0) or on (1), here the stove chrono; the WPalaControl one: see executeLocalCmd)
-  else if (cmd.startsWith(F("SET CSST ")) || cmd.startsWith(F("WPC CHWR ")))
+  else if (cmd.startsWith(F("SET CSST ")))
   {
     cmdProcessed = true;
     palaCategory = F("CHRD");
