@@ -19,7 +19,10 @@
 // Overview, Home Assistant or the API).
 //
 // The state is read with WPC ALLS (schedulerFillJSON); its changes are pushed to the web pages (WPC ALLS) and published
-// (mqttPublishWpc) once, at the end of the loop (_chronoPublishNeeded, see appRun).
+// (mqttPublishWpc, read by the Home Assistant entities of mqttAddSchedulerHassEntities) once, at the end of the loop
+// (_schedulerPublishNeeded, see appRun).
+//
+// Commands (executeLocalCmd): WPC ALLS, TMRD, TMWR, CHWR, CJRD, CJWR.
 
 //==========================================
 // Clock
@@ -90,7 +93,7 @@ void WPalaControl::clockRun()
   if (source == _lastClockSource)
     return;
   _lastClockSource = source;
-  _chronoPublishNeeded = true;
+  _schedulerPublishNeeded = true;
 }
 
 //==========================================
@@ -221,7 +224,7 @@ void WPalaControl::chronoRun()
   // state sent to the web pages and published when the slot changes, or the chrono or the chrono in use changed (they change
   // the state without changing the slot, e.g. a paused chrono switched off)
   if (slotChanged || _chronoChanged)
-    _chronoPublishNeeded = true;
+    _schedulerPublishNeeded = true;
   _chronoChanged = false;
 }
 
@@ -344,7 +347,7 @@ void WPalaControl::timerStart(TimerAction action, uint16_t minutes)
   _timerStartMillis = millis();
   _timerDurationMillis = minutes * 60000UL;
   LOG_SERIAL_PRINTF_P(PSTR("Timer: stove %s in %u min\n"), action == TimerAction::On ? "on" : "off", minutes);
-  _chronoPublishNeeded = true;
+  _schedulerPublishNeeded = true;
 }
 
 //------------------------------------------
@@ -358,7 +361,7 @@ void WPalaControl::timerRun()
   _timerAction = TimerAction::None;
   LOG_SERIAL_PRINTLN(action == TimerAction::On ? F("Timer: switching the stove on") : F("Timer: switching the stove off"));
   switchStove(action == TimerAction::On);
-  _chronoPublishNeeded = true;
+  _schedulerPublishNeeded = true;
 }
 
 //------------------------------------------
@@ -369,7 +372,7 @@ void WPalaControl::timerCancel()
 
   _timerAction = TimerAction::None;
   LOG_SERIAL_PRINTLN(F("Timer cancelled"));
-  _chronoPublishNeeded = true;
+  _schedulerPublishNeeded = true;
 }
 
 //------------------------------------------
@@ -452,7 +455,7 @@ void WPalaControl::schedulerFillJSON(JsonVariant json)
 }
 
 //------------------------------------------
-// Publish the chrono and Timer state (category WPC: values of WPalaControl, not a Palazzetti category, all in each message;
+// Publish the scheduler state (category WPC: values of WPalaControl, not a Palazzetti category, all in each message;
 // Home Assistant "Time source", "Current program", "Chrono", "Timer" and "Set timer"):
 //   CLOCK_SOURCE:   where the time comes from: "Network time", "WPalaControl clock", "Stove clock", "Unknown"
 //   CHRONO_PROGRAM: program of the slot in progress, "Between slots", "Paused" ("Paused: no time" while the time is unknown),
@@ -532,4 +535,183 @@ bool WPalaControl::mqttPublishWpc()
   }
 
   return mqttPublishData(F("WPC"), json);
+}
+
+//------------------------------------------
+// Home Assistant entities of the scheduler, reading the WPC topic (see mqttPublishWpc): Time source for the WPalaControl
+// device (stoveDevice false), Current program, Chrono, and for stoves with on / off Timer and Set timer for the stove device
+void WPalaControl::mqttAddSchedulerHassEntities(HassDevice &hassDevice, bool stoveDevice, bool hasOnOff /* = false */)
+{
+  JsonDocument json;
+
+  if (!stoveDevice)
+  {
+    // Time source sensor: where the WPalaControl time comes from
+    deserializeJson(json, F("{"
+                            "\"default_entity_id\":\"sensor." CUSTOM_APP_MODEL "_time_source\","
+                            "\"entity_category\":\"diagnostic\","
+                            "\"icon\":\"mdi:clock-check-outline\","
+                            "\"name\":\"Time source\","
+                            "\"object_id\":\"" CUSTOM_APP_MODEL "_time_source\""
+                            "}"));
+    json[F("state_topic")] = hassStateTopic(F("WPC"), F("CLOCK_SOURCE"));
+    hassSetValueTemplate(json, F("CLOCK_SOURCE"));
+    hassDevice.addEntity(json, F("sensor"), F("TimeSource"));
+    return;
+  }
+
+  // stove device: chrono entities
+  // prepare payload for the Current program sensor: program of the slot in progress, "Between slots", "Paused", "Chrono off" or
+  // "Stove chrono"
+  deserializeJson(json, F("{"
+                          "\"default_entity_id\":\"sensor.stove_current_program\","
+                          "\"icon\":\"mdi:calendar-clock\","
+                          "\"name\":\"Current program\","
+                          "\"object_id\":\"stove_current_program\""
+                          "}"));
+  json[F("state_topic")] = hassStateTopic(F("WPC"), F("CHRONO_PROGRAM"));
+  hassSetValueTemplate(json, F("CHRONO_PROGRAM"));
+  // add to the stove device
+  hassDevice.addEntity(json, F("sensor"), F("CurrentProgram"));
+
+  // prepare payload for the Chrono switch: chrono in use (stove or WPalaControl) on or off
+  deserializeJson(json, F("{"
+                          "\"command_topic\":\"~/cmd\","
+                          "\"default_entity_id\":\"switch.stove_chrono\","
+                          "\"icon\":\"mdi:calendar-clock\","
+                          "\"name\":\"Chrono\","
+                          "\"object_id\":\"stove_chrono\","
+                          "\"payload_off\":\"WPC+CHWR+0\","
+                          "\"payload_on\":\"WPC+CHWR+1\","
+                          "\"state_off\":\"0\","
+                          "\"state_on\":\"1\""
+                          "}"));
+  json[F("state_topic")] = hassStateTopic(F("WPC"), F("CHRONO_ENABLED"));
+  hassSetValueTemplate(json, F("CHRONO_ENABLED"));
+  // add to the stove device
+  hassDevice.addEntity(json, F("switch"), F("CHRONO"));
+
+  // stove device: Timer entities, for stoves with on / off
+  if (!hasOnOff)
+    return;
+
+  // prepare payload for the Timer sensor: "On at 12:30", "Off at 06:30 tomorrow", "No timer"
+  deserializeJson(json, F("{"
+                          "\"default_entity_id\":\"sensor.stove_timer\","
+                          "\"icon\":\"mdi:timer-outline\","
+                          "\"name\":\"Timer\","
+                          "\"object_id\":\"stove_timer\""
+                          "}"));
+  json[F("state_topic")] = hassStateTopic(F("WPC"), F("TIMER_TEXT"));
+  hassSetValueTemplate(json, F("TIMER_TEXT"));
+  // add to the stove device
+  hassDevice.addEntity(json, F("sensor"), F("TIMER"));
+
+  // prepare payload for the Set timer select: "No timer" cancels, "On in 1 h"... starts a Timer (minutes from the option text);
+  // "Other": a Timer with another delay (set on the Overview or through the API, sends nothing)
+  deserializeJson(json, F("{"
+                          "\"command_template\":\"{% if value == 'No timer' %}WPC+TMWR+0+0{% elif value != 'Other' %}{% set p = value.split(' ') %}"
+                          "WPC+TMWR+{{ 1 if p[0] == 'On' else 0 }}+{{ (p[2] | int) * (60 if p[3] == 'h' else 1) }}{% endif %}\","
+                          "\"command_topic\":\"~/cmd\","
+                          "\"default_entity_id\":\"select.stove_set_timer\","
+                          "\"icon\":\"mdi:timer-edit-outline\","
+                          "\"name\":\"Set timer\","
+                          "\"object_id\":\"stove_set_timer\","
+                          "\"options\":[\"No timer\",\"On in 30 min\",\"On in 1 h\",\"On in 2 h\",\"On in 4 h\",\"On in 8 h\","
+                          "\"Off in 30 min\",\"Off in 1 h\",\"Off in 2 h\",\"Off in 4 h\",\"Off in 8 h\",\"Other\"]"
+                          "}"));
+  json[F("state_topic")] = hassStateTopic(F("WPC"), F("TIMER_SET"));
+  hassSetValueTemplate(json, F("TIMER_SET"));
+  // add to the stove device
+  hassDevice.addEntity(json, F("select"), F("TIMER_SET"));
+}
+
+//==========================================
+// Commands
+//==========================================
+
+//------------------------------------------
+// Commands of WPalaControl itself, nothing sent to the stove: WPC, not a Palazzetti verb, so they can't be taken for
+// native commands nor collide with a future one
+//   WPC ALLS                   scheduler state: clock, chrono in use, WPalaControl chrono state and program, Timer
+//                              (see schedulerFillJSON); also pushed to the web pages when it changes
+//   WPC TMRD                   Timer read
+//   WPC TMWR <0|1> <minutes>   Timer set: the stove switched off (0) or on (1) after 1..1440 minutes; WPC TMWR 0 0 cancels it
+//   WPC CHWR <0|1>             chrono in use switched off (0) or on (1): here the WPalaControl one (the stove one: sent as
+//                              SET CSST, see executePalaCmd)
+//   WPC CJRD                   chrono read: {"chrsrc":0|1,"chr":{...}} (see chronoSave)
+//   WPC CJWR <json>            chrono saved, same JSON as WPC CJRD, only the keys present changed (see chronoSave): about
+//                              1.1 KB at most (8 programs, 8 slots every day); through MQTT, '+' is read as a space (as in
+//                              every command)
+// The Timer commands answer the Timer: TIMER (see timerFillJSON)
+Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonObject &data, JsonObject &info, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams)
+{
+  Palazzetti::CommandResult cmdSuccess = Palazzetti::CommandResult::ERROR;
+
+  if (cmd == F("WPC TMRD") || cmd.startsWith(F("WPC TMWR ")))
+  {
+    cmdProcessed = true;
+
+    if (cmd.startsWith(F("WPC TMWR ")))
+    {
+      if (!requireParams(info, cmdParamNumber, cmdParams, 2, 1440) || !paramInRange(info, cmdParams, 0, 1))
+        return cmdSuccess;
+      if (!cmdParams[1] && cmdParams[0])
+      {
+        info["MSG"] = F("Incorrect Parameter Value : 0");
+        return cmdSuccess;
+      }
+      if (cmdParams[1])
+        timerStart(cmdParams[0] ? TimerAction::On : TimerAction::Off, cmdParams[1]);
+      else
+        timerCancel();
+    }
+
+    timerFillJSON(data, F("TIMER"));
+    cmdSuccess = Palazzetti::CommandResult::OK;
+  }
+  else if (cmd == F("WPC ALLS"))
+  {
+    cmdProcessed = true;
+    schedulerFillJSON(data);
+    cmdSuccess = Palazzetti::CommandResult::OK;
+  }
+  else if (cmd == F("WPC CJRD"))
+  {
+    cmdProcessed = true;
+    data[F("chrsrc")] = (uint8_t)_chronoSource;
+    _chrono.fillJSON(data[F("chr")].to<JsonObject>());
+    cmdSuccess = Palazzetti::CommandResult::OK;
+  }
+  else if (cmd.startsWith(F("WPC CJWR ")))
+  {
+    cmdProcessed = true;
+    if (chronoSave(cmd.substring(9), info))
+      cmdSuccess = Palazzetti::CommandResult::OK;
+  }
+  else if (cmd.startsWith(F("WPC CHWR ")) && _chronoSource == ChronoSource::WPalaControl)
+  {
+    // WPalaControl chrono switched off (0) or on (1), saved
+    cmdProcessed = true;
+
+    if (requireParams(info, cmdParamNumber, cmdParams, 1, 1))
+    {
+      bool enabled = cmdParams[0];
+      if (_chrono.enabled != enabled)
+      {
+        _chrono.enabled = enabled;
+        if (!saveConfig())
+        {
+          _chrono.enabled = !enabled;
+          info["MSG"] = F("Chrono hasn't been saved");
+          return cmdSuccess;
+        }
+        // the engine runs at the next loop and publishes the change of state (see chronoRun)
+        _chronoChanged = true;
+      }
+      cmdSuccess = Palazzetti::CommandResult::OK;
+    }
+  }
+
+  return cmdSuccess;
 }

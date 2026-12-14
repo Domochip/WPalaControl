@@ -123,9 +123,9 @@ private:
   // the stove chrono switched on (SET CSST, or seen on by publishTick: stove panel, app): it becomes the one used
   void stoveChronoTakesOver();
 
-  // Timer: switches the stove on or off once, after a delay (WPC TMWR: Overview, Home Assistant, API), counted from when it was set (no clock needed, lost on
-  // restart); independent of the chronos, which keep acting at their own times; cancelled when a user switches the stove
-  // the same way (see executePalaCmdCmd)
+  // Timer: switches the stove on or off once, after a delay (WPC TMWR: Overview, Home Assistant, API), counted from when it
+  // was set (no clock needed, lost on restart); independent of the chronos, which keep acting at their own times; cancelled
+  // when a user switches the stove the same way (see executePalaCmdCmd)
   enum class TimerAction : uint8_t
   {
     None, // no Timer
@@ -144,11 +144,13 @@ private:
   // scheduler state of WPC ALLS: clock, chronos, Timer
   void schedulerFillJSON(JsonVariant json);
 
-  // chrono, Timer or clock source changed: sent to the web pages and published at the end of the loop (once for several changes;
-  // Home Assistant "Current program", "Chrono", "Timer" and "Set timer")
-  bool _chronoPublishNeeded = false;
-  // chrono and Timer state published on the WPC topic
+  // chrono, Timer or clock source changed: WPC ALLS pushed to the web pages and the WPC topic published at the end of the loop
+  // (once for several changes)
+  bool _schedulerPublishNeeded = false;
+  // scheduler state published on the WPC topic (clock source, chrono, Timer)
   bool mqttPublishWpc();
+  // Home Assistant entities reading it: Time source (WPalaControl device), chrono and Timer (stove device)
+  void mqttAddSchedulerHassEntities(HassDevice &hassDevice, bool stoveDevice, bool hasOnOff = false);
 
   // ---------- end of Scheduler ----------
 
@@ -175,7 +177,10 @@ private:
 
   // fromUser: a command of a user (web page, MQTT, API), false for the ones WPalaControl sends itself (chrono, Timer...)
   bool executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish = false, bool fromUser = true);
-  // commands WPalaControl answers itself, nothing sent to the stove (WPC: Timer, chrono)
+  // parameter checks of the commands, the reason in info MSG when false
+  static bool paramInRange(JsonObject &info, const uint16_t *cmdParams, uint8_t index, uint16_t maxValue);
+  static bool requireParams(JsonObject &info, uint8_t cmdParamNumber, const uint16_t *cmdParams, uint8_t expected, uint16_t maxValue);
+  // commands WPalaControl answers itself, nothing sent to the stove (WPC: scheduler, see WPalaControlScheduler.cpp)
   Palazzetti::CommandResult executeLocalCmd(const String &cmd, JsonObject &data, JsonObject &info, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams);
   Palazzetti::CommandResult executePalaCmdCmd(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, bool fromUser);
   Palazzetti::CommandResult executePalaCmdGet(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams);
