@@ -2315,8 +2315,8 @@ void WPalaControl::publishTick()
     }
   }
 
-  // stove chrono switched on at the stove panel while the WPalaControl chrono runs the stove (once it was switched off)
-  if (stoveAnswered && _chronoSource == ChronoSource::WPalaControl && !_stoveChronoOffPending)
+  // stove chrono switched on (stove panel, or on at boot or after a restore) while the WPalaControl chrono runs the stove
+  if (stoveAnswered && _chronoSource == ChronoSource::WPalaControl)
   {
     bool on;
     if (readStoveChronoOn(on) == Palazzetti::CommandResult::OK && on)
@@ -2624,8 +2624,8 @@ bool WPalaControl::appInit(bool reInit /* = false */)
   // synchronize the stove clock as soon as possible (boot, or the option just enabled)
   _stoveTimeSyncInterval = 0;
 
-  // WPalaControl chrono (boot, configuration saved or restored)
-  chronoConfigApplied();
+  // WPalaControl chrono evaluated at the next loop (boot, configuration saved or restored)
+  _chronoLastRunMillis = millis() - 10000UL;
 
   // Start UDP Server
   _udpServer.begin(54549);
@@ -2805,22 +2805,28 @@ void WPalaControl::appInitWebServer(WebServer &server)
       return;
     }
 
+    ChronoSource sourceBefore = _chronoSource;
     if ((json[F("chrsrc")].isNull() && json[F("chr")].isNull()) || !parseChronoJSON(json.as<JsonVariant>()))
     {
       server.send(400, F("text/html"), F("Invalid chrono"));
       return;
     }
-    if (!saveConfig())
+    // the WPalaControl chrono chosen: the stove chrono switched off first, nothing saved when it can't be
+    bool stoveChronoOff = sourceBefore == _chronoSource || _chronoSource != ChronoSource::WPalaControl || switchStoveChronoOff();
+    if (!stoveChronoOff || !saveConfig())
     {
       // the running configuration back from its file
       setConfigDefaultValues();
       loadConfig();
-      server.send(500, F("text/html"), F("Chrono hasn't been saved"));
+      if (!stoveChronoOff)
+        server.send(503, F("text/html"), F("the stove didn't switch its own chrono off (not answering or refused), nothing changed"));
+      else
+        server.send(500, F("text/html"), F("Chrono hasn't been saved"));
       return;
     }
     // "Save & apply": the engine applies the slot in progress again when it or its program changed (a change elsewhere in
     // the week leaves the stove as it is)
-    chronoConfigApplied();
+    _chronoLastRunMillis = millis() - 10000UL;
 
     server.send(200, F("application/json"), F("{}")); });
 
@@ -2893,11 +2899,6 @@ void WPalaControl::appRun()
 
   // clock source
   clockRun();
-
-  // stove chrono switched off after the WPalaControl chrono was chosen, as soon as the stove communication is initialized
-  // (tried again every 30 seconds until done)
-  if (_stoveChronoOffPending && _Pala.isInitialized() && millis() - _stoveChronoOffLastTryMillis >= 30000UL)
-    switchStoveChronoOff();
 
   // Timer
   timerRun();

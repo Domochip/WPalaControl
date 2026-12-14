@@ -92,9 +92,6 @@ private:
   ChronoSource _chronoSource = ChronoSource::Stove;
   // chrono running the stove (chrsrc) and WPalaControl chrono settings (chr), both optional; false (nothing changed) when invalid
   bool parseChronoJSON(JsonVariant json);
-  // the choice of the chrono or the WPalaControl chrono applied (boot, configuration saved or restored, Chrono page): the stove
-  // chrono is switched off at once when the WPalaControl chrono runs the stove, the engine evaluated at the next loop
-  void chronoConfigApplied();
   // engine (see chronoRun): slot in progress, its start as a minute of the week, -1 between slots, CHRONO_NOT_RUNNING when the
   // WPalaControl chrono doesn't run the stove, is off, or is paused (time unknown, stove communication not initialized)
   static const int16_t CHRONO_NOT_RUNNING = -2;
@@ -118,9 +115,7 @@ private:
 
   // Only one chrono switches the stove: the stove chrono switched off when the WPalaControl chrono is chosen, given back when
   // it is switched on
-  bool _stoveChronoOffPending = false; // the stove chrono must be switched off, if on, as the WPalaControl chrono runs the stove
-  unsigned long _stoveChronoOffLastTryMillis = 0; // last try (tried again every 30 seconds until done)
-  void switchStoveChronoOff();
+  bool switchStoveChronoOff();
   // stove chrono on (bit 0 of 0x207e, see Palazzetti::setChronoStatus)
   Palazzetti::CommandResult readStoveChronoOn(bool &on);
   // the stove chrono switched on (SET CSST, stove panel): it becomes the one used

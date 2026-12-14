@@ -1089,7 +1089,8 @@
     });
 
     // Save & apply of the WPalaControl part: on / off, programs, slots, behaviour, and the chrono chosen.
-    // The module turns the stove chrono off when the WPalaControl chrono is chosen; it is turned on or off here otherwise
+    // The module turns the stove chrono off when the WPalaControl chrono is chosen (nothing saved, with its error in the toast,
+    // when the stove doesn't answer); it is turned on or off here otherwise
     async function wSave() {
         const unnamed = $('#wProgs .wpname:invalid', root);
         if (unnamed) { unnamed.reportValidity(); return false; }

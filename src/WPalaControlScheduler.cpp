@@ -12,8 +12,8 @@
 // WPalaControl chrono (chronoRun, every 10 seconds): weekly schedule of slots and programs (data: WPalaControlChrono). When
 // the slot in progress or its program changes: the program is applied (setpoint, power, fans) and the stove switched on; at
 // the end of a slot not followed by another one, the stove is switched off (option). Only one chrono switches the stove:
-// choosing the WPalaControl chrono switches the stove chrono off (switchStoveChronoOff), switching the stove chrono on gives
-// it back (stoveChronoTakesOver).
+// choosing the WPalaControl chrono switches the stove chrono off, once (switchStoveChronoOff: not chosen when the stove doesn't
+// answer); switching the stove chrono on gives it back (stoveChronoTakesOver, also when it was on at boot or after a restore).
 //
 // Timer (timerRun): switches the stove on or off once, after a delay counted by the module.
 //
@@ -132,14 +132,6 @@ bool WPalaControl::parseChronoJSON(JsonVariant json)
 }
 
 //------------------------------------------
-void WPalaControl::chronoConfigApplied()
-{
-  _stoveChronoOffPending = _chronoSource == ChronoSource::WPalaControl;
-  _stoveChronoOffLastTryMillis = millis() - 30000UL; // tried at once
-  _chronoLastRunMillis = millis() - 10000UL;          // evaluated at the next loop
-}
-
-//------------------------------------------
 // State of the WPalaControl chrono for the web pages and Home Assistant, from the engine's last run (see chronoRun)
 WPalaControl::ChronoState WPalaControl::chronoState()
 {
@@ -163,7 +155,7 @@ void WPalaControl::chronoRun()
   int16_t mow = clockMinuteOfWeek();
   int16_t slotStart = CHRONO_NOT_RUNNING;
   uint32_t prog = 0;
-  if (_chronoSource == ChronoSource::WPalaControl && _chrono.enabled && _Pala.isInitialized() && !_stoveChronoOffPending && mow >= 0)
+  if (_chronoSource == ChronoSource::WPalaControl && _chrono.enabled && _Pala.isInitialized() && mow >= 0)
   {
     slotStart = _chrono.slotStartAt(mow);
     if (slotStart >= 0)
@@ -276,26 +268,21 @@ Palazzetti::CommandResult WPalaControl::readStoveChronoOn(bool &on)
 }
 
 //------------------------------------------
-// When the WPalaControl chrono runs the stove (chosen on the Chrono page, configuration restored, boot), the stove chrono
-// is switched off, as both would switch the stove. Tried again every 30 seconds while the stove doesn't answer or refuses
-// (the WPalaControl chrono stays paused until then); dropped when the stove chrono is chosen again (chronoConfigApplied,
-// stoveChronoTakesOver).
-void WPalaControl::switchStoveChronoOff()
+// The stove chrono switched off when the WPalaControl chrono is chosen (Chrono page), as both would switch the stove, once:
+// false when the stove doesn't answer or refuses (the choice is then not saved)
+bool WPalaControl::switchStoveChronoOff()
 {
-  _stoveChronoOffLastTryMillis = millis();
-
   bool on;
   if (readStoveChronoOn(on) != Palazzetti::CommandResult::OK)
-    return;
+    return false;
+  if (!on)
+    return true;
 
   JsonDocument json;
-  if (!on)
-    _stoveChronoOffPending = false;
-  else if (executePalaCmd(F("SET CSST 0"), json, true))
-  {
-    _stoveChronoOffPending = false;
-    LOG_SERIAL_PRINTLN(F("WPalaControl chrono runs the stove: stove chrono switched off"));
-  }
+  if (!executePalaCmd(F("SET CSST 0"), json, true))
+    return false;
+  LOG_SERIAL_PRINTLN(F("WPalaControl chrono chosen: stove chrono switched off"));
+  return true;
 }
 
 //------------------------------------------
@@ -307,7 +294,6 @@ void WPalaControl::stoveChronoTakesOver()
     return;
 
   _chronoSource = ChronoSource::Stove;
-  _stoveChronoOffPending = false;
   saveConfig();
   LOG_SERIAL_PRINTLN(F("Stove chrono switched on: WPalaControl chrono no longer used"));
 }
