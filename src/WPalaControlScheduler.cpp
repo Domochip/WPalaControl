@@ -5,9 +5,9 @@
 // Clock (clockSource): the time comes from NTP, then from the module clock once NTP is lost, or from the stove clock when NTP
 // never answered since boot; the scheduler works with the minute of the week (Monday 00:00 = 0).
 //
-// Stove switch (stoveSwitchRequest): switching the stove on or off for the engine or the Timer, retried every 30 seconds while
-// the stove doesn't answer or refuses (5 minutes), or is in Fire Stop before switching on (1 hour). A user switching the stove
-// drops it (userSwitchedStove), and cancels a Timer switching it the same way.
+// Stove switch (switchStove): switching the stove on or off for the engine or the Timer, once. Switched on during Fire Stop,
+// the stove waits to cool down (status 12) and then lights by itself. A user switching the stove cancels a Timer switching it
+// the same way (userSwitchedStove).
 //
 // WPalaControl chrono (chronoRun, every 10 seconds): weekly schedule of slots and programs (data: WPalaControlChrono). When
 // the slot in progress or its program changes: the program is applied (setpoint, power, fans) and the stove switched on; at
@@ -89,84 +89,36 @@ void WPalaControl::clockRun()
 //==========================================
 
 //------------------------------------------
-// Switch the stove on or off for the engine or the Timer (new request, or a retry of the one in progress): tried right away,
-// kept to be tried again (see stoveSwitchRetry) when it isn't done
-void WPalaControl::stoveSwitchRequest(StoveSwitch target, SwitchOwner owner)
-{
-  bool newRequest = _switchPending != target;
-  _switchOwner = owner;
-  _switchLastTryMillis = millis();
-  StoveSwitchResult result = switchStove(target == StoveSwitch::On);
-  if (result == StoveSwitchResult::Done)
-  {
-    _switchPending = StoveSwitch::None;
-    return;
-  }
-
-  // new request, or Fire Stop started or ended: its own limit starts (see stoveSwitchRetry)
-  bool fireStop = result == StoveSwitchResult::FireStop;
-  if (newRequest || fireStop != _switchFireStop)
-    _switchSinceMillis = millis();
-  _switchFireStop = fireStop;
-  _switchPending = target;
-}
-
-//------------------------------------------
-// Switch not done yet (see stoveSwitchRequest): tried again every 30 seconds (called by chronoRun every 10 seconds), given up
-// after 5 minutes (stove not answering, command refused) or 1 hour in Fire Stop
-void WPalaControl::stoveSwitchRetry()
-{
-  if (_switchPending == StoveSwitch::None || millis() - _switchLastTryMillis < 30000UL)
-    return;
-
-  if (millis() - _switchSinceMillis >= (_switchFireStop ? 3600000UL : 300000UL))
-  {
-    LOG_SERIAL_PRINTLN(_switchFireStop ? F("Stove switch: not switched on, still in Fire Stop after 1 hour, given up")
-                                       : F("Stove switch: not switched, given up after 5 minutes"));
-    _switchPending = StoveSwitch::None;
-    return;
-  }
-
-  stoveSwitchRequest(_switchPending, _switchOwner);
-}
-
-//------------------------------------------
-// Switch the stove on or off, only when it isn't already. Done when there is nothing more to do: switched, already in that
-// state, an alarm (left as it is), or a stove without on / off. Failed: the stove not answering, the command refused.
-// FireStop: a stove in Fire Stop (still cooling) to be switched on
-WPalaControl::StoveSwitchResult WPalaControl::switchStove(bool on)
+// Switch the stove on or off, only when it isn't already: nothing for a stove in alarm (left as it is) or without on / off.
+// Switched on in Fire Stop (still cooling), the stove waits to cool down (status 12), then lights by itself (stove firmware).
+void WPalaControl::switchStove(bool on)
 {
   Palazzetti::StaticData staticData;
-  if (_Pala.getStaticData(staticData) != Palazzetti::CommandResult::OK)
-    return StoveSwitchResult::Failed;
-  if (staticData.STOVETYPE == 7 || staticData.STOVETYPE == 8)
-    return StoveSwitchResult::Done; // no on / off on this stove
-
   Palazzetti::StatusData status;
-  if (_Pala.getStatus(status) != Palazzetti::CommandResult::OK)
-    return StoveSwitchResult::Failed;
+  if (_Pala.getStaticData(staticData) != Palazzetti::CommandResult::OK || _Pala.getStatus(status) != Palazzetti::CommandResult::OK)
+  {
+    LOG_SERIAL_PRINTF_P(PSTR("Stove switch: not switched %s, stove not answering\n"), on ? "on" : "off");
+    return;
+  }
+  if (staticData.STOVETYPE == 7 || staticData.STOVETYPE == 8)
+    return; // no on / off on this stove
 
   // same rule as the Overview and Home Assistant: on when the status is above 1, except Fire Stop (10)
   bool isOn = status.STATUS > 1 && status.STATUS != 10;
   if (status.STATUS >= 239 || isOn == on)
-    return StoveSwitchResult::Done;
-  if (on && status.STATUS == 10)
-    return StoveSwitchResult::FireStop; // switched on once cooled down
+    return;
 
   JsonDocument json;
   bool done = executePalaCmd(on ? F("CMD ON") : F("CMD OFF"), json, true, false);
-  LOG_SERIAL_PRINTF_P(done ? PSTR("Stove switch: switched %s\n") : PSTR("Stove switch: not switched %s, tried again in 30 seconds\n"), on ? "on" : "off");
-  return done ? StoveSwitchResult::Done : StoveSwitchResult::Failed;
+  LOG_SERIAL_PRINTF_P(done ? PSTR("Stove switch: switched %s\n") : PSTR("Stove switch: not switched %s\n"), on ? "on" : "off");
 }
 
 //------------------------------------------
-// A Timer switching the stove the same way is cancelled (done), one switching it the other way is kept; a switch of the chrono
-// or the Timer still being tried again is dropped (it would undo this one)
+// A Timer switching the stove the same way is cancelled (done), one switching it the other way is kept
 void WPalaControl::userSwitchedStove(StoveSwitch target)
 {
   if (_timerAction == target)
     timerCancel();
-  _switchPending = StoveSwitch::None;
 }
 
 //==========================================
@@ -213,7 +165,7 @@ WPalaControl::ChronoState WPalaControl::chronoState()
 // When the chrono starts running (chosen, switched on, time known again, boot), the slot in progress is applied; between slots
 // the stove is left as it is until the next change. Paused while the time is unknown: nothing is switched.
 // reapplyHourly: the slot settings are applied again every hour (manual changes last until then).
-// The settings are sent once; switching the stove on or off is tried again until done (see stoveSwitchRetry)
+// The settings and the switch are sent once (see switchStove)
 void WPalaControl::chronoRun()
 {
   int16_t mow = clockMinuteOfWeek();
@@ -232,28 +184,19 @@ void WPalaControl::chronoRun()
     bool wasRunning = _chronoSlotStart != CHRONO_NOT_RUNNING;
     _chronoSlotStart = slotStart;
     _chronoSlotProg = prog;
-    // a switch of the engine still being retried is dropped: the new slot decides (one of the Timer is kept, unless the
-    // new slot switches the stove itself)
-    if (_switchOwner == SwitchOwner::Engine)
-      _switchPending = StoveSwitch::None;
     if (slotStart >= 0)
     {
       chronoApplyProgram(*_chrono.programOfSlot(slotStart));
-      stoveSwitchRequest(StoveSwitch::On, SwitchOwner::Engine);
+      switchStove(true);
     }
     else if (slotStart == -1 && wasRunning && _chrono.offBetweenSlots)
-      stoveSwitchRequest(StoveSwitch::Off, SwitchOwner::Engine);
+      switchStove(false);
   }
   else if (slotStart >= 0 && _chrono.reapplyHourly && millis() - _chronoLastApplyMillis >= 3600000UL)
   {
     chronoApplyProgram(*_chrono.programOfSlot(slotStart));
-    // switched on again, unless a switch of the Timer is still being tried again (only a new slot replaces it)
-    if (_switchPending == StoveSwitch::None || _switchOwner == SwitchOwner::Engine)
-      stoveSwitchRequest(StoveSwitch::On, SwitchOwner::Engine);
+    switchStove(true);
   }
-
-  // a switch not done yet tried again (nothing when it was just asked)
-  stoveSwitchRetry();
 
   // status sent to the web pages and published when the slot, the state or the chrono in use changes
   ChronoState state = chronoState();
@@ -393,7 +336,7 @@ void WPalaControl::timerStart(StoveSwitch action, uint16_t minutes)
 }
 
 //------------------------------------------
-// Timer ended: the stove is switched through the engine (tried again until done, see stoveSwitchRequest)
+// Timer ended: the stove is switched (see switchStove)
 void WPalaControl::timerRun()
 {
   if (_timerAction == StoveSwitch::None || millis() - _timerStartMillis < _timerDurationMillis)
@@ -402,7 +345,7 @@ void WPalaControl::timerRun()
   StoveSwitch action = _timerAction;
   _timerAction = StoveSwitch::None;
   LOG_SERIAL_PRINTLN(action == StoveSwitch::On ? F("Timer: switching the stove on") : F("Timer: switching the stove off"));
-  stoveSwitchRequest(action, SwitchOwner::Timer);
+  switchStove(action == StoveSwitch::On);
   _chronoPublishNeeded = true;
 }
 

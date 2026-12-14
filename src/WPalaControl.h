@@ -77,35 +77,15 @@ private:
   int16_t clockMinuteOfWeek();
   void clockRun();
 
-  // Stove switch: the stove switched on or off by the WPalaControl chrono engine or the Timer, retried every 30 seconds until
-  // done: for 5 minutes when the stove doesn't answer or refuses, while the stove is in Fire Stop before switching on (1 hour
-  // at most); dropped when a user switches the stove, replaced by a new one; the engine's own is also dropped at the next
-  // change of slot
+  // Stove switch: the stove switched on or off by the WPalaControl chrono engine or the Timer, once (the Palazzetti library
+  // already retries each exchange with the stove)
   enum class StoveSwitch : uint8_t
   {
     None,
     On,
     Off
   };
-  enum class SwitchOwner : uint8_t
-  {
-    Engine, // WPalaControl chrono engine
-    Timer
-  };
-  StoveSwitch _switchPending = StoveSwitch::None;
-  SwitchOwner _switchOwner = SwitchOwner::Engine; // who asked for it
-  unsigned long _switchSinceMillis = 0;           // when it was asked, or when the reason it isn't done changed
-  unsigned long _switchLastTryMillis = 0;         // last try
-  bool _switchFireStop = false;                   // waiting for the end of Fire Stop (1 hour limit instead of 5 minutes)
-  void stoveSwitchRequest(StoveSwitch target, SwitchOwner owner);
-  void stoveSwitchRetry();
-  enum class StoveSwitchResult : uint8_t
-  {
-    Done,    // switched, or nothing to do
-    Failed,  // stove not answering, command refused
-    FireStop // Fire Stop before switching on: waits for the stove to cool
-  };
-  StoveSwitchResult switchStove(bool on);
+  void switchStove(bool on);
   // the stove switched on or off by a user (Overview, Home Assistant, API), not by the chrono or the Timer
   void userSwitchedStove(StoveSwitch target);
 
