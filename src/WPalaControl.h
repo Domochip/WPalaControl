@@ -143,6 +143,8 @@ private:
   void timerFillJSON(JsonVariant parent, const __FlashStringHelper *key);
   // scheduler state of WPC ALLS: clock, chronos, Timer
   void schedulerFillJSON(JsonVariant json);
+  // scheduler loop (appRun): clock, Timer, chrono, publish of the changes
+  void schedulerRun();
 
   // chrono, Timer or clock source changed: WPC ALLS pushed to the web pages and the WPC topic published at the end of the loop
   // (once for several changes)

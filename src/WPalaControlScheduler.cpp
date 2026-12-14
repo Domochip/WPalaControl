@@ -20,9 +20,41 @@
 //
 // The state is read with WPC ALLS (schedulerFillJSON); its changes are pushed to the web pages (WPC ALLS) and published
 // (mqttPublishWpc, read by the Home Assistant entities of mqttAddSchedulerHassEntities) once, at the end of the loop
-// (_schedulerPublishNeeded, see appRun).
+// (_schedulerPublishNeeded, see schedulerRun).
 //
 // Commands (executeLocalCmd): WPC ALLS, TMRD, TMWR, CHWR, CJRD, CJWR.
+
+//==========================================
+// Run
+//==========================================
+
+//------------------------------------------
+// Scheduler loop, called by appRun: clock source, then the Timer, then the WPalaControl chrono, then one publish of what
+// changed
+void WPalaControl::schedulerRun()
+{
+  clockRun();
+
+  timerRun();
+
+  // WPalaControl chrono evaluated every 10 seconds (also when it doesn't run the stove: its state is then "off"), and
+  // at once when it changed
+  if (_chronoChanged || millis() - _chronoLastRunMillis >= 10000)
+  {
+    _chronoLastRunMillis = millis();
+    chronoRun();
+  }
+
+  // chrono, Timer or clock source changed during this loop: WPC ALLS pushed to the web pages and WPC published, once
+  if (_schedulerPublishNeeded)
+  {
+    _schedulerPublishNeeded = false;
+    JsonDocument json;
+    executePalaCmd(F("WPC ALLS"), json);
+    _sse.broadcast(json);
+    mqttPublishWpc();
+  }
+}
 
 //==========================================
 // Clock
@@ -186,7 +218,7 @@ WPalaControl::ChronoState WPalaControl::chronoState()
 }
 
 //------------------------------------------
-// WPalaControl chrono engine, called by appRun every 10 seconds. At each change of the slot in progress, or of its program:
+// WPalaControl chrono engine, called by schedulerRun every 10 seconds. At each change of the slot in progress, or of its program:
 //   - a slot starts: its program is applied (setpoint, power, fans), then the stove switched on
 //   - a slot ends without another one following: the stove is switched off (offBetweenSlots)
 // When the chrono starts running (chosen, switched on, time known again, stove answering, boot), the slot in progress is
@@ -429,7 +461,7 @@ static const __FlashStringHelper *flashListItem(PGM_P list, uint8_t n)
 }
 
 //------------------------------------------
-// Scheduler state, answer of WPC ALLS, also pushed to the web pages when it changes (see appRun):
+// Scheduler state, answer of WPC ALLS, also pushed to the web pages when it changes (see schedulerRun):
 //   CLOCKSRC: where the time comes from: "ntp", "wpalacontrol" (module clock, NTP lost), "stove" (NTP never reached), "none"
 //   CLOCKMOW: current minute of the week of that clock (Monday 00:00 = 0), -1 unknown
 //   CHRSRC:   chrono running the stove: 0 the stove chrono (its on / off: CHRSTATUS of GET ALLS), 1 the WPalaControl chrono

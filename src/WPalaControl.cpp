@@ -2665,29 +2665,8 @@ void WPalaControl::appRun()
     _lastStoveTimeSyncMillis = millis();
   }
 
-  // clock source
-  clockRun();
-
-  // Timer
-  timerRun();
-
-  // WPalaControl chrono evaluated every 10 seconds (also when it doesn't run the stove: its state is then "off"), and
-  // at once when it changed
-  if (_chronoChanged || millis() - _chronoLastRunMillis >= 10000)
-  {
-    _chronoLastRunMillis = millis();
-    chronoRun();
-  }
-
-  // chrono, Timer or clock source changed during this loop: WPC ALLS pushed to the web pages and WPC published, once
-  if (_schedulerPublishNeeded)
-  {
-    _schedulerPublishNeeded = false;
-    JsonDocument json;
-    executePalaCmd(F("WPC ALLS"), json);
-    _sse.broadcast(json);
-    mqttPublishWpc();
-  }
+  // clock source, Timer, WPalaControl chrono
+  schedulerRun();
 
   // request a publish every uploadPeriod seconds (60 s when Home Automation is disabled)
   const unsigned long publishPeriod = (_ha.protocol == HaProtocol::Mqtt ? _ha.uploadPeriod : 60) * 1000UL;
