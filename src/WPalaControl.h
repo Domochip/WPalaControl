@@ -79,15 +79,7 @@ private:
 
   // Stove switch: the stove switched on or off by the WPalaControl chrono engine or the Timer, once (the Palazzetti library
   // already retries each exchange with the stove)
-  enum class StoveSwitch : uint8_t
-  {
-    None,
-    On,
-    Off
-  };
   void switchStove(bool on);
-  // the stove switched on or off by a user (Overview, Home Assistant, API), not by the chrono or the Timer
-  void userSwitchedStove(StoveSwitch target);
 
   // WPalaControl chrono (weekly schedule run by WPalaControl, see WPalaControlChrono.h)
   WPalaControlChrono _chrono;
@@ -135,11 +127,18 @@ private:
   void stoveChronoTakesOver();
 
   // Timer: switches the stove on or off once, after a delay (Overview), counted from when it was set (no clock needed, lost on
-  // restart); switched through the engine (same retries); independent of the chronos, which keep acting at their own times
-  StoveSwitch _timerAction = StoveSwitch::None; // None: no Timer
+  // restart); independent of the chronos, which keep acting at their own times; cancelled when a user switches the stove
+  // the same way (see executePalaCmdCmd)
+  enum class TimerAction : uint8_t
+  {
+    None, // no Timer
+    On,
+    Off
+  };
+  TimerAction _timerAction = TimerAction::None;
   unsigned long _timerStartMillis = 0;
   unsigned long _timerDurationMillis = 0;
-  void timerStart(StoveSwitch action, uint16_t minutes);
+  void timerStart(TimerAction action, uint16_t minutes);
   void timerRun();
   void timerCancel();
   unsigned long timerLeftMillis();

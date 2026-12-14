@@ -7,7 +7,7 @@
 //
 // Stove switch (switchStove): switching the stove on or off for the engine or the Timer, once. Switched on during Fire Stop,
 // the stove waits to cool down (status 12) and then lights by itself. A user switching the stove cancels a Timer switching it
-// the same way (userSwitchedStove).
+// the same way (see executePalaCmdCmd).
 //
 // WPalaControl chrono (chronoRun, every 10 seconds): weekly schedule of slots and programs (data: WPalaControlChrono). When
 // the slot in progress or its program changes: the program is applied (setpoint, power, fans) and the stove switched on; at
@@ -111,14 +111,6 @@ void WPalaControl::switchStove(bool on)
   JsonDocument json;
   bool done = executePalaCmd(on ? F("CMD ON") : F("CMD OFF"), json, true, false);
   LOG_SERIAL_PRINTF_P(done ? PSTR("Stove switch: switched %s\n") : PSTR("Stove switch: not switched %s\n"), on ? "on" : "off");
-}
-
-//------------------------------------------
-// A Timer switching the stove the same way is cancelled (done), one switching it the other way is kept
-void WPalaControl::userSwitchedStove(StoveSwitch target)
-{
-  if (_timerAction == target)
-    timerCancel();
 }
 
 //==========================================
@@ -326,12 +318,12 @@ void WPalaControl::stoveChronoTakesOver()
 
 //------------------------------------------
 // Timer set (replaces the one running): the stove switched on or off after that many minutes
-void WPalaControl::timerStart(StoveSwitch action, uint16_t minutes)
+void WPalaControl::timerStart(TimerAction action, uint16_t minutes)
 {
   _timerAction = action;
   _timerStartMillis = millis();
   _timerDurationMillis = minutes * 60000UL;
-  LOG_SERIAL_PRINTF_P(PSTR("Timer: stove %s in %u min\n"), action == StoveSwitch::On ? "on" : "off", minutes);
+  LOG_SERIAL_PRINTF_P(PSTR("Timer: stove %s in %u min\n"), action == TimerAction::On ? "on" : "off", minutes);
   _chronoPublishNeeded = true;
 }
 
@@ -339,23 +331,23 @@ void WPalaControl::timerStart(StoveSwitch action, uint16_t minutes)
 // Timer ended: the stove is switched (see switchStove)
 void WPalaControl::timerRun()
 {
-  if (_timerAction == StoveSwitch::None || millis() - _timerStartMillis < _timerDurationMillis)
+  if (_timerAction == TimerAction::None || millis() - _timerStartMillis < _timerDurationMillis)
     return;
 
-  StoveSwitch action = _timerAction;
-  _timerAction = StoveSwitch::None;
-  LOG_SERIAL_PRINTLN(action == StoveSwitch::On ? F("Timer: switching the stove on") : F("Timer: switching the stove off"));
-  switchStove(action == StoveSwitch::On);
+  TimerAction action = _timerAction;
+  _timerAction = TimerAction::None;
+  LOG_SERIAL_PRINTLN(action == TimerAction::On ? F("Timer: switching the stove on") : F("Timer: switching the stove off"));
+  switchStove(action == TimerAction::On);
   _chronoPublishNeeded = true;
 }
 
 //------------------------------------------
 void WPalaControl::timerCancel()
 {
-  if (_timerAction == StoveSwitch::None)
+  if (_timerAction == TimerAction::None)
     return;
 
-  _timerAction = StoveSwitch::None;
+  _timerAction = TimerAction::None;
   LOG_SERIAL_PRINTLN(F("Timer cancelled"));
   _chronoPublishNeeded = true;
 }
@@ -374,7 +366,7 @@ unsigned long WPalaControl::timerLeftMillis()
 int16_t WPalaControl::timerEndMinuteOfWeek()
 {
   int32_t sow = clockSecondOfWeek();
-  if (_timerAction == StoveSwitch::None || sow < 0)
+  if (_timerAction == TimerAction::None || sow < 0)
     return -1;
   return ((sow + timerLeftMillis() / 1000) / 60) % 10080;
 }
@@ -430,7 +422,7 @@ bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
     break;
   }
 
-  if (_timerAction == StoveSwitch::None)
+  if (_timerAction == TimerAction::None)
   {
     data[F("TIMER")] = F("No timer");
     data[F("TIMER_SET")] = F("No timer");
@@ -438,7 +430,7 @@ bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
   else
   {
     char action[4]; // copied from flash
-    strcpy_P(action, _timerAction == StoveSwitch::On ? PSTR("On") : PSTR("Off"));
+    strcpy_P(action, _timerAction == TimerAction::On ? PSTR("On") : PSTR("Off"));
 
     int16_t end = timerEndMinuteOfWeek(), now = clockMinuteOfWeek();
     char text[24];

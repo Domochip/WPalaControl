@@ -1186,7 +1186,7 @@ Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonO
         info["MSG"] = F("Incorrect Parameter Value : 0");
       else
       {
-        timerStart(cmdParams[0] ? StoveSwitch::On : StoveSwitch::Off, cmdParams[1]);
+        timerStart(cmdParams[0] ? TimerAction::On : TimerAction::Off, cmdParams[1]);
         cmdSuccess = Palazzetti::CommandResult::OK;
       }
     }
@@ -1239,8 +1239,9 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
-      if (fromUser)
-        userSwitchedStove(StoveSwitch::Off);
+      // switched off by a user (not by the chrono or the Timer): a Timer switching it off too is cancelled (done)
+      if (fromUser && _timerAction == TimerAction::Off)
+        timerCancel();
       data["STATUS"] = statusData.STATUS;
       data["LSTATUS"] = statusData.LSTATUS;
       data["FSTATUS"] = statusData.FSTATUS;
@@ -1256,8 +1257,9 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
-      if (fromUser)
-        userSwitchedStove(StoveSwitch::On);
+      // switched on by a user (not by the chrono or the Timer): a Timer switching it on too is cancelled (done)
+      if (fromUser && _timerAction == TimerAction::On)
+        timerCancel();
       data["STATUS"] = statusData.STATUS;
       data["LSTATUS"] = statusData.LSTATUS;
       data["FSTATUS"] = statusData.FSTATUS;
@@ -2555,10 +2557,10 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
   json[F("chrst")] = flashListItem(CHRONO_STATE_NAMES, (uint8_t)chronoState());
 
   // Timer: {"a": "on" | "off", "left": seconds, "end": minute of the week it ends (-1 time unknown)} while it runs, null otherwise
-  if (_timerAction != StoveSwitch::None)
+  if (_timerAction != TimerAction::None)
   {
     JsonObject tmr = json[F("tmr")].to<JsonObject>();
-    tmr[F("a")] = _timerAction == StoveSwitch::On ? F("on") : F("off");
+    tmr[F("a")] = _timerAction == TimerAction::On ? F("on") : F("off");
     tmr[F("left")] = (timerLeftMillis() + 999) / 1000;
     tmr[F("end")] = timerEndMinuteOfWeek();
   }
@@ -2846,7 +2848,7 @@ void WPalaControl::appInitWebServer(WebServer &server)
         server.send(400, F("text/html"), F("Invalid timer"));
         return;
       }
-      timerStart(on ? StoveSwitch::On : StoveSwitch::Off, minutes);
+      timerStart(on ? TimerAction::On : TimerAction::Off, minutes);
     }
 
     json.clear();
