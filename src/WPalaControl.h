@@ -120,7 +120,7 @@ private:
   // the stove chrono switched on (SET CSST, or seen on by publishTick: stove panel, app): it becomes the one used
   void stoveChronoTakesOver();
 
-  // Timer: switches the stove on or off once, after a delay (SET TIMR: Overview, Home Assistant, API), counted from when it was set (no clock needed, lost on
+  // Timer: switches the stove on or off once, after a delay (WPC TMWR: Overview, Home Assistant, API), counted from when it was set (no clock needed, lost on
   // restart); independent of the chronos, which keep acting at their own times; cancelled when a user switches the stove
   // the same way (see executePalaCmdCmd)
   enum class TimerAction : uint8_t
@@ -168,8 +168,8 @@ private:
 
   // fromUser: a command of a user (web page, MQTT, API), false for the ones WPalaControl sends itself (chrono, Timer...)
   bool executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish = false, bool fromUser = true);
-  // commands WPalaControl answers itself, nothing sent to the stove (Timer, WPalaControl chrono switched on or off)
-  Palazzetti::CommandResult executeLocalCmd(const String &cmd, JsonObject &info, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams);
+  // commands WPalaControl answers itself, nothing sent to the stove (WPC: Timer, WPalaControl chrono switched on or off)
+  Palazzetti::CommandResult executeLocalCmd(const String &cmd, JsonObject &data, JsonObject &info, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams);
   Palazzetti::CommandResult executePalaCmdCmd(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, bool fromUser);
   Palazzetti::CommandResult executePalaCmdGet(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams);
   Palazzetti::CommandResult executePalaCmdSet(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams);

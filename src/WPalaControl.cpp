@@ -904,8 +904,8 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
                           "\"icon\":\"mdi:calendar-clock\","
                           "\"name\":\"Chrono\","
                           "\"object_id\":\"stove_chrono\","
-                          "\"payload_off\":\"SET+CHRO+0\","
-                          "\"payload_on\":\"SET+CHRO+1\","
+                          "\"payload_off\":\"WPC+CHWR+0\","
+                          "\"payload_on\":\"WPC+CHWR+1\","
                           "\"state_off\":\"0\","
                           "\"state_on\":\"1\""
                           "}"));
@@ -936,8 +936,8 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   // prepare payload for the Set timer select: "No timer" cancels, "On in 1 h"... starts a Timer (minutes from the option text);
   // "Other": a Timer with another delay (set on the Overview or through the API, sends nothing)
   deserializeJson(json, F("{"
-                          "\"command_template\":\"{% if value == 'No timer' %}SET+TIMC{% elif value != 'Other' %}{% set p = value.split(' ') %}"
-                          "SET+TIMR+{{ 1 if p[0] == 'On' else 0 }}+{{ (p[2] | int) * (60 if p[3] == 'h' else 1) }}{% endif %}\","
+                          "\"command_template\":\"{% if value == 'No timer' %}WPC+TMWR+0+0{% elif value != 'Other' %}{% set p = value.split(' ') %}"
+                          "WPC+TMWR+{{ 1 if p[0] == 'On' else 0 }}+{{ (p[2] | int) * (60 if p[3] == 'h' else 1) }}{% endif %}\","
                           "\"command_topic\":\"~/cmd\","
                           "\"default_entity_id\":\"select.stove_set_timer\","
                           "\"icon\":\"mdi:timer-edit-outline\","
@@ -1068,7 +1068,7 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
   bool stoveCmd = false; // sent to the stove (an invalid command is never sent)
   if (!cmdProcessed)
   {
-    cmdSuccess = executeLocalCmd(cmd, info, cmdProcessed, cmdParamNumber, cmdParams);
+    cmdSuccess = executeLocalCmd(cmd, data, info, cmdProcessed, cmdParamNumber, cmdParams);
     stoveCmd = !cmdProcessed;
   }
   if (!cmdProcessed)
@@ -1077,7 +1077,7 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
       cmdSuccess = executePalaCmdCmd(cmd, data, info, palaCategory, cmdProcessed, fromUser);
     else if (cmd.startsWith(F("GET ")))
       cmdSuccess = executePalaCmdGet(cmd, data, info, palaCategory, cmdProcessed, cmdParamNumber, cmdParams);
-    else if (cmd.startsWith(F("SET ")))
+    else if (cmd.startsWith(F("SET ")) || cmd.startsWith(F("WPC CHWR "))) // WPC CHWR with the stove chrono in use: as SET CSST
       cmdSuccess = executePalaCmdSet(cmd, data, info, palaCategory, cmdProcessed, cmdParamNumber, cmdParams);
     else if (cmd.startsWith(F("EXT ")))
       cmdSuccess = executePalaCmdExt(cmd, data, info, palaCategory, cmdProcessed, cmdParamNumber, cmdParams);
@@ -1171,36 +1171,51 @@ static bool requireParams(JsonObject &info, uint8_t cmdParamNumber, const uint16
   return true;
 }
 
-Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonObject &info, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams)
+// Commands of WPalaControl itself, nothing sent to the stove: WPC, not a Palazzetti verb, so they can't be taken for
+// native commands nor collide with a future one
+//   WPC TMRD                   Timer read
+//   WPC TMWR <0|1> <minutes>   Timer set: the stove switched off (0) or on (1) after 1..1440 minutes; WPC TMWR 0 0 cancels it
+//   WPC CHWR <0|1>             chrono in use switched off (0) or on (1): here the WPalaControl one (the stove one: as SET CSST,
+//                              see executePalaCmdSet)
+// The Timer commands answer the Timer: TIMR {ACTION 0|1, LEFT seconds, END minute of the week (-1 time unknown)}, null when
+// none
+Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonObject &data, JsonObject &info, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams)
 {
   Palazzetti::CommandResult cmdSuccess = Palazzetti::CommandResult::ERROR;
 
-  if (cmd.startsWith(F("SET TIMR ")))
+  if (cmd == F("WPC TMRD") || cmd.startsWith(F("WPC TMWR ")))
   {
-    // Timer started: switches the stove off (0) or on (1) after the minutes given (1..1440)
     cmdProcessed = true;
 
-    if (requireParams(info, cmdParamNumber, cmdParams, 2, 1440) && paramInRange(info, cmdParams, 0, 1))
+    if (cmd.startsWith(F("WPC TMWR ")))
     {
-      if (!cmdParams[1])
-        info["MSG"] = F("Incorrect Parameter Value : 0");
-      else
+      if (!requireParams(info, cmdParamNumber, cmdParams, 2, 1440) || !paramInRange(info, cmdParams, 0, 1))
+        return cmdSuccess;
+      if (!cmdParams[1] && cmdParams[0])
       {
-        timerStart(cmdParams[0] ? TimerAction::On : TimerAction::Off, cmdParams[1]);
-        cmdSuccess = Palazzetti::CommandResult::OK;
+        info["MSG"] = F("Incorrect Parameter Value : 0");
+        return cmdSuccess;
       }
+      if (cmdParams[1])
+        timerStart(cmdParams[0] ? TimerAction::On : TimerAction::Off, cmdParams[1]);
+      else
+        timerCancel();
     }
-  }
-  else if (cmd == F("SET TIMC"))
-  {
-    // Timer cancelled
-    cmdProcessed = true;
-    timerCancel();
+
+    if (_timerAction == TimerAction::None)
+      data[F("TIMR")] = nullptr;
+    else
+    {
+      JsonObject tmr = data[F("TIMR")].to<JsonObject>();
+      tmr[F("ACTION")] = _timerAction == TimerAction::On ? 1 : 0;
+      tmr[F("LEFT")] = (timerLeftMillis() + 999) / 1000;
+      tmr[F("END")] = timerEndMinuteOfWeek();
+    }
     cmdSuccess = Palazzetti::CommandResult::OK;
   }
-  else if (cmd.startsWith(F("SET CHRO ")) && _chronoSource == ChronoSource::WPalaControl)
+  else if (cmd.startsWith(F("WPC CHWR ")) && _chronoSource == ChronoSource::WPalaControl)
   {
-    // WPalaControl chrono switched off (0) or on (1), saved (the stove chrono: as SET CSST, see executePalaCmdSet)
+    // WPalaControl chrono switched off (0) or on (1), saved
     cmdProcessed = true;
 
     if (requireParams(info, cmdParamNumber, cmdParams, 1, 1))
@@ -1844,8 +1859,8 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
     if (requireParams(2))
       cmdSuccess = _Pala.setChronoStopMM(cmdParams[0], cmdParams[1]);
   }
-  // (SET CHRO: chrono in use switched off (0) or on (1), here the stove chrono; the WPalaControl one: see executeLocalCmd)
-  else if (cmd.startsWith(F("SET CSST ")) || cmd.startsWith(F("SET CHRO ")))
+  // (WPC CHWR: chrono in use switched off (0) or on (1), here the stove chrono; the WPalaControl one: see executeLocalCmd)
+  else if (cmd.startsWith(F("SET CSST ")) || cmd.startsWith(F("WPC CHWR ")))
   {
     cmdProcessed = true;
     palaCategory = F("CHRD");

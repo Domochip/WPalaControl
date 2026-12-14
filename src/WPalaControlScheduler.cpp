@@ -15,7 +15,7 @@
 // choosing the WPalaControl chrono switches the stove chrono off, once (switchStoveChronoOff: not chosen when the stove doesn't
 // answer); switching the stove chrono on gives it back (stoveChronoTakesOver, also when it was on at boot or after a restore).
 //
-// Timer (timerRun): switches the stove on or off once, after a delay counted by the module (set with SET TIMR from the
+// Timer (timerRun): switches the stove on or off once, after a delay counted by the module (set with WPC TMWR from the
 // Overview, Home Assistant or the API).
 //
 // Changes are sent to the web pages and published (mqttPublishWpcl) once, at the end of the loop (_chronoPublishNeeded, see

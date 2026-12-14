@@ -901,8 +901,8 @@
         showDayTimeline(chrstatus);
     }
 
-    // -- Timer: switches the stove on or off once (the opposite of its state unless chosen), after 15 min .. 24 h (run by WPalaControl, set with SET
-    // TIMR / SET TIMC, counted from when it was set; status "tmr": { a: 'on' | 'off', left (s), end }, null when none) --------
+    // -- Timer: switches the stove on or off once (the opposite of its state unless chosen), after 15 min .. 24 h (run by WPalaControl, set with WPC
+    // TMWR, counted from when it was set; status "tmr": { a: 'on' | 'off', left (s), end }, null when none) --------
 
     let tmStatus = null; // { a, left (s), at (when it was received) }
     let draft = 60, tmEditing = false; // delay chosen (minutes), panel showing the choice while a Timer runs
@@ -999,16 +999,20 @@
         evt.target.blur();
         drawTimer();
     });
-    // sends the Timer (SET TIMR) or its cancellation (SET TIMC), shown at once as tmr (the live update that follows confirms it)
-    function sendTimer(cmd, tmr, done) {
+    // sends the Timer (WPC TMWR 0|1 minutes) or its cancellation (WPC TMWR 0 0); the answer is the Timer (TIMR), shown at once
+    function sendTimer(cmd, done) {
         stoveCmd(cmd, r => {
-            if (r.SUCCESS) { timerFromStatus({ tmr }); done(); }
+            if (r.SUCCESS) {
+                const t = r.DATA?.TIMR;
+                timerFromStatus({ tmr: t ? { a: t.ACTION ? 'on' : 'off', left: t.LEFT, end: t.END } : null });
+                done();
+            }
             tmCancelling = false;
         });
     }
     $('#tmStart', root).addEventListener('click', () => {
         const action = timerAction(), end = clockMin() + draft, at = hhmm(end % 1440) + (end < 1440 ? '' : ' tomorrow');
-        sendTimer(`SET TIMR ${action === 'on' ? 1 : 0} ${draft}`, { a: action, left: draft * 60, end: -1 }, () => { tmEditing = false; tmAction = null; toast(`Timer set: stove ${action} at ${at}`); drawTimer(); });
+        sendTimer(`WPC TMWR ${action === 'on' ? 1 : 0} ${draft}`, () => { tmEditing = false; tmAction = null; toast(`Timer set: stove ${action} at ${at}`); drawTimer(); });
     });
     $('#tmChange', root).addEventListener('click', () => {
         const t = timerEnd();
@@ -1019,7 +1023,7 @@
     });
     $('#tmCancel', root).addEventListener('click', () => {
         tmCancelling = true;
-        sendTimer('SET TIMC', null, () => { tmEditing = false; tmAction = null; toast('Timer cancelled'); drawTimer(); });
+        sendTimer('WPC TMWR 0 0', () => { tmEditing = false; tmAction = null; toast('Timer cancelled'); drawTimer(); });
     });
 
     // -- Display of the stove values --------------------------------------------------
