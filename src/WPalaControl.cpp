@@ -2382,7 +2382,8 @@ int16_t WPalaControl::clockMinuteOfWeek()
 }
 
 //------------------------------------------
-// A change of clock source is sent to the web pages and published (Home Assistant "Time source")
+// A change of clock source is sent to the web pages and published: Home Assistant "Time source", and the chrono and Timer
+// texts, which depend on the time being known ("Paused: no time", "On at 12:30")
 void WPalaControl::clockRun()
 {
   ClockSource source = clockSource();
@@ -2390,7 +2391,7 @@ void WPalaControl::clockRun()
     return;
   _lastClockSource = source;
 
-  broadcastStatus();
+  _chronoPublishNeeded = true;
   if (_ha.protocol == HaProtocol::Mqtt && _mqttMan.connected())
     mqttPublishAllStatus(_mqttMan);
 }

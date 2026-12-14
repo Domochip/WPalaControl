@@ -103,7 +103,7 @@ private:
   bool mqttPublishWpcl(bool readStove = true);
   // the WPalaControl chrono switched on or off (Home Assistant), saved; false when it couldn't be saved
   bool chronoEnable(bool enabled);
-  // chrono or Timer state changed: sent to the web pages and published at the end of the loop (once for several changes;
+  // chrono, Timer or clock source changed: sent to the web pages and published at the end of the loop (once for several changes;
   // Home Assistant "Current program", "Chrono", "Timer" and "Set timer")
   bool _chronoPublishNeeded = false;
 
