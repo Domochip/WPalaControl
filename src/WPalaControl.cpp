@@ -1205,11 +1205,20 @@ Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonO
 
     if (requireParams(info, cmdParamNumber, cmdParams, 1, 1))
     {
-      // the engine publishes the change of state (see chronoRun)
-      if (chronoEnable(cmdParams[0]))
-        cmdSuccess = Palazzetti::CommandResult::OK;
-      else
-        info["MSG"] = F("Chrono hasn't been saved");
+      bool enabled = cmdParams[0];
+      if (_chrono.enabled != enabled)
+      {
+        _chrono.enabled = enabled;
+        if (!saveConfig())
+        {
+          _chrono.enabled = !enabled;
+          info["MSG"] = F("Chrono hasn't been saved");
+          return cmdSuccess;
+        }
+        // the engine runs at the next loop and publishes the change of state (see chronoRun)
+        _chronoLastRunMillis = millis() - 10000UL;
+      }
+      cmdSuccess = Palazzetti::CommandResult::OK;
     }
   }
 
@@ -2599,22 +2608,6 @@ bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
   }
 
   return mqttPublishData(F("WPCL"), json);
-}
-
-//------------------------------------------
-bool WPalaControl::chronoEnable(bool enabled)
-{
-  if (_chrono.enabled == enabled)
-    return true;
-
-  _chrono.enabled = enabled;
-  if (!saveConfig())
-  {
-    _chrono.enabled = !enabled;
-    return false;
-  }
-  _chronoLastRunMillis = millis() - 10000UL; // evaluated at the next loop
-  return true;
 }
 
 //------------------------------------------
