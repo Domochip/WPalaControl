@@ -6,15 +6,19 @@
 #define PALA_SERIAL Serial2
 #endif
 
-// broadcast application status (including MQTT connection status and last publish result) to web clients
-void WPalaControl::broadcastMqttStatus()
+// broadcast application status to web clients
+void WPalaControl::broadcastStatus()
 {
-  if (_ha.protocol != HaProtocol::Mqtt)
-    return;
-
   JsonDocument status;
   fillStatusJSON(status);
   _sse.broadcast(status);
+}
+
+// broadcast application status (including MQTT connection status and last publish result) to web clients
+void WPalaControl::broadcastMqttStatus()
+{
+  if (_ha.protocol == HaProtocol::Mqtt)
+    broadcastStatus();
 }
 
 void WPalaControl::mqttConnectedCallback(bool firstConnection)
@@ -1150,15 +1154,7 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
-      // switched off by a user (Overview, Home Assistant, API), not by the chrono or the Timer: a Timer switching the stove off
-      // is cancelled (done), one switching it the other way is kept; a switch of the chrono or the Timer still being tried
-      // again is dropped (it would undo this one)
-      if (!_chronoSwitching)
-      {
-        if (_timerAction == ChronoSwitch::Off)
-          timerCancel();
-        _chronoSwitchPending = ChronoSwitch::None;
-      }
+      userSwitchedStove(ChronoSwitch::Off);
       data["STATUS"] = statusData.STATUS;
       data["LSTATUS"] = statusData.LSTATUS;
       data["FSTATUS"] = statusData.FSTATUS;
@@ -1174,15 +1170,7 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
-      // switched on by a user (Overview, Home Assistant, API), not by the chrono or the Timer: a Timer switching the stove on
-      // is cancelled (done), one switching it the other way is kept; a switch of the chrono or the Timer still being tried
-      // again is dropped (it would undo this one)
-      if (!_chronoSwitching)
-      {
-        if (_timerAction == ChronoSwitch::On)
-          timerCancel();
-        _chronoSwitchPending = ChronoSwitch::None;
-      }
+      userSwitchedStove(ChronoSwitch::On);
       data["STATUS"] = statusData.STATUS;
       data["LSTATUS"] = statusData.LSTATUS;
       data["FSTATUS"] = statusData.FSTATUS;
@@ -1788,7 +1776,8 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
     if (requireParams(2))
       cmdSuccess = _Pala.setChronoStopMM(cmdParams[0], cmdParams[1]);
   }
-  else if (cmd.startsWith(F("SET CSST ")))
+  // (SET CHRO: chrono in use switched off (0) or on (1), here the stove chrono)
+  else if (cmd.startsWith(F("SET CSST ")) || (cmd.startsWith(F("SET CHRO ")) && _chronoSource == ChronoSource::Stove))
   {
     cmdProcessed = true;
     palaCategory = F("CHRD");
@@ -1812,25 +1801,14 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
   }
   else if (cmd.startsWith(F("SET CHRO ")))
   {
-    // chrono in use switched off (0) or on (1): the stove chrono (as SET CSST) or the WPalaControl chrono (saved, not sent to
-    // the stove, see executePalaCmd)
+    // WPalaControl chrono switched off (0) or on (1): saved, not sent to the stove (see executePalaCmd); the stove chrono is
+    // handled with SET CSST above
     cmdProcessed = true;
 
     if (requireParams(1, 1))
     {
-      if (_chronoSource == ChronoSource::Stove)
-      {
-        palaCategory = F("CHRD");
-        uint8_t CHRSTATUSResult;
-        cmdSuccess = _Pala.setChronoStatus(cmdParams[0], &CHRSTATUSResult);
-        if (cmdSuccess == Palazzetti::CommandResult::OK)
-        {
-          data["CHRSTATUS"] = CHRSTATUSResult;
-          mqttPublishWpcl();
-        }
-      }
-      // the WPalaControl chrono publishes its change of state (see chronoRestart and chronoRun)
-      else if (chronoEnable(cmdParams[0]))
+      // the engine publishes the change of state (see chronoRun)
+      if (chronoEnable(cmdParams[0]))
         cmdSuccess = Palazzetti::CommandResult::OK;
       else
         info["MSG"] = F("Chrono hasn't been saved");
@@ -2310,8 +2288,8 @@ void WPalaControl::publishTick()
   // stove chrono switched on at the stove panel while the WPalaControl chrono runs the stove (once it was switched off)
   if (stoveAnswered && _chronoSource == ChronoSource::WPalaControl && !_stoveChronoOffPending)
   {
-    uint16_t chronoStatus; // bit 0: stove chrono on (see Palazzetti::setChronoStatus)
-    if (_Pala.readData(0x207e, true, &chronoStatus) == Palazzetti::CommandResult::OK && (chronoStatus & 1))
+    bool on;
+    if (readStoveChronoOn(on) == Palazzetti::CommandResult::OK && on)
       stoveChronoTakesOver();
   }
 
@@ -2323,6 +2301,20 @@ void WPalaControl::publishTick()
   _haSendResult = _haSendFailed ? 0 : 1;
 
   broadcastMqttStatus();
+}
+
+//------------------------------------------
+// names of ClockSource and ChronoState for the status, strings separated by \0 in flash (a PROGMEM array: PSTR strings can
+// be merged at their \0 by the linker)
+static const char CLOCK_SOURCE_NAMES[] PROGMEM = "none\0ntp\0wpalacontrol\0stove";
+static const char CHRONO_STATE_NAMES[] PROGMEM = "off\0paused\0gap\0slot";
+
+// n-th string of such a list (names of an enum without their pointer table in RAM)
+static const __FlashStringHelper *flashListItem(PGM_P list, uint8_t n)
+{
+  while (n--)
+    list += strlen_P(list) + 1;
+  return FPSTR(list);
 }
 
 //------------------------------------------
@@ -2379,9 +2371,7 @@ void WPalaControl::clockRun()
     return;
   _lastClockSource = source;
 
-  JsonDocument status;
-  fillStatusJSON(status);
-  _sse.broadcast(status);
+  broadcastStatus();
   if (_ha.protocol == HaProtocol::Mqtt && _mqttMan.connected())
     mqttPublishAllStatus(_mqttMan);
 }
@@ -2400,18 +2390,35 @@ void WPalaControl::switchStoveChronoOff()
     return;
   }
 
-  uint16_t chronoStatus; // bit 0: stove chrono on (see Palazzetti::setChronoStatus)
-  if (_Pala.readData(0x207e, true, &chronoStatus) != Palazzetti::CommandResult::OK)
+  bool on;
+  if (readStoveChronoOn(on) != Palazzetti::CommandResult::OK)
     return;
 
   JsonDocument json;
-  if (!(chronoStatus & 1))
+  if (!on)
     _stoveChronoOffPending = false;
   else if (executePalaCmd(F("SET CSST 0"), json, true))
   {
     _stoveChronoOffPending = false;
     LOG_SERIAL_PRINTLN(F("WPalaControl chrono runs the stove: stove chrono switched off"));
   }
+}
+
+//------------------------------------------
+void WPalaControl::chronoConfigApplied()
+{
+  _stoveChronoOffPending = _chronoSource == ChronoSource::WPalaControl;
+  _stoveChronoOffLastTryMillis = millis() - 30000UL; // tried at once
+  _chronoLastRunMillis = millis() - 10000UL;          // evaluated at the next loop
+}
+
+//------------------------------------------
+Palazzetti::CommandResult WPalaControl::readStoveChronoOn(bool &on)
+{
+  uint16_t chronoStatus;
+  Palazzetti::CommandResult res = _Pala.readData(0x207e, true, &chronoStatus);
+  on = chronoStatus & 1;
+  return res;
 }
 
 //------------------------------------------
@@ -2428,10 +2435,10 @@ void WPalaControl::stoveChronoTakesOver()
 }
 
 //------------------------------------------
-// WPalaControl chrono engine, called by appRun every 10 seconds. At each change of the slot in progress:
+// WPalaControl chrono engine, called by appRun every 10 seconds. At each change of the slot in progress, or of its program:
 //   - a slot starts: its program is applied (setpoint, power, fans), then the stove switched on
 //   - a slot ends without another one following: the stove is switched off (offBetweenSlots)
-// When the chrono starts running (switched on, saved, time known again, boot), the slot in progress is applied; between slots
+// When the chrono starts running (chosen, switched on, time known again, boot), the slot in progress is applied; between slots
 // the stove is left as it is until the next change. Paused while the time is unknown: nothing is switched.
 // reapplyHourly: the slot settings are applied again every hour (manual changes last until then).
 // The settings are sent once; switching the stove on or off is tried again until done (see chronoSwitchRetry)
@@ -2448,14 +2455,20 @@ void WPalaControl::chronoRun()
 {
   int16_t mow = clockMinuteOfWeek();
   int16_t slotStart = CHRONO_NOT_RUNNING;
+  uint32_t prog = 0;
   if (_chronoSource == ChronoSource::WPalaControl && _chrono.enabled && _Pala.isInitialized() && !_stoveChronoOffPending && mow >= 0)
+  {
     slotStart = _chrono.slotStartAt(mow);
+    if (slotStart >= 0)
+      prog = _chrono.programOfSlot(slotStart)->fingerprint();
+  }
 
-  bool slotChanged = slotStart != _chronoSlotStart;
+  bool slotChanged = slotStart != _chronoSlotStart || prog != _chronoSlotProg;
   if (slotChanged)
   {
     bool wasRunning = _chronoSlotStart != CHRONO_NOT_RUNNING;
     _chronoSlotStart = slotStart;
+    _chronoSlotProg = prog;
     // a switch of the chrono still being retried is dropped: the new slot decides (one of the Timer is kept, unless the
     // new slot switches the stove itself)
     if (!_chronoSwitchTimer)
@@ -2480,16 +2493,13 @@ void WPalaControl::chronoRun()
   else
     chronoSwitchRetry();
 
-  // status sent to the web pages when the slot or the state changes (switched off, or the stove chrono chosen, change the
-  // state without changing the slot)
+  // status sent to the web pages and published when the slot, the state or the chrono in use changes
   ChronoState state = chronoState();
-  if (slotChanged || state != _chronoLastState)
+  if (slotChanged || state != _chronoLastState || _chronoSource != _chronoLastSource)
   {
     _chronoLastState = state;
-    JsonDocument status;
-    fillStatusJSON(status);
-    _sse.broadcast(status);
-    mqttPublishWpcl();
+    _chronoLastSource = _chronoSource;
+    chronoStatusChanged();
   }
 }
 
@@ -2509,19 +2519,18 @@ bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
 {
   if (_ha.protocol != HaProtocol::Mqtt)
     return true;
+  if (!_mqttMan.connected())
+    return false;
 
   JsonDocument json;
   JsonObject data = json["DATA"].to<JsonObject>();
   const WPalaControlChrono::Program *prog;
 
+  bool stoveChronoOn;
   if (_chronoSource == ChronoSource::WPalaControl)
     data[F("CHRONO_ENABLED")] = _chrono.enabled ? 1 : 0;
-  else if (readStove && _stoveConnected)
-  {
-    uint16_t chronoStatus; // bit 0: stove chrono on (see Palazzetti::setChronoStatus)
-    if (_Pala.readData(0x207e, true, &chronoStatus) == Palazzetti::CommandResult::OK)
-      data[F("CHRONO_ENABLED")] = chronoStatus & 1;
-  }
+  else if (readStove && _stoveConnected && readStoveChronoOn(stoveChronoOn) == Palazzetti::CommandResult::OK)
+    data[F("CHRONO_ENABLED")] = stoveChronoOn ? 1 : 0;
 
   switch (chronoState())
   {
@@ -2534,27 +2543,26 @@ bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
   case ChronoState::Gap:
     data[F("CHRONO_PROGRAM")] = F("Between slots");
     break;
-  case ChronoState::Slot: // program always found (_chronoSlotStart is reset when the chrono changes), checked anyway
+  case ChronoState::Slot: // program not found only between a change of the chrono and the next run of the engine
     prog = _chrono.programOfSlot(_chronoSlotStart);
     if (prog)
       data[F("CHRONO_PROGRAM")] = prog->name;
     break;
   }
 
+  char action[4]; // Timer action, copied from flash
+  strcpy_P(action, _timerAction == ChronoSwitch::On ? PSTR("On") : PSTR("Off"));
+
   if (_timerAction == ChronoSwitch::None)
     data[F("TIMER")] = F("No timer");
   else
   {
-    const char *action = _timerAction == ChronoSwitch::On ? "On" : "Off";
     int16_t end = timerEndMinuteOfWeek(), now = clockMinuteOfWeek();
     char text[24];
     if (end < 0)
-    {
-      unsigned long elapsed = millis() - _timerStartMillis;
-      snprintf_P(text, sizeof(text), PSTR("%s in %lu min"), action, elapsed >= _timerDurationMillis ? 0 : (_timerDurationMillis - elapsed + 59999) / 60000);
-    }
+      snprintf_P(text, sizeof(text), PSTR("%s in %lu min"), action, (timerLeftMillis() + 59999) / 60000);
     else
-      snprintf_P(text, sizeof(text), PSTR("%s at %02u:%02u%s"), action, end % 1440 / 60, end % 60, end / 1440 != now / 1440 ? " tomorrow" : "");
+      snprintf_P(text, sizeof(text), end / 1440 != now / 1440 ? PSTR("%s at %02u:%02u tomorrow") : PSTR("%s at %02u:%02u"), action, end % 1440 / 60, end % 60);
     data[F("TIMER")] = text;
   }
 
@@ -2567,8 +2575,7 @@ bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
   else
   {
     char option[16];
-    snprintf_P(option, sizeof(option), minutes < 60 ? PSTR("%s in %u min") : PSTR("%s in %u h"), _timerAction == ChronoSwitch::On ? "On" : "Off",
-               minutes < 60 ? minutes : minutes / 60);
+    snprintf_P(option, sizeof(option), minutes < 60 ? PSTR("%s in %u min") : PSTR("%s in %u h"), action, minutes < 60 ? minutes : minutes / 60);
     data[F("TIMER_SET")] = option;
   }
 
@@ -2587,39 +2594,8 @@ bool WPalaControl::chronoEnable(bool enabled)
     _chrono.enabled = !enabled;
     return false;
   }
-  chronoRestart();
+  _chronoLastRunMillis = millis() - 10000UL; // evaluated at the next loop
   return true;
-}
-
-//------------------------------------------
-// True when a change of the WPalaControl chrono (before: as it was) matters now: chrono chosen or switched on or off, or
-// another slot in progress, or its program changed (a change of its end is left to the engine)
-bool WPalaControl::chronoChangedNow(const WPalaControlChrono &before, ChronoSource sourceBefore)
-{
-  if (sourceBefore != _chronoSource || before.enabled != _chrono.enabled)
-    return true;
-
-  int16_t mow = clockMinuteOfWeek();
-  if (mow < 0)
-    return false; // time unknown: the engine is paused
-  int16_t slotStart = _chrono.slotStartAt(mow);
-  if (slotStart != before.slotStartAt(mow))
-    return true;
-  if (slotStart < 0)
-    return false;
-
-  const WPalaControlChrono::Program *a = before.programOfSlot(slotStart), *b = _chrono.programOfSlot(slotStart);
-  return strcmp(a->name, b->name) || a->setp != b->setp || a->power != b->power || a->fan != b->fan || a->fan3 != b->fan3 || a->fan4 != b->fan4;
-}
-
-//------------------------------------------
-void WPalaControl::chronoRestart()
-{
-  _chronoSlotStart = CHRONO_NOT_RUNNING;
-  _chronoLastRunMillis = millis() - 10000; // evaluated at the next loop
-  // the engine publishes its changes of state; staying Off ("Chrono off", "Stove chrono", stove chrono on or off) is published here
-  if (chronoState() == ChronoState::Off && _chronoLastState == ChronoState::Off)
-    mqttPublishWpcl();
 }
 
 //------------------------------------------
@@ -2664,16 +2640,20 @@ void WPalaControl::chronoApplyProgram(const WPalaControlChrono::Program &prog)
     executePalaCmd(cmd, json, true);
   }
 
-  // fan 3 and fan 4 0..5: their limits come from the stove.
+  // fan 3 when FAN2TYPE > 3, fan 4 when FAN2TYPE > 2 (fan order is not the expected one, same tests as the Home Assistant discovery)
+  bool fan3 = prog.fan3 != WPalaControlChrono::KEEP && staticData.FAN2TYPE > 3;
+  bool fan4 = prog.fan4 != WPalaControlChrono::KEEP && staticData.FAN2TYPE > 2;
+  if (!fan3 && !fan4)
+    return;
+  // fan 3 and fan 4 0..5: their limits come from the stove
   Palazzetti::AllStatusData allStatus;
   bool fanLimits = _Pala.getAllStatus(false, allStatus) == Palazzetti::CommandResult::OK;
-  // fan 3 when FAN2TYPE > 3, fan 4 when FAN2TYPE > 2 (fan order is not the expected one, same tests as the Home Assistant discovery)
-  if (prog.fan3 != WPalaControlChrono::KEEP && staticData.FAN2TYPE > 3)
+  if (fan3)
   {
     snprintf_P(cmd, sizeof(cmd), PSTR("SET FN3L %u"), (fanLimits && allStatus.FANLMINMAX[3] == 1 && prog.fan3) ? 1 : prog.fan3);
     executePalaCmd(cmd, json, true);
   }
-  if (prog.fan4 != WPalaControlChrono::KEEP && staticData.FAN2TYPE > 2)
+  if (fan4)
   {
     snprintf_P(cmd, sizeof(cmd), PSTR("SET FN4L %u"), (fanLimits && allStatus.FANLMINMAX[5] == 1 && prog.fan4) ? 1 : prog.fan4);
     executePalaCmd(cmd, json, true);
@@ -2757,6 +2737,18 @@ WPalaControl::ChronoSwitchResult WPalaControl::chronoSwitchStove(bool on)
 }
 
 //------------------------------------------
+// A Timer switching the stove the same way is cancelled (done), one switching it the other way is kept; a switch of the chrono
+// or the Timer still being tried again is dropped (it would undo this one)
+void WPalaControl::userSwitchedStove(ChronoSwitch target)
+{
+  if (_chronoSwitching)
+    return;
+  if (_timerAction == target)
+    timerCancel();
+  _chronoSwitchPending = ChronoSwitch::None;
+}
+
+//------------------------------------------
 // Timer set (replaces the one running): the stove switched on or off after that many minutes
 void WPalaControl::timerStart(ChronoSwitch action, uint16_t minutes)
 {
@@ -2764,7 +2756,7 @@ void WPalaControl::timerStart(ChronoSwitch action, uint16_t minutes)
   _timerStartMillis = millis();
   _timerDurationMillis = minutes * 60000UL;
   LOG_SERIAL_PRINTF_P(PSTR("Timer: stove %s in %u min\n"), action == ChronoSwitch::On ? "on" : "off", minutes);
-  timerChanged();
+  chronoStatusChanged();
 }
 
 //------------------------------------------
@@ -2778,7 +2770,7 @@ void WPalaControl::timerRun()
   _timerAction = ChronoSwitch::None;
   LOG_SERIAL_PRINTLN(action == ChronoSwitch::On ? F("Timer: switching the stove on") : F("Timer: switching the stove off"));
   chronoSwitchRequest(action, true);
-  timerChanged();
+  chronoStatusChanged();
 }
 
 //------------------------------------------
@@ -2789,17 +2781,23 @@ void WPalaControl::timerCancel()
 
   _timerAction = ChronoSwitch::None;
   LOG_SERIAL_PRINTLN(F("Timer cancelled"));
-  timerChanged();
+  chronoStatusChanged();
 }
 
 //------------------------------------------
-// Timer set, ended or cancelled: sent to the web pages and published (Home Assistant "Timer" sensor)
-void WPalaControl::timerChanged()
+// (Home Assistant "Current program", "Chrono", "Timer" and "Set timer")
+void WPalaControl::chronoStatusChanged()
 {
-  JsonDocument status;
-  fillStatusJSON(status);
-  _sse.broadcast(status);
+  broadcastStatus();
   mqttPublishWpcl();
+}
+
+//------------------------------------------
+// Time left before the running Timer ends
+unsigned long WPalaControl::timerLeftMillis()
+{
+  unsigned long elapsed = millis() - _timerStartMillis;
+  return elapsed >= _timerDurationMillis ? 0 : _timerDurationMillis - elapsed;
 }
 
 //------------------------------------------
@@ -2810,9 +2808,7 @@ int16_t WPalaControl::timerEndMinuteOfWeek()
   int32_t sow = clockSecondOfWeek();
   if (_timerAction == ChronoSwitch::None || sow < 0)
     return -1;
-  unsigned long elapsed = millis() - _timerStartMillis;
-  unsigned long left = elapsed >= _timerDurationMillis ? 0 : (_timerDurationMillis - elapsed) / 1000;
-  return ((sow + left) / 60) % 10080;
+  return ((sow + timerLeftMillis() / 1000) / 60) % 10080;
 }
 
 //------------------------------------------
@@ -2950,25 +2946,20 @@ bool WPalaControl::parseConfigJSON(JsonVariant json, bool fromWebPage /* = false
   parseField(json[F("finesp")], _fineSetPoint);
 
   // WPalaControl chrono
-  // chrono running the stove (chrsrc, 0: the stove chrono, 1: the WPalaControl chrono), and the WPalaControl chrono settings (chr)
-  WPalaControlChrono chronoBefore = _chrono;
-  ChronoSource sourceBefore = _chronoSource;
-  JsonVariant chrsrc = json[F("chrsrc")];
-  if (!chrsrc.isNull())
-  {
-    if (!chrsrc.is<uint8_t>() || chrsrc.as<uint8_t>() > (uint8_t)ChronoSource::WPalaControl)
-      return false;
-    _chronoSource = (ChronoSource)chrsrc.as<uint8_t>();
-  }
-  if (!json[F("chr")].isNull() && !_chrono.parseJSON(json[F("chr")]))
-    return false;
-  // configuration saved or restored: a change of the slot in progress is applied at the next loop (as with "Save & apply")
-  if (chronoChangedNow(chronoBefore, sourceBefore))
-  {
-    _chronoSlotStart = CHRONO_NOT_RUNNING;
-    _chronoLastRunMillis = millis() - 10000;
-  }
+  return parseChronoJSON(json);
+}
 
+//------------------------------------------
+// chrsrc: 0 the stove chrono, 1 the WPalaControl chrono; chr: see WPalaControlChrono::parseJSON (only the keys present are changed)
+bool WPalaControl::parseChronoJSON(JsonVariant json)
+{
+  JsonVariant chrsrc = json[F("chrsrc")], chr = json[F("chr")];
+  if (!chrsrc.isNull() && (!chrsrc.is<uint8_t>() || chrsrc.as<uint8_t>() > (uint8_t)ChronoSource::WPalaControl))
+    return false;
+  if (!chr.isNull() && !_chrono.parseJSON(chr))
+    return false;
+  if (!chrsrc.isNull())
+    _chronoSource = (ChronoSource)chrsrc.as<uint8_t>();
   return true;
 }
 
@@ -3036,22 +3027,19 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
     _mqttMan.fillStatusJSON(json);
   }
 
-  static const char *const clockNames[] = {"none", "ntp", "wpalacontrol", "stove"};
-  json[F("clocksrc")] = clockNames[(uint8_t)clockSource()];
+  json[F("clocksrc")] = flashListItem(CLOCK_SOURCE_NAMES, (uint8_t)clockSource());
   // current minute of the week of that clock (Monday 00:00 = 0), -1 unknown: "today" and the time line of the WPalaControl chrono
   json[F("clockmow")] = clockMinuteOfWeek();
 
   // WPalaControl chrono state (see ChronoState)
-  static const char *const chronoStateNames[] = {"off", "paused", "gap", "slot"};
-  json[F("chrst")] = chronoStateNames[(uint8_t)chronoState()];
+  json[F("chrst")] = flashListItem(CHRONO_STATE_NAMES, (uint8_t)chronoState());
 
   // Timer: {"a": "on" | "off", "left": seconds, "end": minute of the week it ends (-1 time unknown)} while it runs, null otherwise
   if (_timerAction != ChronoSwitch::None)
   {
     JsonObject tmr = json[F("tmr")].to<JsonObject>();
     tmr[F("a")] = _timerAction == ChronoSwitch::On ? F("on") : F("off");
-    unsigned long elapsed = millis() - _timerStartMillis;
-    tmr[F("left")] = elapsed >= _timerDurationMillis ? 0 : (_timerDurationMillis - elapsed + 999) / 1000;
+    tmr[F("left")] = (timerLeftMillis() + 999) / 1000;
     tmr[F("end")] = timerEndMinuteOfWeek();
   }
   else
@@ -3114,9 +3102,8 @@ bool WPalaControl::appInit(bool reInit /* = false */)
   // synchronize the stove clock as soon as possible (boot, or the option just enabled)
   _stoveTimeSyncInterval = 0;
 
-  // WPalaControl chrono running the stove: the stove chrono is switched off (boot, configuration saved or restored)
-  _stoveChronoOffPending = _chronoSource == ChronoSource::WPalaControl;
-  _stoveChronoOffLastTryMillis = millis() - 30000UL; // tried at once
+  // WPalaControl chrono (boot, configuration saved or restored)
+  chronoConfigApplied();
 
   // Start UDP Server
   _udpServer.begin(54549);
@@ -3296,33 +3283,22 @@ void WPalaControl::appInitWebServer(WebServer &server)
       return;
     }
 
-    JsonVariant chrsrc = json[F("chrsrc")], chr = json[F("chr")];
-    if ((!chrsrc.isNull() && (!chrsrc.is<uint8_t>() || chrsrc.as<uint8_t>() > (uint8_t)ChronoSource::WPalaControl)) || (chrsrc.isNull() && chr.isNull()))
+    if ((json[F("chrsrc")].isNull() && json[F("chr")].isNull()) || !parseChronoJSON(json.as<JsonVariant>()))
     {
       server.send(400, F("text/html"), F("Invalid chrono"));
       return;
     }
-    WPalaControlChrono before = _chrono;
-    ChronoSource sourceBefore = _chronoSource;
-    if (!chr.isNull() && !_chrono.parseJSON(chr))
-    {
-      server.send(400, F("text/html"), F("Invalid chrono"));
-      return;
-    }
-    parseField(chrsrc, _chronoSource);
     if (!saveConfig())
     {
-      _chrono = before;
-      _chronoSource = sourceBefore;
+      // the running configuration back from its file
+      setConfigDefaultValues();
+      loadConfig();
       server.send(500, F("text/html"), F("Chrono hasn't been saved"));
       return;
     }
-    _stoveChronoOffPending = _chronoSource == ChronoSource::WPalaControl;
-    _stoveChronoOffLastTryMillis = millis() - 30000UL; // tried at once
-    // "Save & apply": the slot in progress is applied again when it changed (a change elsewhere in the week leaves the stove
-    // as it is)
-    if (chronoChangedNow(before, sourceBefore))
-      chronoRestart();
+    // "Save & apply": the engine applies the slot in progress again when it or its program changed (a change elsewhere in
+    // the week leaves the stove as it is)
+    chronoConfigApplied();
 
     server.send(200, F("application/json"), F("{}")); });
 

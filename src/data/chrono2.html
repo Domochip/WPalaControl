@@ -536,6 +536,8 @@
         if (wpcNext && wEdit.on && (!(wSaved.wpc && wSaved.on) || slotKey(wSaved) !== slotKey(wEdit))) {
             const slot = slotAt(wEdit);
             if (slot) { const x = wProg(slot.p); parts.push(`${x.name} starts right away (until ${hmEnd(slot.end)}: ${progSum(x)})`, 'the stove is switched on'); }
+            // the running chrono's slot in progress removed or ended before now: the end of a slot
+            else if (wSaved.wpc && wSaved.on && slotAt(wSaved)) { if (wEdit.gap) parts.push(`${wSaved.progs.find(p => p.id === slotAt(wSaved).p).name} ends`, 'the stove is switched off'); }
             else if (now && wEdit.gap) {
                 let next = null;
                 for (let i = 0; i < 8 && !next; i++) {

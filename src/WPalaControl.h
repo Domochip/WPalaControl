@@ -71,12 +71,20 @@ private:
   bool _stoveChronoOffPending = false; // the stove chrono must be switched off, if on, as the WPalaControl chrono runs the stove
   unsigned long _stoveChronoOffLastTryMillis = 0; // last try (tried again every 30 seconds until done)
   void switchStoveChronoOff();
+  // the choice of the chrono or the WPalaControl chrono applied (boot, configuration saved or restored, Chrono page): the stove
+  // chrono is switched off at once when the WPalaControl chrono runs the stove, the engine evaluated at the next loop
+  void chronoConfigApplied();
+  // chrono running the stove (chrsrc) and WPalaControl chrono settings (chr), both optional; false (nothing changed) when invalid
+  bool parseChronoJSON(JsonVariant json);
+  // stove chrono on (bit 0 of 0x207e, see Palazzetti::setChronoStatus)
+  Palazzetti::CommandResult readStoveChronoOn(bool &on);
   // the stove chrono switched on (SET CSST, stove panel): it becomes the one used
   void stoveChronoTakesOver();
   // engine (see chronoRun): slot in progress, its start as a minute of the week, -1 between slots, CHRONO_NOT_RUNNING when the
   // WPalaControl chrono doesn't run the stove, is off, or is paused (time unknown, stove communication not initialized)
   static const int16_t CHRONO_NOT_RUNNING = -2;
   int16_t _chronoSlotStart = CHRONO_NOT_RUNNING;
+  uint32_t _chronoSlotProg = 0; // fingerprint of the program applied for that slot (changed: applied again)
   unsigned long _chronoLastRunMillis = 0;  // last evaluation (every 10 seconds)
   unsigned long _chronoLastApplyMillis = 0; // last time the slot settings were applied (reapplyHourly)
   // state shown by the web pages (status "chrst")
@@ -87,17 +95,16 @@ private:
     Gap,    // between slots
     Slot    // a slot in progress
   };
-  ChronoState _chronoLastState = ChronoState::Off; // last one sent to the web pages (see chronoRun)
+  ChronoState _chronoLastState = ChronoState::Off;            // last one sent to the web pages (see chronoRun)
+  ChronoSource _chronoLastSource = ChronoSource::Stove;        // chrono in use when it was sent
   ChronoState chronoState();
   void chronoRun();
   void chronoApplyProgram(const WPalaControlChrono::Program &prog);
   bool mqttPublishWpcl(bool readStove = true);
   // the WPalaControl chrono switched on or off (Home Assistant), saved; false when it couldn't be saved
   bool chronoEnable(bool enabled);
-  // after a change of the WPalaControl chrono: the slot in progress is applied again at the next loop ("Save & apply")
-  void chronoRestart();
-  // a change of the WPalaControl chrono (before: as it was) to apply now: see chronoRestart
-  bool chronoChangedNow(const WPalaControlChrono &before, ChronoSource sourceBefore);
+  // chrono or Timer state changed: sent to the web pages and published
+  void chronoStatusChanged();
   // switching the stove on or off asked by the engine or the Timer, retried every 30 seconds until done: for 5 minutes when
   // the stove doesn't answer or refuses, while the stove is in Fire Stop before switching on (1 hour at most); dropped when
   // a user switches the stove, replaced by a new one; the engine's own is also dropped at the next change of slot
@@ -121,6 +128,8 @@ private:
     FireStop // Fire Stop before switching on: waits for the stove to cool
   };
   ChronoSwitchResult chronoSwitchStove(bool on);
+  // the stove switched on or off by a user (Overview, Home Assistant, API), not by the chrono or the Timer
+  void userSwitchedStove(ChronoSwitch target);
   // true while chronoSwitchStove sends CMD ON / OFF for the WPalaControl chrono or the Timer
   // (avoids cancelling the Timer)
   bool _chronoSwitching = false;
@@ -133,7 +142,7 @@ private:
   void timerStart(ChronoSwitch action, uint16_t minutes);
   void timerRun();
   void timerCancel();
-  void timerChanged();
+  unsigned long timerLeftMillis();
   int16_t timerEndMinuteOfWeek();
 
   bool _needPublish = false;
@@ -157,6 +166,7 @@ private:
   int32_t _stoveClockSecond = -1;          // stove clock of the last GET TIME: second of the week (Monday 00:00:00 = 0), -1 never read since boot
   unsigned long _stoveClockReadMillis = 0; // when it was read (millis)
 
+  void broadcastStatus();
   void broadcastMqttStatus();
   ClockSource clockSource();
   int32_t clockSecondOfWeek();

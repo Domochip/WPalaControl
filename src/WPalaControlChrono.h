@@ -24,12 +24,15 @@ public:
     uint8_t fan;       // room fan 0..7 (0 Off, 6 High, 7 Auto) or KEEP
     uint8_t fan3;      // 0..5 or KEEP
     uint8_t fan4;      // 0..5 or KEEP
+
+    void clear(); // unused program
+    uint32_t fingerprint() const; // changes with any of its settings
   };
-  struct Slot
+  struct Slot // 4 bytes
   {
-    uint16_t start; // minutes since midnight, 0..1439
-    uint16_t end;   // minutes since midnight, start+1..1440
-    uint8_t prog;   // program 1..PROGS, NO_PROG: unused slot
+    uint16_t start : 11; // minutes since midnight, 0..1439
+    uint16_t prog : 5;   // program 1..PROGS, NO_PROG: unused slot
+    uint16_t end;        // minutes since midnight, start+1..1440
   };
 
   bool enabled;         // WPalaControl chrono on

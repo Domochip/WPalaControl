@@ -1,20 +1,36 @@
 #include "WPalaControlChrono.h"
 
 //------------------------------------------
+void WPalaControlChrono::Program::clear()
+{
+  memset(this, 0, sizeof(*this));
+  setp = 200;
+  power = fan = fan3 = fan4 = KEEP;
+}
+
+//------------------------------------------
+// FNV-1a of the name and the settings
+uint32_t WPalaControlChrono::Program::fingerprint() const
+{
+  uint32_t h = 2166136261UL;
+  auto add = [&h](uint8_t b)
+  { h = (h ^ b) * 16777619UL; };
+  for (const char *c = name; *c; c++)
+    add(*c);
+  for (uint8_t b : {(uint8_t)0, (uint8_t)setp, (uint8_t)(setp >> 8), power, fan, fan3, fan4})
+    add(b);
+  return h;
+}
+
+//------------------------------------------
 // Default: off, two programs, no slot
 void WPalaControlChrono::setDefaultValues()
 {
   memset(this, 0, sizeof(*this));
-  enabled = false;
   offBetweenSlots = true;
-  reapplyHourly = false;
   for (Program &p : progs)
-  {
-    p.setp = 200;
-    p.power = p.fan = p.fan3 = p.fan4 = KEEP;
-  }
+    p.clear();
   strcpy_P(progs[0].name, PSTR("Comfort"));
-  progs[0].setp = 200;
   strcpy_P(progs[1].name, PSTR("Eco"));
   progs[1].setp = 180;
 }
@@ -69,9 +85,7 @@ bool WPalaControlChrono::parseJSON(JsonVariant json)
     {
       Program &p = c.progs[i];
       JsonVariant jp = jprogs[i];
-      memset(&p, 0, sizeof(p));
-      p.setp = 200;
-      p.power = p.fan = p.fan3 = p.fan4 = KEEP;
+      p.clear();
       if (jp.isNull())
         continue; // unused program
       if (!jp.is<JsonArray>() || jp.size() != 6 || !jp[0].is<const char *>() || !jp[1].is<int>())
@@ -140,7 +154,7 @@ bool WPalaControlChrono::parseJSON(JsonVariant json)
           c.week[d][k] = c.week[d][k - 1];
           k--;
         }
-        c.week[d][k] = {(uint16_t)start, (uint16_t)end, (uint8_t)prog};
+        c.week[d][k] = {(uint16_t)start, (uint16_t)prog, (uint16_t)end};
         n++;
       }
       // no overlap
@@ -201,7 +215,11 @@ void WPalaControlChrono::fillJSON(JsonVariant json) const
     buf[0] = 0;
     for (const Slot &s : day)
       if (s.prog != NO_PROG)
-        len += snprintf_P(buf + len, sizeof(buf) - len, PSTR("%s%u-%u:%u"), len ? "," : "", s.start, s.end, s.prog);
+      {
+        if (len)
+          buf[len++] = ',';
+        len += snprintf_P(buf + len, sizeof(buf) - len, PSTR("%u-%u:%u"), s.start, s.end, s.prog);
+      }
     jweek.add(buf);
   }
 }
