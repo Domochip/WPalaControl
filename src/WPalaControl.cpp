@@ -1150,11 +1150,13 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
-      // switched off by a user (Overview, Home Assistant, API), not by the chrono or the Timer: the Timer is cancelled, and a
-      // switch of the chrono or the Timer still being tried again is dropped (it would undo this one)
+      // switched off by a user (Overview, Home Assistant, API), not by the chrono or the Timer: a Timer switching the stove off
+      // is cancelled (done), one switching it the other way is kept; a switch of the chrono or the Timer still being tried
+      // again is dropped (it would undo this one)
       if (!_chronoSwitching)
       {
-        timerCancel();
+        if (_timerAction == ChronoSwitch::Off)
+          timerCancel();
         _chronoSwitchPending = ChronoSwitch::None;
       }
       data["STATUS"] = statusData.STATUS;
@@ -1172,11 +1174,13 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
-      // switched on by a user (Overview, Home Assistant, API), not by the chrono or the Timer: the Timer is cancelled, and a
-      // switch of the chrono or the Timer still being tried again is dropped (it would undo this one)
+      // switched on by a user (Overview, Home Assistant, API), not by the chrono or the Timer: a Timer switching the stove on
+      // is cancelled (done), one switching it the other way is kept; a switch of the chrono or the Timer still being tried
+      // again is dropped (it would undo this one)
       if (!_chronoSwitching)
       {
-        timerCancel();
+        if (_timerAction == ChronoSwitch::On)
+          timerCancel();
         _chronoSwitchPending = ChronoSwitch::None;
       }
       data["STATUS"] = statusData.STATUS;
@@ -2467,7 +2471,11 @@ void WPalaControl::chronoRun()
   else if (slotStart >= 0 && _chrono.reapplyHourly && millis() - _chronoLastApplyMillis >= 3600000UL)
   {
     chronoApplyProgram(*_chrono.programOfSlot(slotStart));
-    chronoSwitchRequest(ChronoSwitch::On);
+    // a switch of the Timer still being tried again is kept (only a new slot replaces it)
+    if (_chronoSwitchTimer && _chronoSwitchPending != ChronoSwitch::None)
+      chronoSwitchRetry();
+    else
+      chronoSwitchRequest(ChronoSwitch::On);
   }
   else
     chronoSwitchRetry();
@@ -2581,6 +2589,27 @@ bool WPalaControl::chronoEnable(bool enabled)
   }
   chronoRestart();
   return true;
+}
+
+//------------------------------------------
+// True when a change of the WPalaControl chrono (before: as it was) matters now: chrono chosen or switched on or off, or
+// another slot in progress, or its program changed (a change of its end is left to the engine)
+bool WPalaControl::chronoChangedNow(const WPalaControlChrono &before, ChronoSource sourceBefore)
+{
+  if (sourceBefore != _chronoSource || before.enabled != _chrono.enabled)
+    return true;
+
+  int16_t mow = clockMinuteOfWeek();
+  if (mow < 0)
+    return false; // time unknown: the engine is paused
+  int16_t slotStart = _chrono.slotStartAt(mow);
+  if (slotStart != before.slotStartAt(mow))
+    return true;
+  if (slotStart < 0)
+    return false;
+
+  const WPalaControlChrono::Program *a = before.programOfSlot(slotStart), *b = _chrono.programOfSlot(slotStart);
+  return strcmp(a->name, b->name) || a->setp != b->setp || a->power != b->power || a->fan != b->fan || a->fan3 != b->fan3 || a->fan4 != b->fan4;
 }
 
 //------------------------------------------
@@ -2922,6 +2951,8 @@ bool WPalaControl::parseConfigJSON(JsonVariant json, bool fromWebPage /* = false
 
   // WPalaControl chrono
   // chrono running the stove (chrsrc, 0: the stove chrono, 1: the WPalaControl chrono), and the WPalaControl chrono settings (chr)
+  WPalaControlChrono chronoBefore = _chrono;
+  ChronoSource sourceBefore = _chronoSource;
   JsonVariant chrsrc = json[F("chrsrc")];
   if (!chrsrc.isNull())
   {
@@ -2931,6 +2962,12 @@ bool WPalaControl::parseConfigJSON(JsonVariant json, bool fromWebPage /* = false
   }
   if (!json[F("chr")].isNull() && !_chrono.parseJSON(json[F("chr")]))
     return false;
+  // configuration saved or restored: a change of the slot in progress is applied at the next loop (as with "Save & apply")
+  if (chronoChangedNow(chronoBefore, sourceBefore))
+  {
+    _chronoSlotStart = CHRONO_NOT_RUNNING;
+    _chronoLastRunMillis = millis() - 10000;
+  }
 
   return true;
 }
@@ -3282,8 +3319,10 @@ void WPalaControl::appInitWebServer(WebServer &server)
     }
     _stoveChronoOffPending = _chronoSource == ChronoSource::WPalaControl;
     _stoveChronoOffLastTryMillis = millis() - 30000UL; // tried at once
-    // "Save & apply": the slot in progress is applied again with the saved settings
-    chronoRestart();
+    // "Save & apply": the slot in progress is applied again when it changed (a change elsewhere in the week leaves the stove
+    // as it is)
+    if (chronoChangedNow(before, sourceBefore))
+      chronoRestart();
 
     server.send(200, F("application/json"), F("{}")); });
 

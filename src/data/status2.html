@@ -965,7 +965,8 @@
                 + (isOn(values.STATUS) === (act === 'on') ? ` · only if the stove is ${act === 'on' ? 'off' : 'on'} by then` : '');
         }
         const wpcOn = wpc && wpcStatus && wpcStatus.st !== 'off';
-        $('#tmHelp', root).textContent = 'WPalaControl switches the stove at the chosen time. The timer is cancelled if WPalaControl restarts, or if you switch the stove on or off here or from Home Assistant.'
+        // a user switching the stove the Timer's way cancels it (done), the other way keeps it
+        $('#tmHelp', root).textContent = `WPalaControl switches the stove at the chosen time. The timer is cancelled if WPalaControl restarts, or if you switch the stove ${run ? t.a : act} yourself (here or from Home Assistant) before it does.`
             // independent of the chronos: they keep switching the stove at their own times
             + (wpcOn ? ` The WPalaControl chrono still switches the stove at the start and end of its slots${wpc.rea ? ', and every hour during a slot' : ''}: one that comes after the timer can undo it.`
                 : !wpc && values.CHRSTATUS ? ' The Stove chrono still switches the stove at the start and end of its programs: one that comes after the timer can undo it.' : '');

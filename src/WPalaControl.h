@@ -96,6 +96,8 @@ private:
   bool chronoEnable(bool enabled);
   // after a change of the WPalaControl chrono: the slot in progress is applied again at the next loop ("Save & apply")
   void chronoRestart();
+  // a change of the WPalaControl chrono (before: as it was) to apply now: see chronoRestart
+  bool chronoChangedNow(const WPalaControlChrono &before, ChronoSource sourceBefore);
   // switching the stove on or off asked by the engine or the Timer, retried every 30 seconds until done: for 5 minutes when
   // the stove doesn't answer or refuses, while the stove is in Fire Stop before switching on (1 hour at most); dropped when
   // a user switches the stove, replaced by a new one; the engine's own is also dropped at the next change of slot

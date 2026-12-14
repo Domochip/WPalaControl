@@ -520,7 +520,8 @@
 
     // Note on what Save & apply does to the stove right away: the Stove chrono turned off when the WPalaControl chrono is
     // chosen, and the slot or program in progress started (settings, stove switched on) when a chrono that wasn't
-    // running is chosen or switched on during one of its slots or programs. Hidden otherwise (the save bar is enough).
+    // running is chosen or switched on during one of its slots or programs, or when the slot in progress of the running
+    // WPalaControl chrono changes (another slot, or its program edited). Hidden otherwise (the save bar is enough).
     // The WPalaControl chrono starting between slots leaves the stove as it is until its next slot (a stove still burning
     // isn't switched off, even with "switch the stove off between slots"): said too.
     function saveNote() {
@@ -529,8 +530,11 @@
         const wpcNext = (chosenSrc() ?? (wSaved.wpc ? 'wpc' : 'stove')) === 'wpc';
         const parts = [];
         if (wpcNext && !wSaved.wpc && saved?.on) parts.push('the Stove chrono is turned off');
-        if (wpcNext && wEdit.on && !(wSaved.wpc && wSaved.on)) {
-            const now = wNow(), slot = now && wEdit.week[now.d].find(x => x.start <= now.m && now.m < x.end);
+        // slot in progress (start and program), to tell when it changes on a running WPalaControl chrono (started again too)
+        const now = wNow(), slotAt = w => now && w.week[now.d].find(x => x.start <= now.m && now.m < x.end);
+        const slotKey = w => { const s = slotAt(w), x = s && w.progs.find(p => p.id === s.p); return x ? [s.start, x.name, x.setp, x.power, x.fan, x.fan3, x.fan4].join('|') : ''; };
+        if (wpcNext && wEdit.on && (!(wSaved.wpc && wSaved.on) || slotKey(wSaved) !== slotKey(wEdit))) {
+            const slot = slotAt(wEdit);
             if (slot) { const x = wProg(slot.p); parts.push(`${x.name} starts right away (until ${hmEnd(slot.end)}: ${progSum(x)})`, 'the stove is switched on'); }
             else if (now && wEdit.gap) {
                 let next = null;
