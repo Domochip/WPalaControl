@@ -704,7 +704,7 @@
     const loadClockSource = () => getJSON('/gs' + id, status => (wClock(status?.clockmow), getJSON('/gs0', base => showClockSource(status?.clocksrc, base?.ntpage), () => showClockSource(status?.clocksrc))));
     $('#ntpLink', root).addEventListener('click', () => openSettings('#ntps'));
 
-    // -- WPalaControl chrono: weekly schedule run by the module (config "chr", saved with POST /chrono) ----------------
+    // -- WPalaControl chrono: weekly schedule run by the module (config "chr", saved with WPC CJWR) --------------------
     // Page form: { wpc (true: the WPalaControl chrono runs the stove, chrsrc 1 in the configuration), on, gap, rea, progs: [{ id 1..8, name, setp °C, power, fan, fan3, fan4 (null: kept as it is) }],
     //              week: [[{ start, end (minutes), p (program id) }] x7] }
 
@@ -1074,12 +1074,18 @@
         wShowSource();
     }));
 
-    // chr: WPalaControl chrono changes; wpc (optional): chrono running the stove, sent as chrsrc (true: 1, the WPalaControl chrono, false: 0, the stove chrono)
+    // chr: WPalaControl chrono changes; wpc (optional): chrono running the stove, sent as chrsrc (true: 1, the WPalaControl chrono, false: 0, the stove chrono).
+    // Saved with WPC CJWR, posted (the chrono is too long for a URL)
     function postChrono(chr, wpc) {
-        return new Promise(resolve => post('/chrono', JSON.stringify(wpc === undefined ? { chr } : { chrsrc: wpc ? 1 : 0, chr }), () => resolve(true), r => {
-            toast('Chrono not saved: ' + (r || 'WPalaControl not answering'), true);
-            resolve(false);
-        }));
+        const body = wpc === undefined ? { chr } : { chrsrc: wpc ? 1 : 0, chr };
+        return new Promise(resolve => {
+            const failed = r => { toast('Chrono not saved: ' + failureText(r), true); resolve(false); };
+            post('/cgi-bin/sendmsg.lua', JSON.stringify({ command: 'WPC CJWR ' + JSON.stringify(body) }), text => {
+                let r = {};
+                try { r = JSON.parse(text); } catch { /* not an answer of the module: refused */ }
+                r.SUCCESS === true ? resolve(true) : failed(r);
+            }, () => failed({ noModule: true }));
+        });
     }
 
     // WPalaControl chrono switch: a change like the others, applied with Save & apply

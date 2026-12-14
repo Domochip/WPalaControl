@@ -969,8 +969,8 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
   char paramBuf[40] = {};
 
   // if cmd length means there is parameters
-  // (except for SET LABL, which takes free text)
-  if (cmd.length() > 9 && cmd[8] == ' ' && !cmd.startsWith(F("SET LABL ")))
+  // (except for SET LABL and WPC CJWR, which take free text)
+  if (cmd.length() > 9 && cmd[8] == ' ' && !cmd.startsWith(F("SET LABL ")) && !cmd.startsWith(F("WPC CJWR ")))
   {
     // check parameters length before copying to a temporary buffer
     const char *rawParams = cmd.c_str() + 9;
@@ -1177,6 +1177,10 @@ static bool requireParams(JsonObject &info, uint8_t cmdParamNumber, const uint16
 //   WPC TMWR <0|1> <minutes>   Timer set: the stove switched off (0) or on (1) after 1..1440 minutes; WPC TMWR 0 0 cancels it
 //   WPC CHWR <0|1>             chrono in use switched off (0) or on (1): here the WPalaControl one (the stove one: as SET CSST,
 //                              see executePalaCmdSet)
+//   WPC CJRD                   chrono read: {"chrsrc":0|1,"chr":{...}} (see chronoSave)
+//   WPC CJWR <json>            chrono saved, same JSON as WPC CJRD, only the keys present changed (see chronoSave): about
+//                              1.1 KB at most (8 programs, 8 slots every day); through MQTT, '+' is read as a space (as in
+//                              every command)
 // The Timer commands answer the Timer: TIMR {ACTION 0|1, LEFT seconds, END minute of the week (-1 time unknown)}, null when
 // none
 Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonObject &data, JsonObject &info, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams)
@@ -1212,6 +1216,19 @@ Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonO
       tmr[F("END")] = timerEndMinuteOfWeek();
     }
     cmdSuccess = Palazzetti::CommandResult::OK;
+  }
+  else if (cmd == F("WPC CJRD"))
+  {
+    cmdProcessed = true;
+    data[F("chrsrc")] = (uint8_t)_chronoSource;
+    _chrono.fillJSON(data[F("chr")].to<JsonObject>());
+    cmdSuccess = Palazzetti::CommandResult::OK;
+  }
+  else if (cmd.startsWith(F("WPC CJWR ")))
+  {
+    cmdProcessed = true;
+    if (chronoSave(cmd.substring(9), info))
+      cmdSuccess = Palazzetti::CommandResult::OK;
   }
   else if (cmd.startsWith(F("WPC CHWR ")) && _chronoSource == ChronoSource::WPalaControl)
   {
@@ -2590,14 +2607,16 @@ bool WPalaControl::appInit(bool reInit /* = false */)
   // Stop UdpServer
   _udpServer.stop();
 
-  // (re)start MQTT (only stopped if MQTT is not used)
+  // (re)start MQTT (only stopped if MQTT is not used); 1536-byte buffer: a whole chrono fits in one WPC CJWR command (about
+  // 1.1 KB at most, see executeLocalCmd)
   _mqttMan.begin(_ha.protocol == HaProtocol::Mqtt, _ha.hostname, _ha.mqtt.port, _ha.mqtt.username, _ha.mqtt.password, _ha.mqtt.generic.baseTopic,
                  [this](bool firstConnection)
                  { mqttConnectedCallback(firstConnection); },
                  [this](char *topic, uint8_t *payload, unsigned int length)
                  { mqttMessageCallback(topic, payload, length); },
                  [this]()
-                 { mqttDisconnectedCallback(); });
+                 { mqttDisconnectedCallback(); },
+                 1536);
 
   LOG_SERIAL_PRINT(F("Connecting to Stove..."));
 
@@ -2806,45 +2825,6 @@ void WPalaControl::appInitWebServer(WebServer &server)
         server.setContentLength(measureJson(json));
         server.send(200, F("application/json"), "");
         { auto client = server.client(); serializeJson(json, client); } });
-
-  // Chrono: {"chrsrc":0|1,"chr":{...}}, both optional: chrono running the stove
-  // (0: the stove chrono, 1: the WPalaControl chrono) and the WPalaControl chrono settings (see WPalaControlChrono::parseJSON, only the keys present are changed);
-  // saved without restarting the application; nothing changed when a value is invalid, or when the WPalaControl chrono is chosen
-  // and the stove chrono can't be switched off (stove not answering or refusing, 503)
-  server.on(F("/chrono"), HTTP_POST, [this, &server]()
-            {
-    SERVER_KEEPALIVE_FALSE()
-    JsonDocument json;
-    if (deserializeJson(json, server.arg(F("plain"))))
-    {
-      server.send(400, F("text/html"), F("Malformed JSON"));
-      return;
-    }
-
-    ChronoSource sourceBefore = _chronoSource;
-    if ((json[F("chrsrc")].isNull() && json[F("chr")].isNull()) || !parseChronoJSON(json.as<JsonVariant>()))
-    {
-      server.send(400, F("text/html"), F("Invalid chrono"));
-      return;
-    }
-    // the WPalaControl chrono chosen: the stove chrono switched off first, nothing saved when it can't be
-    bool stoveChronoOff = sourceBefore == _chronoSource || _chronoSource != ChronoSource::WPalaControl || switchStoveChronoOff();
-    if (!stoveChronoOff || !saveConfig())
-    {
-      // the running configuration back from its file
-      setConfigDefaultValues();
-      loadConfig();
-      if (!stoveChronoOff)
-        server.send(503, F("text/html"), F("the stove didn't switch its own chrono off (not answering or refused), nothing changed"));
-      else
-        server.send(500, F("text/html"), F("Chrono hasn't been saved"));
-      return;
-    }
-    // "Save & apply": the engine applies the slot in progress again when it or its program changed (a change elsewhere in
-    // the week leaves the stove as it is); its state published
-    _chronoChanged = true;
-
-    server.send(200, F("application/json"), F("{}")); });
 
   // Palazzetti API is used by clients without authentication
   allowAnonymous(F("/cgi-bin/sendmsg.lua"));

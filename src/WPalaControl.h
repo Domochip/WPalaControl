@@ -92,6 +92,8 @@ private:
   ChronoSource _chronoSource = ChronoSource::Stove;
   // chrono running the stove (chrsrc) and WPalaControl chrono settings (chr), both optional; false (nothing changed) when invalid
   bool parseChronoJSON(JsonVariant json);
+  // chrono saved (WPC CJWR), false with the reason in info MSG when nothing changed
+  bool chronoSave(const String &jsonText, JsonObject &info);
   // engine (see chronoRun): slot in progress, its start as a minute of the week, -1 between slots, CHRONO_NOT_RUNNING when the
   // WPalaControl chrono doesn't run the stove, is off, or is paused (time unknown, stove communication not initialized)
   static const int16_t CHRONO_NOT_RUNNING = -2;
@@ -168,7 +170,7 @@ private:
 
   // fromUser: a command of a user (web page, MQTT, API), false for the ones WPalaControl sends itself (chrono, Timer...)
   bool executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish = false, bool fromUser = true);
-  // commands WPalaControl answers itself, nothing sent to the stove (WPC: Timer, WPalaControl chrono switched on or off)
+  // commands WPalaControl answers itself, nothing sent to the stove (WPC: Timer, chrono)
   Palazzetti::CommandResult executeLocalCmd(const String &cmd, JsonObject &data, JsonObject &info, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams);
   Palazzetti::CommandResult executePalaCmdCmd(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, bool fromUser);
   Palazzetti::CommandResult executePalaCmdGet(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams);

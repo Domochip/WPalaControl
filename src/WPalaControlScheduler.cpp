@@ -133,6 +133,37 @@ bool WPalaControl::parseChronoJSON(JsonVariant json)
 }
 
 //------------------------------------------
+// Chrono saved (WPC CJWR: Chrono page, API, MQTT): {"chrsrc":0|1,"chr":{...}}, both optional, only the keys present changed
+// (see parseChronoJSON), saved without restarting the application. Nothing changed, the reason in info MSG, when the JSON or
+// a value is invalid, or when the WPalaControl chrono is chosen and the stove chrono can't be switched off (stove not answering
+// or refusing). "Save & apply": the engine applies the slot in progress again when it or its program changed (a change
+// elsewhere in the week leaves the stove as it is)
+bool WPalaControl::chronoSave(const String &jsonText, JsonObject &info)
+{
+  JsonDocument json;
+  ChronoSource sourceBefore = _chronoSource;
+  if (deserializeJson(json, jsonText) || (json[F("chrsrc")].isNull() && json[F("chr")].isNull()) || !parseChronoJSON(json.as<JsonVariant>()))
+  {
+    info["MSG"] = F("Invalid chrono");
+    return false;
+  }
+
+  // the WPalaControl chrono chosen: the stove chrono switched off first, nothing saved when it can't be
+  bool stoveChronoOff = sourceBefore == _chronoSource || _chronoSource != ChronoSource::WPalaControl || switchStoveChronoOff();
+  if (!stoveChronoOff || !saveConfig())
+  {
+    // the running configuration back from its file
+    setConfigDefaultValues();
+    loadConfig();
+    info["MSG"] = stoveChronoOff ? F("Chrono hasn't been saved") : F("The stove didn't switch its own chrono off (not answering or refused), nothing changed");
+    return false;
+  }
+
+  _chronoChanged = true;
+  return true;
+}
+
+//------------------------------------------
 // State of the WPalaControl chrono for the web pages and Home Assistant, from the engine's last run (see chronoRun)
 WPalaControl::ChronoState WPalaControl::chronoState()
 {
@@ -262,7 +293,7 @@ Palazzetti::CommandResult WPalaControl::readStoveChronoOn(bool &on)
 }
 
 //------------------------------------------
-// The stove chrono switched off when the WPalaControl chrono is chosen (Chrono page), as both would switch the stove, once:
+// The stove chrono switched off when the WPalaControl chrono is chosen (see chronoSave), as both would switch the stove, once:
 // false when the stove doesn't answer or refuses (the choice is then not saved)
 bool WPalaControl::switchStoveChronoOff()
 {
