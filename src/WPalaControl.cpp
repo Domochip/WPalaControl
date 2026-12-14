@@ -2323,8 +2323,8 @@ void WPalaControl::publishTick()
       stoveChronoTakesOver();
   }
 
-  // WPalaControl chrono state (the stove chrono isn't read when the stove didn't answer: one more timeout)
-  if (!mqttPublishWpcl(stoveAnswered))
+  // WPalaControl chrono state
+  if (!mqttPublishWpcl())
     _haSendFailed = true;
 
   // session result, for the status

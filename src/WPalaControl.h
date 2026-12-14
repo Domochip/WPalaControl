@@ -142,7 +142,7 @@ private:
   // Home Assistant "Current program", "Chrono", "Timer" and "Set timer")
   bool _chronoPublishNeeded = false;
   // chrono and Timer state published on the WPCL topic
-  bool mqttPublishWpcl(bool readStove = true);
+  bool mqttPublishWpcl();
 
   // ---------- end of Scheduler ----------
 

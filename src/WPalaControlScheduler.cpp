@@ -360,13 +360,13 @@ int16_t WPalaControl::timerEndMinuteOfWeek()
 //   CHRONO_PROGRAM: program of the slot in progress, "Between slots", "Paused" ("Paused: no time" while the time is unknown),
 //                   "Chrono off", or "Stove chrono" when the stove chrono is used
 //   CHRONO_ENABLED: the chrono in use (stove or WPalaControl) on (1) or off (0), Home Assistant "Chrono" switch; the
-//                   stove chrono is read from the stove (readStove, and only while the stove answered its last command: no
-//                   timeout for every Timer or chrono change while it doesn't), not published when it isn't read
+//                   stove chrono is read from the stove, only while it answered its last command (no timeout for every
+//                   Timer or chrono change while it doesn't), not published when it isn't read
 //   TIMER: "On at 12:30", "Off at 06:30 tomorrow" ("On in 45 min" while the time is unknown), "No timer"
 //   TIMER_SET: option of the Home Assistant "Set timer" select: "No timer", "On in 1 h"... ("Other" for another delay)
 // (keys at most 14 characters: the topic buffer of mqttPublishData fits "/WPCL/CHRONO_PROGRAM")
 // Returns false when MQTT is used and the publish failed
-bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
+bool WPalaControl::mqttPublishWpcl()
 {
   if (_ha.protocol != HaProtocol::Mqtt)
     return true;
@@ -380,7 +380,7 @@ bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
   bool stoveChronoOn;
   if (_chronoSource == ChronoSource::WPalaControl)
     data[F("CHRONO_ENABLED")] = _chrono.enabled ? 1 : 0;
-  else if (readStove && _stoveConnected && readStoveChronoOn(stoveChronoOn) == Palazzetti::CommandResult::OK)
+  else if (_stoveConnected && readStoveChronoOn(stoveChronoOn) == Palazzetti::CommandResult::OK)
     data[F("CHRONO_ENABLED")] = stoveChronoOn ? 1 : 0;
 
   switch (chronoState())
