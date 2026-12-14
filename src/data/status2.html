@@ -902,7 +902,7 @@
     }
 
     // -- Timer: switches the stove on or off once (the opposite of its state unless chosen), after 15 min .. 24 h (run by WPalaControl, set with WPC
-    // TMWR, counted from when it was set; status "tmr": { a: 'on' | 'off', left (s), end }, null when none) --------
+    // TMWR, counted from when it was set; status "tmr": { ACTION: 0 | 1, LEFT (s), END }, null when none, as WPC TMRD) -
 
     let tmStatus = null; // { a, left (s), at (when it was received) }
     let draft = 60, tmEditing = false; // delay chosen (minutes), panel showing the choice while a Timer runs
@@ -918,7 +918,8 @@
     function timerFromStatus(status) {
         if (!('tmr' in status)) return;
         const before = timerEnd();
-        tmStatus = status.tmr ? { ...status.tmr, at: Date.now() } : null;
+        const t = status.tmr;
+        tmStatus = t ? { a: t.ACTION ? 'on' : 'off', left: t.LEFT, end: t.END, at: Date.now() } : null;
         // gone: ended (switches the stove), or cancelled elsewhere (stove switched from WPalaControl or Home Assistant, another page)
         if (before && !tmStatus && !tmCancelling) toast(before.left <= 1 ? `Timer done: switching the stove ${before.a}` : 'Timer cancelled');
         drawTimer();
@@ -999,12 +1000,11 @@
         evt.target.blur();
         drawTimer();
     });
-    // sends the Timer (WPC TMWR 0|1 minutes) or its cancellation (WPC TMWR 0 0); the answer is the Timer (TIMR), shown at once
+    // sends the Timer (WPC TMWR 0|1 minutes) or its cancellation (WPC TMWR 0 0); the answer is the Timer (TIMER), shown at once
     function sendTimer(cmd, done) {
         stoveCmd(cmd, r => {
             if (r.SUCCESS) {
-                const t = r.DATA?.TIMR;
-                timerFromStatus({ tmr: t ? { a: t.ACTION ? 'on' : 'off', left: t.LEFT, end: t.END } : null });
+                timerFromStatus({ tmr: r.DATA?.TIMER ?? null });
                 done();
             }
             tmCancelling = false;

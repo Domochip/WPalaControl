@@ -139,6 +139,7 @@ private:
   void timerCancel();
   unsigned long timerLeftMillis();
   int16_t timerEndMinuteOfWeek();
+  void timerFillJSON(JsonVariant parent, const __FlashStringHelper *key);
 
   // chrono, Timer or clock source changed: sent to the web pages and published at the end of the loop (once for several changes;
   // Home Assistant "Current program", "Chrono", "Timer" and "Set timer")

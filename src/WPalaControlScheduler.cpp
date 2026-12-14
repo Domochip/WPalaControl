@@ -373,6 +373,22 @@ unsigned long WPalaControl::timerLeftMillis()
 }
 
 //------------------------------------------
+// The Timer, as key of parent, for the status ("tmr") and the WPC TMRD / TMWR answers ("TIMER"): {"ACTION": 0 off | 1 on,
+// "LEFT": seconds, "END": minute of the week it ends, -1 time unknown}, null when no Timer runs
+void WPalaControl::timerFillJSON(JsonVariant parent, const __FlashStringHelper *key)
+{
+  if (_timerAction == TimerAction::None)
+  {
+    parent[key] = nullptr;
+    return;
+  }
+  JsonObject tmr = parent[key].to<JsonObject>();
+  tmr[F("ACTION")] = _timerAction == TimerAction::On ? 1 : 0;
+  tmr[F("LEFT")] = (timerLeftMillis() + 999) / 1000;
+  tmr[F("END")] = timerEndMinuteOfWeek();
+}
+
+//------------------------------------------
 // When the running Timer ends, as a minute of the week of the current clock (from seconds: the same minute at every call),
 // -1 when the time is unknown or no Timer runs
 int16_t WPalaControl::timerEndMinuteOfWeek()
@@ -395,7 +411,8 @@ int16_t WPalaControl::timerEndMinuteOfWeek()
 //   CHRONO_ENABLED: the chrono in use (stove or WPalaControl) on (1) or off (0), Home Assistant "Chrono" switch; the
 //                   stove chrono is read from the stove, only while it answered its last command (no timeout for every
 //                   Timer or chrono change while it doesn't), not published when it isn't read
-//   TIMER: "On at 12:30", "Off at 06:30 tomorrow" ("On in 45 min" while the time is unknown), "No timer"
+//   TIMER_TEXT: "On at 12:30", "Off at 06:30 tomorrow" ("On in 45 min" while the time is unknown), "No timer" (the Timer
+//               as values: TIMER of the WPC commands)
 //   TIMER_SET: option of the Home Assistant "Set timer" select: "No timer", "On in 1 h"... ("Other" for another delay)
 // (keys at most 14 characters: the topic buffer of mqttPublishData fits "/WPCL/CHRONO_PROGRAM")
 // Returns false when MQTT is used and the publish failed
@@ -436,7 +453,7 @@ bool WPalaControl::mqttPublishWpcl()
 
   if (_timerAction == TimerAction::None)
   {
-    data[F("TIMER")] = F("No timer");
+    data[F("TIMER_TEXT")] = F("No timer");
     data[F("TIMER_SET")] = F("No timer");
   }
   else
@@ -450,7 +467,7 @@ bool WPalaControl::mqttPublishWpcl()
       snprintf_P(text, sizeof(text), PSTR("%s in %lu min"), action, (timerLeftMillis() + 59999) / 60000);
     else
       snprintf_P(text, sizeof(text), end / 1440 != now / 1440 ? PSTR("%s at %02u:%02u tomorrow") : PSTR("%s at %02u:%02u"), action, end % 1440 / 60, end % 60);
-    data[F("TIMER")] = text;
+    data[F("TIMER_TEXT")] = text;
 
     // option of the "Set timer" select matching the Timer (its whole delay: 30 min, 1, 2, 4 or 8 h)
     uint16_t minutes = _timerDurationMillis / 60000;

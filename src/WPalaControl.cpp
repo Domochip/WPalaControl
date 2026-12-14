@@ -928,8 +928,8 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
                           "\"name\":\"Timer\","
                           "\"object_id\":\"stove_timer\""
                           "}"));
-  json[F("state_topic")] = getStateTopic(F("WPCL"), F("TIMER"));
-  setValueTemplate(F("TIMER"));
+  json[F("state_topic")] = getStateTopic(F("WPCL"), F("TIMER_TEXT"));
+  setValueTemplate(F("TIMER_TEXT"));
   // add to the stove device
   hassDevice.addEntity(json, F("sensor"), F("TIMER"));
 
@@ -1184,8 +1184,7 @@ static bool requireParams(JsonObject &info, uint8_t cmdParamNumber, const uint16
 //   WPC CJWR <json>            chrono saved, same JSON as WPC CJRD, only the keys present changed (see chronoSave): about
 //                              1.1 KB at most (8 programs, 8 slots every day); through MQTT, '+' is read as a space (as in
 //                              every command)
-// The Timer commands answer the Timer: TIMR {ACTION 0|1, LEFT seconds, END minute of the week (-1 time unknown)}, null when
-// none
+// The Timer commands answer the Timer: TIMER (see timerFillJSON)
 Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonObject &data, JsonObject &info, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams)
 {
   Palazzetti::CommandResult cmdSuccess = Palazzetti::CommandResult::ERROR;
@@ -1209,15 +1208,7 @@ Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonO
         timerCancel();
     }
 
-    if (_timerAction == TimerAction::None)
-      data[F("TIMR")] = nullptr;
-    else
-    {
-      JsonObject tmr = data[F("TIMR")].to<JsonObject>();
-      tmr[F("ACTION")] = _timerAction == TimerAction::On ? 1 : 0;
-      tmr[F("LEFT")] = (timerLeftMillis() + 999) / 1000;
-      tmr[F("END")] = timerEndMinuteOfWeek();
-    }
+    timerFillJSON(data, F("TIMER"));
     cmdSuccess = Palazzetti::CommandResult::OK;
   }
   else if (cmd == F("WPC CJRD"))
@@ -2590,16 +2581,8 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
   // WPalaControl chrono state (see ChronoState)
   json[F("chrst")] = flashListItem(CHRONO_STATE_NAMES, (uint8_t)chronoState());
 
-  // Timer: {"a": "on" | "off", "left": seconds, "end": minute of the week it ends (-1 time unknown)} while it runs, null otherwise
-  if (_timerAction != TimerAction::None)
-  {
-    JsonObject tmr = json[F("tmr")].to<JsonObject>();
-    tmr[F("a")] = _timerAction == TimerAction::On ? F("on") : F("off");
-    tmr[F("left")] = (timerLeftMillis() + 999) / 1000;
-    tmr[F("end")] = timerEndMinuteOfWeek();
-  }
-  else
-    json[F("tmr")] = nullptr;
+  // Timer, same form as the answer of WPC TMRD (see timerFillJSON)
+  timerFillJSON(json, F("tmr"));
 }
 
 //------------------------------------------
