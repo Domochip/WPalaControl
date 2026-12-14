@@ -952,7 +952,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   hassDevice.addEntity(json, F("select"), F("TIMER_SET"));
 }
 
-bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish /* = false*/)
+bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish /* = false*/, bool fromUser /* = true */)
 {
   bool cmdProcessed = false;                                               // cmd has been processed
   Palazzetti::CommandResult cmdSuccess = Palazzetti::CommandResult::ERROR; // result of the command: ERROR until a stove call sets it (an invalid command is never sent)
@@ -1064,10 +1064,17 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
 
   // Dispatch command ---------------------------------------------------------
 
+  // commands of WPalaControl itself first (nothing sent to the stove), then the stove ones
+  bool stoveCmd = false; // sent to the stove (an invalid command is never sent)
+  if (!cmdProcessed)
+  {
+    cmdSuccess = executeLocalCmd(cmd, info, cmdProcessed, cmdParamNumber, cmdParams);
+    stoveCmd = !cmdProcessed;
+  }
   if (!cmdProcessed)
   {
     if (cmd.startsWith(F("CMD ")))
-      cmdSuccess = executePalaCmdCmd(cmd, data, info, palaCategory, cmdProcessed);
+      cmdSuccess = executePalaCmdCmd(cmd, data, info, palaCategory, cmdProcessed, fromUser);
     else if (cmd.startsWith(F("GET ")))
       cmdSuccess = executePalaCmdGet(cmd, data, info, palaCategory, cmdProcessed, cmdParamNumber, cmdParams);
     else if (cmd.startsWith(F("SET ")))
@@ -1081,10 +1088,8 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
   // if command has been processed
   if (cmdProcessed)
   {
-    // if MQTT protocol is enabled then update connected topic to reflect stove connectivity
-    // (not for the Timer commands and SET CHRO with the WPalaControl chrono: nothing is sent to the stove)
-    bool stoveCmd = !cmd.startsWith(F("SET TIMR")) && cmd != F("SET TIMC") &&
-                    !(cmd.startsWith(F("SET CHRO ")) && _chronoSource == ChronoSource::WPalaControl);
+    // if MQTT protocol is enabled then update connected topic to reflect stove connectivity (not for the commands of
+    // WPalaControl itself)
     if (_ha.protocol == HaProtocol::Mqtt && stoveCmd)
       mqttPublishStoveConnected(cmdSuccess);
 
@@ -1140,7 +1145,78 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
   return jsonDoc["SUCCESS"].as<bool>();
 }
 
-Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed)
+// Helper to check that a parameter is not above maxValue, if not set error message in info and return false
+static bool paramInRange(JsonObject &info, const uint16_t *cmdParams, uint8_t index, uint16_t maxValue)
+{
+  if (cmdParams[index] > maxValue)
+  {
+    info["MSG"] = String(F("Incorrect Parameter Value : ")) + cmdParams[index];
+    return false;
+  }
+  return true;
+}
+
+// Helper to check if the number of parameters is correct for the command and that none is above maxValue,
+// if not set error message in info and return false
+static bool requireParams(JsonObject &info, uint8_t cmdParamNumber, const uint16_t *cmdParams, uint8_t expected, uint16_t maxValue)
+{
+  if (cmdParamNumber != expected)
+  {
+    info["MSG"] = String(F("Incorrect Parameter Number : ")) + cmdParamNumber;
+    return false;
+  }
+  for (uint8_t i = 0; i < expected; i++)
+    if (!paramInRange(info, cmdParams, i, maxValue))
+      return false;
+  return true;
+}
+
+Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonObject &info, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams)
+{
+  Palazzetti::CommandResult cmdSuccess = Palazzetti::CommandResult::ERROR;
+
+  if (cmd.startsWith(F("SET TIMR ")))
+  {
+    // Timer started: switches the stove off (0) or on (1) after the minutes given (1..1440)
+    cmdProcessed = true;
+
+    if (requireParams(info, cmdParamNumber, cmdParams, 2, 1440) && paramInRange(info, cmdParams, 0, 1))
+    {
+      if (!cmdParams[1])
+        info["MSG"] = F("Incorrect Parameter Value : 0");
+      else
+      {
+        timerStart(cmdParams[0] ? StoveSwitch::On : StoveSwitch::Off, cmdParams[1]);
+        cmdSuccess = Palazzetti::CommandResult::OK;
+      }
+    }
+  }
+  else if (cmd == F("SET TIMC"))
+  {
+    // Timer cancelled
+    cmdProcessed = true;
+    timerCancel();
+    cmdSuccess = Palazzetti::CommandResult::OK;
+  }
+  else if (cmd.startsWith(F("SET CHRO ")) && _chronoSource == ChronoSource::WPalaControl)
+  {
+    // WPalaControl chrono switched off (0) or on (1), saved (the stove chrono: as SET CSST, see executePalaCmdSet)
+    cmdProcessed = true;
+
+    if (requireParams(info, cmdParamNumber, cmdParams, 1, 1))
+    {
+      // the engine publishes the change of state (see chronoRun)
+      if (chronoEnable(cmdParams[0]))
+        cmdSuccess = Palazzetti::CommandResult::OK;
+      else
+        info["MSG"] = F("Chrono hasn't been saved");
+    }
+  }
+
+  return cmdSuccess;
+}
+
+Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, bool fromUser)
 {
   Palazzetti::CommandResult cmdSuccess = Palazzetti::CommandResult::ERROR; // until a stove call sets it
 
@@ -1154,7 +1230,8 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
-      userSwitchedStove(ChronoSwitch::Off);
+      if (fromUser)
+        userSwitchedStove(StoveSwitch::Off);
       data["STATUS"] = statusData.STATUS;
       data["LSTATUS"] = statusData.LSTATUS;
       data["FSTATUS"] = statusData.FSTATUS;
@@ -1170,7 +1247,8 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
-      userSwitchedStove(ChronoSwitch::On);
+      if (fromUser)
+        userSwitchedStove(StoveSwitch::On);
       data["STATUS"] = statusData.STATUS;
       data["LSTATUS"] = statusData.LSTATUS;
       data["FSTATUS"] = statusData.FSTATUS;
@@ -1671,32 +1749,11 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
     obj[key] = serialized(buf);
   };
 
-  // Helper to check that a parameter is not above maxValue, if not set error message in info and return false
   auto paramInRange = [&](uint8_t index, uint16_t maxValue) -> bool
-  {
-    if (cmdParams[index] > maxValue)
-    {
-      info["MSG"] = String(F("Incorrect Parameter Value : ")) + cmdParams[index];
-      return false;
-    }
-    return true;
-  };
-
-  // Helper to check if the number of parameters is correct for the command and that none is above maxValue,
-  // if not set error message in info and return false
+  { return ::paramInRange(info, cmdParams, index, maxValue); };
   // maxValue defaults to 0xFF: most library functions take uint8_t, a bigger value would be silently truncated
   auto requireParams = [&](byte expected, uint16_t maxValue = 0xFF) -> bool
-  {
-    if (cmdParamNumber != expected)
-    {
-      info["MSG"] = String(F("Incorrect Parameter Number : ")) + cmdParamNumber;
-      return false;
-    }
-    for (uint8_t i = 0; i < expected; i++)
-      if (!paramInRange(i, maxValue))
-        return false;
-    return true;
-  };
+  { return ::requireParams(info, cmdParamNumber, cmdParams, expected, maxValue); };
 
   if (cmd.startsWith(F("SET CDAY ")))
   {
@@ -1776,8 +1833,8 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
     if (requireParams(2))
       cmdSuccess = _Pala.setChronoStopMM(cmdParams[0], cmdParams[1]);
   }
-  // (SET CHRO: chrono in use switched off (0) or on (1), here the stove chrono)
-  else if (cmd.startsWith(F("SET CSST ")) || (cmd.startsWith(F("SET CHRO ")) && _chronoSource == ChronoSource::Stove))
+  // (SET CHRO: chrono in use switched off (0) or on (1), here the stove chrono; the WPalaControl one: see executeLocalCmd)
+  else if (cmd.startsWith(F("SET CSST ")) || cmd.startsWith(F("SET CHRO ")))
   {
     cmdProcessed = true;
     palaCategory = F("CHRD");
@@ -1795,47 +1852,9 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
         if (CHRSTATUSResult)
           stoveChronoTakesOver();
         // Home Assistant "Chrono" switch and "Current program" sensor
-        mqttPublishWpcl();
+        _chronoPublishNeeded = true;
       }
     }
-  }
-  else if (cmd.startsWith(F("SET CHRO ")))
-  {
-    // WPalaControl chrono switched off (0) or on (1): saved, not sent to the stove (see executePalaCmd); the stove chrono is
-    // handled with SET CSST above
-    cmdProcessed = true;
-
-    if (requireParams(1, 1))
-    {
-      // the engine publishes the change of state (see chronoRun)
-      if (chronoEnable(cmdParams[0]))
-        cmdSuccess = Palazzetti::CommandResult::OK;
-      else
-        info["MSG"] = F("Chrono hasn't been saved");
-    }
-  }
-  else if (cmd.startsWith(F("SET TIMR ")))
-  {
-    // Timer started (not sent to the stove): switches the stove off (0) or on (1) after the minutes given (1..1440)
-    cmdProcessed = true;
-
-    if (requireParams(2, 1440) && paramInRange(0, 1))
-    {
-      if (!cmdParams[1])
-        info["MSG"] = F("Incorrect Parameter Value : 0");
-      else
-      {
-        timerStart(cmdParams[0] ? ChronoSwitch::On : ChronoSwitch::Off, cmdParams[1]);
-        cmdSuccess = Palazzetti::CommandResult::OK;
-      }
-    }
-  }
-  else if (cmd == F("SET TIMC"))
-  {
-    // Timer cancelled
-    cmdProcessed = true;
-    timerCancel();
-    cmdSuccess = Palazzetti::CommandResult::OK;
   }
   else if (cmd.startsWith(F("SET CSTH ")))
   {
@@ -2441,7 +2460,7 @@ void WPalaControl::stoveChronoTakesOver()
 // When the chrono starts running (chosen, switched on, time known again, boot), the slot in progress is applied; between slots
 // the stove is left as it is until the next change. Paused while the time is unknown: nothing is switched.
 // reapplyHourly: the slot settings are applied again every hour (manual changes last until then).
-// The settings are sent once; switching the stove on or off is tried again until done (see chronoSwitchRetry)
+// The settings are sent once; switching the stove on or off is tried again until done (see stoveSwitchRetry)
 WPalaControl::ChronoState WPalaControl::chronoState()
 {
   if (_chronoSource != ChronoSource::WPalaControl || !_chrono.enabled)
@@ -2469,29 +2488,28 @@ void WPalaControl::chronoRun()
     bool wasRunning = _chronoSlotStart != CHRONO_NOT_RUNNING;
     _chronoSlotStart = slotStart;
     _chronoSlotProg = prog;
-    // a switch of the chrono still being retried is dropped: the new slot decides (one of the Timer is kept, unless the
+    // a switch of the engine still being retried is dropped: the new slot decides (one of the Timer is kept, unless the
     // new slot switches the stove itself)
-    if (!_chronoSwitchTimer)
-      _chronoSwitchPending = ChronoSwitch::None;
+    if (_switchOwner == SwitchOwner::Engine)
+      _switchPending = StoveSwitch::None;
     if (slotStart >= 0)
     {
       chronoApplyProgram(*_chrono.programOfSlot(slotStart));
-      chronoSwitchRequest(ChronoSwitch::On);
+      stoveSwitchRequest(StoveSwitch::On, SwitchOwner::Engine);
     }
     else if (slotStart == -1 && wasRunning && _chrono.offBetweenSlots)
-      chronoSwitchRequest(ChronoSwitch::Off);
+      stoveSwitchRequest(StoveSwitch::Off, SwitchOwner::Engine);
   }
   else if (slotStart >= 0 && _chrono.reapplyHourly && millis() - _chronoLastApplyMillis >= 3600000UL)
   {
     chronoApplyProgram(*_chrono.programOfSlot(slotStart));
-    // a switch of the Timer still being tried again is kept (only a new slot replaces it)
-    if (_chronoSwitchTimer && _chronoSwitchPending != ChronoSwitch::None)
-      chronoSwitchRetry();
-    else
-      chronoSwitchRequest(ChronoSwitch::On);
+    // switched on again, unless a switch of the Timer is still being tried again (only a new slot replaces it)
+    if (_switchPending == StoveSwitch::None || _switchOwner == SwitchOwner::Engine)
+      stoveSwitchRequest(StoveSwitch::On, SwitchOwner::Engine);
   }
-  else
-    chronoSwitchRetry();
+
+  // a switch not done yet tried again (nothing when it was just asked)
+  stoveSwitchRetry();
 
   // status sent to the web pages and published when the slot, the state or the chrono in use changes
   ChronoState state = chronoState();
@@ -2499,7 +2517,7 @@ void WPalaControl::chronoRun()
   {
     _chronoLastState = state;
     _chronoLastSource = _chronoSource;
-    chronoStatusChanged();
+    _chronoPublishNeeded = true;
   }
 }
 
@@ -2551,9 +2569,9 @@ bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
   }
 
   char action[4]; // Timer action, copied from flash
-  strcpy_P(action, _timerAction == ChronoSwitch::On ? PSTR("On") : PSTR("Off"));
+  strcpy_P(action, _timerAction == StoveSwitch::On ? PSTR("On") : PSTR("Off"));
 
-  if (_timerAction == ChronoSwitch::None)
+  if (_timerAction == StoveSwitch::None)
     data[F("TIMER")] = F("No timer");
   else
   {
@@ -2568,7 +2586,7 @@ bool WPalaControl::mqttPublishWpcl(bool readStove /* = true */)
 
   // option of the "Set timer" select matching the Timer (its whole delay: 30 min, 1, 2, 4 or 8 h)
   uint16_t minutes = _timerDurationMillis / 60000;
-  if (_timerAction == ChronoSwitch::None)
+  if (_timerAction == StoveSwitch::None)
     data[F("TIMER_SET")] = F("No timer");
   else if (minutes != 30 && minutes != 60 && minutes != 120 && minutes != 240 && minutes != 480)
     data[F("TIMER_SET")] = F("Other");
@@ -2661,135 +2679,123 @@ void WPalaControl::chronoApplyProgram(const WPalaControlChrono::Program &prog)
 }
 
 //------------------------------------------
-// Ask the engine to switch the stove on or off (new request, or a retry of the one in progress), for the chrono or the Timer
-// (fromTimer): tried right away, kept to be tried again by chronoRun when it isn't done
-void WPalaControl::chronoSwitchRequest(ChronoSwitch target, bool fromTimer /* = false */)
+// Switch the stove on or off for the engine or the Timer (new request, or a retry of the one in progress): tried right away,
+// kept to be tried again (see stoveSwitchRetry) when it isn't done
+void WPalaControl::stoveSwitchRequest(StoveSwitch target, SwitchOwner owner)
 {
-  bool newRequest = _chronoSwitchPending != target;
-  _chronoSwitchTimer = fromTimer;
-  _chronoSwitchLastTryMillis = millis();
-  ChronoSwitchResult result = chronoSwitchStove(target == ChronoSwitch::On);
-  if (result == ChronoSwitchResult::Done)
+  bool newRequest = _switchPending != target;
+  _switchOwner = owner;
+  _switchLastTryMillis = millis();
+  StoveSwitchResult result = switchStove(target == StoveSwitch::On);
+  if (result == StoveSwitchResult::Done)
   {
-    _chronoSwitchPending = ChronoSwitch::None;
+    _switchPending = StoveSwitch::None;
     return;
   }
 
-  // new request, or Fire Stop started or ended: its own limit starts (see chronoSwitchRetry)
-  bool fireStop = result == ChronoSwitchResult::FireStop;
-  if (newRequest || fireStop != _chronoSwitchFireStop)
-    _chronoSwitchSinceMillis = millis();
-  _chronoSwitchFireStop = fireStop;
-  _chronoSwitchPending = target;
+  // new request, or Fire Stop started or ended: its own limit starts (see stoveSwitchRetry)
+  bool fireStop = result == StoveSwitchResult::FireStop;
+  if (newRequest || fireStop != _switchFireStop)
+    _switchSinceMillis = millis();
+  _switchFireStop = fireStop;
+  _switchPending = target;
 }
 
 //------------------------------------------
-// Switch not done yet (see chronoSwitchRequest): tried again every 30 seconds, given up after 5 minutes (stove not answering,
-// command refused) or 1 hour in Fire Stop
-void WPalaControl::chronoSwitchRetry()
+// Switch not done yet (see stoveSwitchRequest): tried again every 30 seconds (called by chronoRun every 10 seconds), given up
+// after 5 minutes (stove not answering, command refused) or 1 hour in Fire Stop
+void WPalaControl::stoveSwitchRetry()
 {
-  if (_chronoSwitchPending == ChronoSwitch::None || millis() - _chronoSwitchLastTryMillis < 30000UL)
+  if (_switchPending == StoveSwitch::None || millis() - _switchLastTryMillis < 30000UL)
     return;
 
-  if (millis() - _chronoSwitchSinceMillis >= (_chronoSwitchFireStop ? 3600000UL : 300000UL))
+  if (millis() - _switchSinceMillis >= (_switchFireStop ? 3600000UL : 300000UL))
   {
-    LOG_SERIAL_PRINTLN(_chronoSwitchFireStop ? F("WPalaControl chrono: stove not switched on, still in Fire Stop after 1 hour, given up")
-                                             : F("WPalaControl chrono: stove not switched, given up after 5 minutes"));
-    _chronoSwitchPending = ChronoSwitch::None;
+    LOG_SERIAL_PRINTLN(_switchFireStop ? F("WPalaControl chrono: stove not switched on, still in Fire Stop after 1 hour, given up")
+                                       : F("WPalaControl chrono: stove not switched, given up after 5 minutes"));
+    _switchPending = StoveSwitch::None;
     return;
   }
 
-  chronoSwitchRequest(_chronoSwitchPending, _chronoSwitchTimer);
+  stoveSwitchRequest(_switchPending, _switchOwner);
 }
 
 //------------------------------------------
 // Switch the stove on or off, only when it isn't already. Done when there is nothing more to do: switched, already in that
 // state, an alarm (left as it is), or a stove without on / off. Failed: the stove not answering, the command refused.
 // FireStop: a stove in Fire Stop (still cooling) to be switched on
-WPalaControl::ChronoSwitchResult WPalaControl::chronoSwitchStove(bool on)
+WPalaControl::StoveSwitchResult WPalaControl::switchStove(bool on)
 {
   Palazzetti::StaticData staticData;
   if (_Pala.getStaticData(staticData) != Palazzetti::CommandResult::OK)
-    return ChronoSwitchResult::Failed;
+    return StoveSwitchResult::Failed;
   if (staticData.STOVETYPE == 7 || staticData.STOVETYPE == 8)
-    return ChronoSwitchResult::Done; // no on / off on this stove
+    return StoveSwitchResult::Done; // no on / off on this stove
 
   Palazzetti::StatusData status;
   if (_Pala.getStatus(status) != Palazzetti::CommandResult::OK)
-    return ChronoSwitchResult::Failed;
+    return StoveSwitchResult::Failed;
 
   // same rule as the Overview and Home Assistant: on when the status is above 1, except Fire Stop (10)
   bool isOn = status.STATUS > 1 && status.STATUS != 10;
   if (status.STATUS >= 239 || isOn == on)
-    return ChronoSwitchResult::Done;
+    return StoveSwitchResult::Done;
   if (on && status.STATUS == 10)
-    return ChronoSwitchResult::FireStop; // switched on once cooled down
+    return StoveSwitchResult::FireStop; // switched on once cooled down
 
   JsonDocument json;
-  _chronoSwitching = true;
-  bool done = executePalaCmd(on ? F("CMD ON") : F("CMD OFF"), json, true);
-  _chronoSwitching = false;
+  bool done = executePalaCmd(on ? F("CMD ON") : F("CMD OFF"), json, true, false);
   if (done)
     LOG_SERIAL_PRINTLN(on ? F("WPalaControl chrono: stove switched on") : F("WPalaControl chrono: stove switched off"));
   else
     LOG_SERIAL_PRINTLN(on ? F("WPalaControl chrono: stove not switched on, tried again in 30 seconds") : F("WPalaControl chrono: stove not switched off, tried again in 30 seconds"));
-  return done ? ChronoSwitchResult::Done : ChronoSwitchResult::Failed;
+  return done ? StoveSwitchResult::Done : StoveSwitchResult::Failed;
 }
 
 //------------------------------------------
 // A Timer switching the stove the same way is cancelled (done), one switching it the other way is kept; a switch of the chrono
 // or the Timer still being tried again is dropped (it would undo this one)
-void WPalaControl::userSwitchedStove(ChronoSwitch target)
+void WPalaControl::userSwitchedStove(StoveSwitch target)
 {
-  if (_chronoSwitching)
-    return;
   if (_timerAction == target)
     timerCancel();
-  _chronoSwitchPending = ChronoSwitch::None;
+  _switchPending = StoveSwitch::None;
 }
 
 //------------------------------------------
 // Timer set (replaces the one running): the stove switched on or off after that many minutes
-void WPalaControl::timerStart(ChronoSwitch action, uint16_t minutes)
+void WPalaControl::timerStart(StoveSwitch action, uint16_t minutes)
 {
   _timerAction = action;
   _timerStartMillis = millis();
   _timerDurationMillis = minutes * 60000UL;
-  LOG_SERIAL_PRINTF_P(PSTR("Timer: stove %s in %u min\n"), action == ChronoSwitch::On ? "on" : "off", minutes);
-  chronoStatusChanged();
+  LOG_SERIAL_PRINTF_P(PSTR("Timer: stove %s in %u min\n"), action == StoveSwitch::On ? "on" : "off", minutes);
+  _chronoPublishNeeded = true;
 }
 
 //------------------------------------------
-// Timer ended: the stove is switched through the engine (tried again until done, see chronoSwitchRequest)
+// Timer ended: the stove is switched through the engine (tried again until done, see stoveSwitchRequest)
 void WPalaControl::timerRun()
 {
-  if (_timerAction == ChronoSwitch::None || millis() - _timerStartMillis < _timerDurationMillis)
+  if (_timerAction == StoveSwitch::None || millis() - _timerStartMillis < _timerDurationMillis)
     return;
 
-  ChronoSwitch action = _timerAction;
-  _timerAction = ChronoSwitch::None;
-  LOG_SERIAL_PRINTLN(action == ChronoSwitch::On ? F("Timer: switching the stove on") : F("Timer: switching the stove off"));
-  chronoSwitchRequest(action, true);
-  chronoStatusChanged();
+  StoveSwitch action = _timerAction;
+  _timerAction = StoveSwitch::None;
+  LOG_SERIAL_PRINTLN(action == StoveSwitch::On ? F("Timer: switching the stove on") : F("Timer: switching the stove off"));
+  stoveSwitchRequest(action, SwitchOwner::Timer);
+  _chronoPublishNeeded = true;
 }
 
 //------------------------------------------
 void WPalaControl::timerCancel()
 {
-  if (_timerAction == ChronoSwitch::None)
+  if (_timerAction == StoveSwitch::None)
     return;
 
-  _timerAction = ChronoSwitch::None;
+  _timerAction = StoveSwitch::None;
   LOG_SERIAL_PRINTLN(F("Timer cancelled"));
-  chronoStatusChanged();
-}
-
-//------------------------------------------
-// (Home Assistant "Current program", "Chrono", "Timer" and "Set timer")
-void WPalaControl::chronoStatusChanged()
-{
-  broadcastStatus();
-  mqttPublishWpcl();
+  _chronoPublishNeeded = true;
 }
 
 //------------------------------------------
@@ -2806,7 +2812,7 @@ unsigned long WPalaControl::timerLeftMillis()
 int16_t WPalaControl::timerEndMinuteOfWeek()
 {
   int32_t sow = clockSecondOfWeek();
-  if (_timerAction == ChronoSwitch::None || sow < 0)
+  if (_timerAction == StoveSwitch::None || sow < 0)
     return -1;
   return ((sow + timerLeftMillis() / 1000) / 60) % 10080;
 }
@@ -3035,10 +3041,10 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
   json[F("chrst")] = flashListItem(CHRONO_STATE_NAMES, (uint8_t)chronoState());
 
   // Timer: {"a": "on" | "off", "left": seconds, "end": minute of the week it ends (-1 time unknown)} while it runs, null otherwise
-  if (_timerAction != ChronoSwitch::None)
+  if (_timerAction != StoveSwitch::None)
   {
     JsonObject tmr = json[F("tmr")].to<JsonObject>();
-    tmr[F("a")] = _timerAction == ChronoSwitch::On ? F("on") : F("off");
+    tmr[F("a")] = _timerAction == StoveSwitch::On ? F("on") : F("off");
     tmr[F("left")] = (timerLeftMillis() + 999) / 1000;
     tmr[F("end")] = timerEndMinuteOfWeek();
   }
@@ -3326,7 +3332,7 @@ void WPalaControl::appInitWebServer(WebServer &server)
         server.send(400, F("text/html"), F("Invalid timer"));
         return;
       }
-      timerStart(on ? ChronoSwitch::On : ChronoSwitch::Off, minutes);
+      timerStart(on ? StoveSwitch::On : StoveSwitch::Off, minutes);
     }
 
     json.clear();
@@ -3385,6 +3391,14 @@ void WPalaControl::appRun()
   {
     _chronoLastRunMillis = millis();
     chronoRun();
+  }
+
+  // chrono or Timer state changed during this loop: sent to the web pages and published once
+  if (_chronoPublishNeeded)
+  {
+    _chronoPublishNeeded = false;
+    broadcastStatus();
+    mqttPublishWpcl();
   }
 
   // request a publish every uploadPeriod seconds (60 s when Home Automation is disabled)

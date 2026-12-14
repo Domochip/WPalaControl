@@ -103,43 +103,48 @@ private:
   bool mqttPublishWpcl(bool readStove = true);
   // the WPalaControl chrono switched on or off (Home Assistant), saved; false when it couldn't be saved
   bool chronoEnable(bool enabled);
-  // chrono or Timer state changed: sent to the web pages and published
-  void chronoStatusChanged();
-  // switching the stove on or off asked by the engine or the Timer, retried every 30 seconds until done: for 5 minutes when
-  // the stove doesn't answer or refuses, while the stove is in Fire Stop before switching on (1 hour at most); dropped when
-  // a user switches the stove, replaced by a new one; the engine's own is also dropped at the next change of slot
-  enum class ChronoSwitch : uint8_t
+  // chrono or Timer state changed: sent to the web pages and published at the end of the loop (once for several changes;
+  // Home Assistant "Current program", "Chrono", "Timer" and "Set timer")
+  bool _chronoPublishNeeded = false;
+
+  // Stove switch: the stove switched on or off by the WPalaControl chrono engine or the Timer, retried every 30 seconds until
+  // done: for 5 minutes when the stove doesn't answer or refuses, while the stove is in Fire Stop before switching on (1 hour
+  // at most); dropped when a user switches the stove, replaced by a new one; the engine's own is also dropped at the next
+  // change of slot
+  enum class StoveSwitch : uint8_t
   {
     None,
     On,
     Off
   };
-  ChronoSwitch _chronoSwitchPending = ChronoSwitch::None;
-  unsigned long _chronoSwitchSinceMillis = 0;   // when it was asked, or when the reason it isn't done changed
-  unsigned long _chronoSwitchLastTryMillis = 0; // last try
-  bool _chronoSwitchFireStop = false;           // waiting for the end of Fire Stop (1 hour limit instead of 5 minutes)
-  bool _chronoSwitchTimer = false;              // asked by the Timer (kept when the chrono state changes)
-  void chronoSwitchRequest(ChronoSwitch target, bool fromTimer = false);
-  void chronoSwitchRetry();
-  enum class ChronoSwitchResult : uint8_t
+  enum class SwitchOwner : uint8_t
+  {
+    Engine, // WPalaControl chrono engine
+    Timer
+  };
+  StoveSwitch _switchPending = StoveSwitch::None;
+  SwitchOwner _switchOwner = SwitchOwner::Engine; // who asked for it
+  unsigned long _switchSinceMillis = 0;           // when it was asked, or when the reason it isn't done changed
+  unsigned long _switchLastTryMillis = 0;         // last try
+  bool _switchFireStop = false;                   // waiting for the end of Fire Stop (1 hour limit instead of 5 minutes)
+  void stoveSwitchRequest(StoveSwitch target, SwitchOwner owner);
+  void stoveSwitchRetry();
+  enum class StoveSwitchResult : uint8_t
   {
     Done,    // switched, or nothing to do
     Failed,  // stove not answering, command refused
     FireStop // Fire Stop before switching on: waits for the stove to cool
   };
-  ChronoSwitchResult chronoSwitchStove(bool on);
+  StoveSwitchResult switchStove(bool on);
   // the stove switched on or off by a user (Overview, Home Assistant, API), not by the chrono or the Timer
-  void userSwitchedStove(ChronoSwitch target);
-  // true while chronoSwitchStove sends CMD ON / OFF for the WPalaControl chrono or the Timer
-  // (avoids cancelling the Timer)
-  bool _chronoSwitching = false;
+  void userSwitchedStove(StoveSwitch target);
 
   // Timer: switches the stove on or off once, after a delay (Overview), counted from when it was set (no clock needed, lost on
   // restart); switched through the engine (same retries); independent of the chronos, which keep acting at their own times
-  ChronoSwitch _timerAction = ChronoSwitch::None; // None: no Timer
+  StoveSwitch _timerAction = StoveSwitch::None; // None: no Timer
   unsigned long _timerStartMillis = 0;
   unsigned long _timerDurationMillis = 0;
-  void timerStart(ChronoSwitch action, uint16_t minutes);
+  void timerStart(StoveSwitch action, uint16_t minutes);
   void timerRun();
   void timerCancel();
   unsigned long timerLeftMillis();
@@ -181,8 +186,11 @@ private:
   void mqttAddHassEntities(HassDevice &hassDevice) override;
   void mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazzetti::StaticData &staticData, const Palazzetti::AllStatusData &allStatusData);
 
-  bool executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish = false);
-  Palazzetti::CommandResult executePalaCmdCmd(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed);
+  // fromUser: a command of a user (web page, MQTT, API), false for the ones WPalaControl sends itself (chrono, Timer...)
+  bool executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish = false, bool fromUser = true);
+  // commands WPalaControl answers itself, nothing sent to the stove (Timer, WPalaControl chrono switched on or off)
+  Palazzetti::CommandResult executeLocalCmd(const String &cmd, JsonObject &info, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams);
+  Palazzetti::CommandResult executePalaCmdCmd(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, bool fromUser);
   Palazzetti::CommandResult executePalaCmdGet(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams);
   Palazzetti::CommandResult executePalaCmdSet(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams);
   Palazzetti::CommandResult executePalaCmdExt(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams);
