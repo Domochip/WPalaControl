@@ -71,6 +71,8 @@ private:
   bool _stoveChronoOffPending = false; // the stove chrono must be switched off, if on, as the WPalaControl chrono runs the stove
   unsigned long _stoveChronoOffLastTryMillis = 0; // last try (tried again every 30 seconds until done)
   void switchStoveChronoOff();
+  // the stove chrono switched on (SET CSST, stove panel): it becomes the one used
+  void stoveChronoTakesOver();
   // engine (see chronoRun): slot in progress, its start as a minute of the week, -1 between slots, CHRONO_NOT_RUNNING when the
   // WPalaControl chrono doesn't run the stove, is off, or is paused (time unknown, stove communication not initialized)
   static const int16_t CHRONO_NOT_RUNNING = -2;

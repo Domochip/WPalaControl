@@ -1798,14 +1798,9 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
       {
         data["CHRSTATUS"] = CHRSTATUSResult;
 
-        // stove chrono switched on (app, Home Assistant, Chrono page) while the WPalaControl chrono is the one used: both would
-        // switch the stove, so the stove chrono becomes the one used
-        if (CHRSTATUSResult && _chronoSource == ChronoSource::WPalaControl)
-        {
-          _chronoSource = ChronoSource::Stove;
-          saveConfig();
-          LOG_SERIAL_PRINTLN(F("Stove chrono switched on: WPalaControl chrono no longer used"));
-        }
+        // stove chrono switched on (app, Home Assistant, Chrono page)
+        if (CHRSTATUSResult)
+          stoveChronoTakesOver();
         // Home Assistant "Chrono" switch and "Current program" sensor
         mqttPublishWpcl();
       }
@@ -2308,6 +2303,14 @@ void WPalaControl::publishTick()
     }
   }
 
+  // stove chrono switched on at the stove panel while the WPalaControl chrono runs the stove (once it was switched off)
+  if (stoveAnswered && _chronoSource == ChronoSource::WPalaControl && !_stoveChronoOffPending)
+  {
+    uint16_t chronoStatus; // bit 0: stove chrono on (see Palazzetti::setChronoStatus)
+    if (_Pala.readData(0x207e, true, &chronoStatus) == Palazzetti::CommandResult::OK && (chronoStatus & 1))
+      stoveChronoTakesOver();
+  }
+
   // WPalaControl chrono state (the stove chrono isn't read when the stove didn't answer: one more timeout)
   if (!mqttPublishWpcl(stoveAnswered))
     _haSendFailed = true;
@@ -2405,6 +2408,19 @@ void WPalaControl::switchStoveChronoOff()
     _stoveChronoOffPending = false;
     LOG_SERIAL_PRINTLN(F("WPalaControl chrono runs the stove: stove chrono switched off"));
   }
+}
+
+//------------------------------------------
+// The stove chrono was switched on (SET CSST, stove panel) while the WPalaControl chrono runs the stove: both would switch the
+// stove, so the stove chrono becomes the one used (saved; the engine stops at its next run and publishes it)
+void WPalaControl::stoveChronoTakesOver()
+{
+  if (_chronoSource != ChronoSource::WPalaControl)
+    return;
+
+  _chronoSource = ChronoSource::Stove;
+  saveConfig();
+  LOG_SERIAL_PRINTLN(F("Stove chrono switched on: WPalaControl chrono no longer used"));
 }
 
 //------------------------------------------
