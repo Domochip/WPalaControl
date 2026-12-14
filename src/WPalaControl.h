@@ -147,8 +147,8 @@ private:
   // chrono, Timer or clock source changed: sent to the web pages and published at the end of the loop (once for several changes;
   // Home Assistant "Current program", "Chrono", "Timer" and "Set timer")
   bool _chronoPublishNeeded = false;
-  // chrono and Timer state published on the WPCL topic
-  bool mqttPublishWpcl();
+  // chrono and Timer state published on the WPC topic
+  bool mqttPublishWpc();
 
   // ---------- end of Scheduler ----------
 

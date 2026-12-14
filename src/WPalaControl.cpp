@@ -162,7 +162,7 @@ bool WPalaControl::mqttPublishData(const __FlashStringHelper *palaCategory, cons
   return res;
 }
 
-// State topic of a value by MQTT type (category: WPCL, STAT...):
+// State topic of a value by MQTT type (category: WPC, STAT...):
 //   Generic:            ~/FIELD
 //   GenericJson:        ~/CATEGORY
 //   GenericCategorized: ~/CATEGORY/FIELD
@@ -190,7 +190,7 @@ void WPalaControl::hassSetValueTemplate(JsonDocument &json, const String &field)
 // Home Assistant entities of the WPalaControl device
 void WPalaControl::mqttAddHassEntities(HassDevice &hassDevice)
 {
-  // Time source sensor: where the WPalaControl time comes from (CLOCK_SOURCE of WPCL, see mqttPublishWpcl)
+  // Time source sensor: where the WPalaControl time comes from (CLOCK_SOURCE of WPC, see mqttPublishWpc)
   JsonDocument json;
   deserializeJson(json, F("{"
                           "\"default_entity_id\":\"sensor." CUSTOM_APP_MODEL "_time_source\","
@@ -199,7 +199,7 @@ void WPalaControl::mqttAddHassEntities(HassDevice &hassDevice)
                           "\"name\":\"Time source\","
                           "\"object_id\":\"" CUSTOM_APP_MODEL "_time_source\""
                           "}"));
-  json[F("state_topic")] = hassStateTopic(F("WPCL"), F("CLOCK_SOURCE"));
+  json[F("state_topic")] = hassStateTopic(F("WPC"), F("CLOCK_SOURCE"));
   hassSetValueTemplate(json, F("CLOCK_SOURCE"));
   hassDevice.addEntity(json, F("sensor"), F("TimeSource"));
 }
@@ -884,7 +884,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   hassDevice.addEntity(json, F("button"), F("SET_TIME"));
 
   //
-  // Chrono entities (see mqttPublishWpcl)
+  // Chrono entities (see mqttPublishWpc)
   //
 
   // prepare payload for the Current program sensor: program of the slot in progress, "Between slots", "Paused", "Chrono off" or
@@ -895,7 +895,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
                           "\"name\":\"Current program\","
                           "\"object_id\":\"stove_current_program\""
                           "}"));
-  json[F("state_topic")] = getStateTopic(F("WPCL"), F("CHRONO_PROGRAM"));
+  json[F("state_topic")] = getStateTopic(F("WPC"), F("CHRONO_PROGRAM"));
   setValueTemplate(F("CHRONO_PROGRAM"));
   // add to the stove device
   hassDevice.addEntity(json, F("sensor"), F("CurrentProgram"));
@@ -912,13 +912,13 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
                           "\"state_off\":\"0\","
                           "\"state_on\":\"1\""
                           "}"));
-  json[F("state_topic")] = getStateTopic(F("WPCL"), F("CHRONO_ENABLED"));
+  json[F("state_topic")] = getStateTopic(F("WPC"), F("CHRONO_ENABLED"));
   setValueTemplate(F("CHRONO_ENABLED"));
   // add to the stove device
   hassDevice.addEntity(json, F("switch"), F("CHRONO"));
 
   //
-  // Timer entities (see mqttPublishWpcl), for stoves with on / off
+  // Timer entities (see mqttPublishWpc), for stoves with on / off
   //
 
   if (!hasOnOff)
@@ -931,7 +931,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
                           "\"name\":\"Timer\","
                           "\"object_id\":\"stove_timer\""
                           "}"));
-  json[F("state_topic")] = getStateTopic(F("WPCL"), F("TIMER_TEXT"));
+  json[F("state_topic")] = getStateTopic(F("WPC"), F("TIMER_TEXT"));
   setValueTemplate(F("TIMER_TEXT"));
   // add to the stove device
   hassDevice.addEntity(json, F("sensor"), F("TIMER"));
@@ -949,7 +949,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
                           "\"options\":[\"No timer\",\"On in 30 min\",\"On in 1 h\",\"On in 2 h\",\"On in 4 h\",\"On in 8 h\","
                           "\"Off in 30 min\",\"Off in 1 h\",\"Off in 2 h\",\"Off in 4 h\",\"Off in 8 h\",\"Other\"]"
                           "}"));
-  json[F("state_topic")] = getStateTopic(F("WPCL"), F("TIMER_SET"));
+  json[F("state_topic")] = getStateTopic(F("WPC"), F("TIMER_SET"));
   setValueTemplate(F("TIMER_SET"));
   // add to the stove device
   hassDevice.addEntity(json, F("select"), F("TIMER_SET"));
@@ -2353,8 +2353,8 @@ void WPalaControl::publishTick()
       stoveChronoTakesOver();
   }
 
-  // chrono and Timer state (WPCL)
-  if (!mqttPublishWpcl())
+  // chrono and Timer state (WPC)
+  if (!mqttPublishWpc())
     _haSendFailed = true;
 
   // session result, for the status
@@ -2840,14 +2840,14 @@ void WPalaControl::appRun()
     chronoRun();
   }
 
-  // chrono, Timer or clock source changed during this loop: WPC ALLS pushed to the web pages and WPCL published, once
+  // chrono, Timer or clock source changed during this loop: WPC ALLS pushed to the web pages and WPC published, once
   if (_chronoPublishNeeded)
   {
     _chronoPublishNeeded = false;
     JsonDocument json;
     executePalaCmd(F("WPC ALLS"), json);
     _sse.broadcast(json);
-    mqttPublishWpcl();
+    mqttPublishWpc();
   }
 
   // request a publish every uploadPeriod seconds (60 s when Home Automation is disabled)

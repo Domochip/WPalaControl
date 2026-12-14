@@ -19,7 +19,7 @@
 // Overview, Home Assistant or the API).
 //
 // The state is read with WPC ALLS (schedulerFillJSON); its changes are pushed to the web pages (WPC ALLS) and published
-// (mqttPublishWpcl) once, at the end of the loop (_chronoPublishNeeded, see appRun).
+// (mqttPublishWpc) once, at the end of the loop (_chronoPublishNeeded, see appRun).
 
 //==========================================
 // Clock
@@ -82,7 +82,7 @@ int16_t WPalaControl::clockMinuteOfWeek()
 }
 
 //------------------------------------------
-// A change of clock source is sent to the web pages and published (WPC ALLS, WPCL): Home Assistant "Time source", and the
+// A change of clock source is sent to the web pages and published (WPC ALLS, WPC topic): Home Assistant "Time source", and the
 // chrono and Timer texts, which depend on the time being known ("Paused: no time", "On at 12:30")
 void WPalaControl::clockRun()
 {
@@ -452,7 +452,7 @@ void WPalaControl::schedulerFillJSON(JsonVariant json)
 }
 
 //------------------------------------------
-// Publish the chrono and Timer state (category WPCL: values of WPalaControl, not a Palazzetti category, all in each message;
+// Publish the chrono and Timer state (category WPC: values of WPalaControl, not a Palazzetti category, all in each message;
 // Home Assistant "Time source", "Current program", "Chrono", "Timer" and "Set timer"):
 //   CLOCK_SOURCE:   where the time comes from: "Network time", "WPalaControl clock", "Stove clock", "Unknown"
 //   CHRONO_PROGRAM: program of the slot in progress, "Between slots", "Paused" ("Paused: no time" while the time is unknown),
@@ -463,9 +463,9 @@ void WPalaControl::schedulerFillJSON(JsonVariant json)
 //   TIMER_TEXT: "On at 12:30", "Off at 06:30 tomorrow" ("On in 45 min" while the time is unknown), "No timer" (the Timer
 //               as values: TIMER of the WPC commands)
 //   TIMER_SET: option of the Home Assistant "Set timer" select: "No timer", "On in 1 h"... ("Other" for another delay)
-// (keys at most 14 characters: the topic buffer of mqttPublishData fits "/WPCL/CHRONO_PROGRAM")
+// (keys at most 14 characters: the topic buffer of mqttPublishData fits "/WPC/CHRONO_PROGRAM")
 // Returns false when MQTT is used and the publish failed
-bool WPalaControl::mqttPublishWpcl()
+bool WPalaControl::mqttPublishWpc()
 {
   if (_ha.protocol != HaProtocol::Mqtt)
     return true;
@@ -531,5 +531,5 @@ bool WPalaControl::mqttPublishWpcl()
     }
   }
 
-  return mqttPublishData(F("WPCL"), json);
+  return mqttPublishData(F("WPC"), json);
 }
