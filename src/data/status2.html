@@ -901,8 +901,8 @@
         showDayTimeline(chrstatus);
     }
 
-    // -- Timer: switches the stove on or off once (the opposite of its state unless chosen), after 15 min .. 24 h (run by WPalaControl, counted from
-    // when it was set; status "tmr": { a: 'on' | 'off', left (s) }, null when none) -------------------------------------
+    // -- Timer: switches the stove on or off once (the opposite of its state unless chosen), after 15 min .. 24 h (run by WPalaControl, set with SET
+    // TIMR / SET TIMC, counted from when it was set; status "tmr": { a: 'on' | 'off', left (s), end }, null when none) --------
 
     let tmStatus = null; // { a, left (s), at (when it was received) }
     let draft = 60, tmEditing = false; // delay chosen (minutes), panel showing the choice while a Timer runs

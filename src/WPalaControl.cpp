@@ -934,7 +934,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   hassDevice.addEntity(json, F("sensor"), F("TIMER"));
 
   // prepare payload for the Set timer select: "No timer" cancels, "On in 1 h"... starts a Timer (minutes from the option text);
-  // "Other": a Timer set on the Overview with another delay (sends nothing)
+  // "Other": a Timer with another delay (set on the Overview or through the API, sends nothing)
   deserializeJson(json, F("{"
                           "\"command_template\":\"{% if value == 'No timer' %}SET+TIMC{% elif value != 'Other' %}{% set p = value.split(' ') %}"
                           "SET+TIMR+{{ 1 if p[0] == 'On' else 0 }}+{{ (p[2] | int) * (60 if p[3] == 'h' else 1) }}{% endif %}\","
@@ -2323,7 +2323,7 @@ void WPalaControl::publishTick()
       stoveChronoTakesOver();
   }
 
-  // WPalaControl chrono state
+  // chrono and Timer state (WPCL)
   if (!mqttPublishWpcl())
     _haSendFailed = true;
 
@@ -2794,7 +2794,8 @@ void WPalaControl::appInitWebServer(WebServer &server)
 
   // Chrono: {"chrsrc":0|1,"chr":{...}}, both optional: chrono running the stove
   // (0: the stove chrono, 1: the WPalaControl chrono) and the WPalaControl chrono settings (see WPalaControlChrono::parseJSON, only the keys present are changed);
-  // saved without restarting the application, nothing changed when a value is invalid
+  // saved without restarting the application; nothing changed when a value is invalid, or when the WPalaControl chrono is chosen
+  // and the stove chrono can't be switched off (stove not answering or refusing, 503)
   server.on(F("/chrono"), HTTP_POST, [this, &server]()
             {
     SERVER_KEEPALIVE_FALSE()
@@ -2838,7 +2839,7 @@ void WPalaControl::appInitWebServer(WebServer &server)
 }
 
 //------------------------------------------
-// Run for timer
+// code to execute at each loop of the app
 void WPalaControl::appRun()
 {
   if (_mqttMan.enabled())
@@ -2870,7 +2871,7 @@ void WPalaControl::appRun()
   // Timer
   timerRun();
 
-  // WPalaControl chrono evaluated every 10 seconds (also when it doesn't run the stove: its state is then "not running"), and
+  // WPalaControl chrono evaluated every 10 seconds (also when it doesn't run the stove: its state is then "off"), and
   // at once when it changed
   if (_chronoChanged || millis() - _chronoLastRunMillis >= 10000)
   {
@@ -2878,7 +2879,7 @@ void WPalaControl::appRun()
     chronoRun();
   }
 
-  // chrono or Timer state changed during this loop: sent to the web pages and published once
+  // chrono, Timer or clock source changed during this loop: sent to the web pages and published once
   if (_chronoPublishNeeded)
   {
     _chronoPublishNeeded = false;

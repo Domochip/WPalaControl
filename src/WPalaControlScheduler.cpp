@@ -15,7 +15,8 @@
 // choosing the WPalaControl chrono switches the stove chrono off, once (switchStoveChronoOff: not chosen when the stove doesn't
 // answer); switching the stove chrono on gives it back (stoveChronoTakesOver, also when it was on at boot or after a restore).
 //
-// Timer (timerRun): switches the stove on or off once, after a delay counted by the module.
+// Timer (timerRun): switches the stove on or off once, after a delay counted by the module (set with SET TIMR from the
+// Overview, Home Assistant or the API).
 //
 // Changes are sent to the web pages and published (mqttPublishWpcl) once, at the end of the loop (_chronoPublishNeeded, see
 // appRun).
@@ -146,8 +147,9 @@ WPalaControl::ChronoState WPalaControl::chronoState()
 // WPalaControl chrono engine, called by appRun every 10 seconds. At each change of the slot in progress, or of its program:
 //   - a slot starts: its program is applied (setpoint, power, fans), then the stove switched on
 //   - a slot ends without another one following: the stove is switched off (offBetweenSlots)
-// When the chrono starts running (chosen, switched on, time known again, boot), the slot in progress is applied; between slots
-// the stove is left as it is until the next change. Paused while the time is unknown: nothing is switched.
+// When the chrono starts running (chosen, switched on, time known again, stove answering, boot), the slot in progress is
+// applied; between slots the stove is left as it is until the next change. Paused while the time is unknown or the stove
+// never answered since boot: nothing is switched.
 // reapplyHourly: the slot settings are applied again every hour (manual changes last until then).
 // The settings and the switch are sent once (see switchStove)
 void WPalaControl::chronoRun()
@@ -279,7 +281,7 @@ bool WPalaControl::switchStoveChronoOff()
 
 //------------------------------------------
 // The stove chrono was switched on (SET CSST, stove panel) while the WPalaControl chrono runs the stove: both would switch the
-// stove, so the stove chrono becomes the one used (saved; the engine stops at its next run and publishes it)
+// stove, so the stove chrono becomes the one used (saved; the engine stops at the next loop and publishes it)
 void WPalaControl::stoveChronoTakesOver()
 {
   if (_chronoSource != ChronoSource::WPalaControl)

@@ -117,10 +117,10 @@ private:
   bool switchStoveChronoOff();
   // stove chrono on (bit 0 of 0x207e, see Palazzetti::setChronoStatus)
   Palazzetti::CommandResult readStoveChronoOn(bool &on);
-  // the stove chrono switched on (SET CSST, stove panel): it becomes the one used
+  // the stove chrono switched on (SET CSST, or seen on by publishTick: stove panel, app): it becomes the one used
   void stoveChronoTakesOver();
 
-  // Timer: switches the stove on or off once, after a delay (Overview), counted from when it was set (no clock needed, lost on
+  // Timer: switches the stove on or off once, after a delay (SET TIMR: Overview, Home Assistant, API), counted from when it was set (no clock needed, lost on
   // restart); independent of the chronos, which keep acting at their own times; cancelled when a user switches the stove
   // the same way (see executePalaCmdCmd)
   enum class TimerAction : uint8_t
