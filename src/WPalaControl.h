@@ -73,6 +73,7 @@ private:
   int32_t _stoveClockSecond = -1;          // stove clock of the last GET TIME: second of the week (Monday 00:00:00 = 0), -1 never read since boot
   unsigned long _stoveClockReadMillis = 0; // when it was read (millis)
   ClockSource clockSource();
+  void clockStoveRead(const char *datetime, uint8_t wday);
   int32_t clockSecondOfWeek();
   int16_t clockMinuteOfWeek();
   void clockRun();

@@ -1717,14 +1717,8 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdGet(const String &cmd, Jso
       data["STOVE_DATETIME"] = dateTimeData.STOVE_DATETIME;
       data["STOVE_WDAY"] = dateTimeData.STOVE_WDAY;
 
-      // kept for the clock: the stove clock is used while NTP never answered since boot
-      // (GET TIME is part of every publish, so it stays up to date)
-      const char *s = dateTimeData.STOVE_DATETIME;
-      if (strlen(s) == 19 && atoi(s) >= 2020 && dateTimeData.STOVE_WDAY >= 1 && dateTimeData.STOVE_WDAY <= 7)
-      {
-        _stoveClockSecond = (dateTimeData.STOVE_WDAY - 1) * 86400L + atoi(s + 11) * 3600L + atoi(s + 14) * 60 + atoi(s + 17);
-        _stoveClockReadMillis = millis();
-      }
+      // kept for the scheduler clock (GET TIME is part of every publish, so it stays up to date)
+      clockStoveRead(dateTimeData.STOVE_DATETIME, dateTimeData.STOVE_WDAY);
     }
   }
   else if (cmd == F("GET TMPS"))

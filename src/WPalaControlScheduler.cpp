@@ -42,6 +42,17 @@ WPalaControl::ClockSource WPalaControl::clockSource()
 }
 
 //------------------------------------------
+// Stove clock read (GET TIME: "YYYY-MM-DD HH:MM:SS", weekday 1 Monday..7), kept for when NTP never answered since boot;
+// ignored when it isn't a valid time (stove clock never set)
+void WPalaControl::clockStoveRead(const char *datetime, uint8_t wday)
+{
+  if (strlen(datetime) != 19 || atoi(datetime) < 2020 || wday < 1 || wday > 7)
+    return;
+  _stoveClockSecond = (wday - 1) * 86400L + atoi(datetime + 11) * 3600L + atoi(datetime + 14) * 60 + atoi(datetime + 17);
+  _stoveClockReadMillis = millis();
+}
+
+//------------------------------------------
 // Current second of the week (Monday 00:00:00 = 0), read from the current clock, -1 when the time is unknown
 int32_t WPalaControl::clockSecondOfWeek()
 {
