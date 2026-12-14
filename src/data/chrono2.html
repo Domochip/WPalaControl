@@ -1095,21 +1095,23 @@
     });
 
     // Save & apply of the WPalaControl part: on / off, programs, slots, behaviour, and the chrono chosen.
-    // The module turns the stove chrono off when the WPalaControl chrono is chosen (nothing saved, with its error in the toast,
-    // when the stove doesn't answer); it is turned on or off here otherwise
+    // The module turns the stove chrono off when the WPalaControl chrono is chosen. Back to the stove chrono, it is turned on
+    // or off here first (switched on, it becomes the one in use by itself, see stoveChronoTakesOver), then the choice saved.
+    // Either way nothing is saved when the stove doesn't answer (error in the toast)
     async function wSave() {
         const unnamed = $('#wProgs .wpname:invalid', root);
         if (unnamed) { unnamed.reportValidity(); return false; }
         const wpc = chosenSrc() === 'wpc', toStove = srcPending() && !wpc;
-        if (!await postChrono({ ...toChr(wEdit), on: wEdit.on }, wpc)) return false;
-        wSaved = structuredClone({ ...wEdit, wpc });
-        if (wpc && saved) saved.on = edited.on = false; // switched off by the module
         if (toStove) {
             const r = await stoveCmdAsync('SET CSST ' + (onAfter ? 1 : 0));
-            if (r.SUCCESS && saved) saved.on = edited.on = !!r.DATA?.CHRSTATUS;
+            if (!r.SUCCESS) return false;
+            if (saved) saved.on = edited.on = !!r.DATA?.CHRSTATUS;
             onAfter = null;
             if (saved) buildTables();
         }
+        if (!await postChrono({ ...toChr(wEdit), on: wEdit.on }, wpc)) return false;
+        wSaved = structuredClone({ ...wEdit, wpc });
+        if (wpc && saved) saved.on = edited.on = false; // switched off by the module
         toast(wpc ? 'WPalaControl chrono saved' : 'Stove chrono in use');
         wShowSource();
         return true;
