@@ -177,14 +177,11 @@ void WPalaControl::chronoRun()
   else if (slotChanged && slotStart == -1 && wasRunning && _chrono.offBetweenSlots)
     switchStove(false);
 
-  // status sent to the web pages and published when the slot, the state or the chrono in use changes
-  ChronoState state = chronoState();
-  if (slotChanged || state != _chronoLastState || _chronoSource != _chronoLastSource)
-  {
-    _chronoLastState = state;
-    _chronoLastSource = _chronoSource;
+  // state sent to the web pages and published when the slot changes, or the chrono or the chrono in use changed (they change
+  // the state without changing the slot, e.g. a paused chrono switched off)
+  if (slotChanged || _chronoChanged)
     _chronoPublishNeeded = true;
-  }
+  _chronoChanged = false;
 }
 
 //------------------------------------------
@@ -289,6 +286,7 @@ void WPalaControl::stoveChronoTakesOver()
     return;
 
   _chronoSource = ChronoSource::Stove;
+  _chronoChanged = true;
   saveConfig();
   LOG_SERIAL_PRINTLN(F("Stove chrono switched on: WPalaControl chrono no longer used"));
 }

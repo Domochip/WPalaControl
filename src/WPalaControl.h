@@ -98,6 +98,7 @@ private:
   int16_t _chronoSlotStart = CHRONO_NOT_RUNNING;
   uint32_t _chronoSlotProg = 0; // fingerprint of the program applied for that slot (changed: applied again)
   unsigned long _chronoLastRunMillis = 0;  // last evaluation (every 10 seconds)
+  bool _chronoChanged = false;              // chrono settings or chrono in use changed: engine run and state published at the next loop
   unsigned long _chronoLastApplyMillis = 0; // last time the slot settings were applied (reapplyHourly)
   // state shown by the web pages (status "chrst")
   enum class ChronoState : uint8_t
@@ -107,8 +108,6 @@ private:
     Gap,    // between slots
     Slot    // a slot in progress
   };
-  ChronoState _chronoLastState = ChronoState::Off;     // last one sent to the web pages (see chronoRun)
-  ChronoSource _chronoLastSource = ChronoSource::Stove; // chrono in use when it was sent
   ChronoState chronoState();
   void chronoRun();
   void chronoApplyProgram(const WPalaControlChrono::Program &prog);

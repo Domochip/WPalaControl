@@ -1216,7 +1216,7 @@ Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonO
           return cmdSuccess;
         }
         // the engine runs at the next loop and publishes the change of state (see chronoRun)
-        _chronoLastRunMillis = millis() - 10000UL;
+        _chronoChanged = true;
       }
       cmdSuccess = Palazzetti::CommandResult::OK;
     }
@@ -2624,8 +2624,8 @@ bool WPalaControl::appInit(bool reInit /* = false */)
   // synchronize the stove clock as soon as possible (boot, or the option just enabled)
   _stoveTimeSyncInterval = 0;
 
-  // WPalaControl chrono evaluated at the next loop (boot, configuration saved or restored)
-  _chronoLastRunMillis = millis() - 10000UL;
+  // WPalaControl chrono evaluated and its state published at the next loop (boot, configuration saved or restored)
+  _chronoChanged = true;
 
   // Start UDP Server
   _udpServer.begin(54549);
@@ -2825,8 +2825,8 @@ void WPalaControl::appInitWebServer(WebServer &server)
       return;
     }
     // "Save & apply": the engine applies the slot in progress again when it or its program changed (a change elsewhere in
-    // the week leaves the stove as it is)
-    _chronoLastRunMillis = millis() - 10000UL;
+    // the week leaves the stove as it is); its state published
+    _chronoChanged = true;
 
     server.send(200, F("application/json"), F("{}")); });
 
@@ -2903,8 +2903,9 @@ void WPalaControl::appRun()
   // Timer
   timerRun();
 
-  // WPalaControl chrono evaluated every 10 seconds (also when it doesn't run the stove: its state is then "not running")
-  if (millis() - _chronoLastRunMillis >= 10000)
+  // WPalaControl chrono evaluated every 10 seconds (also when it doesn't run the stove: its state is then "not running"), and
+  // at once when it changed
+  if (_chronoChanged || millis() - _chronoLastRunMillis >= 10000)
   {
     _chronoLastRunMillis = millis();
     chronoRun();
