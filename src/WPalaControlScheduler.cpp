@@ -163,24 +163,19 @@ void WPalaControl::chronoRun()
   }
 
   bool slotChanged = slotStart != _chronoSlotStart || prog != _chronoSlotProg;
-  if (slotChanged)
-  {
-    bool wasRunning = _chronoSlotStart != CHRONO_NOT_RUNNING;
-    _chronoSlotStart = slotStart;
-    _chronoSlotProg = prog;
-    if (slotStart >= 0)
-    {
-      chronoApplyProgram(*_chrono.programOfSlot(slotStart));
-      switchStove(true);
-    }
-    else if (slotStart == -1 && wasRunning && _chrono.offBetweenSlots)
-      switchStove(false);
-  }
-  else if (slotStart >= 0 && _chrono.reapplyHourly && millis() - _chronoLastApplyMillis >= 3600000UL)
+  bool wasRunning = _chronoSlotStart != CHRONO_NOT_RUNNING;
+  _chronoSlotStart = slotStart;
+  _chronoSlotProg = prog;
+
+  // a slot starts, its program changed, or its settings are due again (reapplyHourly): program applied, stove switched on
+  if (slotStart >= 0 && (slotChanged || (_chrono.reapplyHourly && millis() - _chronoLastApplyMillis >= 3600000UL)))
   {
     chronoApplyProgram(*_chrono.programOfSlot(slotStart));
     switchStove(true);
   }
+  // a slot ends without another one following
+  else if (slotChanged && slotStart == -1 && wasRunning && _chrono.offBetweenSlots)
+    switchStove(false);
 
   // status sent to the web pages and published when the slot, the state or the chrono in use changes
   ChronoState state = chronoState();
