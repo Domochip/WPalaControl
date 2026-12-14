@@ -60,8 +60,11 @@ public:
 
     // (re)start the connection, to call from appInit: disconnect, then when enabled, configure and connect
     // (connection retried by loop() until disconnect() or the next begin())
+    // bufferSize: largest MQTT packet sent with publish() or received (topic included), 512 by default; more for an application
+    // receiving long commands (kept on the heap while MQTT is used)
     void begin(bool enabled, const char *hostname, uint16_t port, const char *username, const char *password, const char *baseTopic,
-               ConnectedCallback connectedCallback, MessageCallback messageCallback, DisconnectedCallback disconnectedCallback = nullptr);
+               ConnectedCallback connectedCallback, MessageCallback messageCallback, DisconnectedCallback disconnectedCallback = nullptr,
+               uint16_t bufferSize = 512);
     bool enabled() const; // MQTT used (begin() called with enabled, no disconnect() since): loop() to call from appRun
     using PubSubClient::connected;
     void disconnect();
