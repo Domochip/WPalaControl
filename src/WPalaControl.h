@@ -145,6 +145,8 @@ private:
   void schedulerFillJSON(JsonVariant json);
   // scheduler loop (appRun): clock, Timer, chrono, publish of the changes
   void schedulerRun();
+  // scheduler part of each publish (publishTick): stove chrono switched on from its panel, WPC topic
+  bool schedulerPublishTick(bool stoveAnswered);
 
   // chrono, Timer or clock source changed: WPC ALLS pushed to the web pages and the WPC topic published at the end of the loop
   // (once for several changes)

@@ -2184,16 +2184,8 @@ void WPalaControl::publishTick()
     }
   }
 
-  // stove chrono switched on (stove panel, or on at boot or after a restore) while the WPalaControl chrono runs the stove
-  if (stoveAnswered && _chronoSource == ChronoSource::WPalaControl)
-  {
-    bool on;
-    if (readStoveChronoOn(on) == Palazzetti::CommandResult::OK && on)
-      stoveChronoTakesOver();
-  }
-
-  // chrono and Timer state (WPC)
-  if (!mqttPublishWpc())
+  // scheduler state (WPC)
+  if (!schedulerPublishTick(stoveAnswered))
     _haSendFailed = true;
 
   // session result, for the status

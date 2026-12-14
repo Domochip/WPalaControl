@@ -56,6 +56,22 @@ void WPalaControl::schedulerRun()
   }
 }
 
+//------------------------------------------
+// Scheduler part of each publish (publishTick), stoveAnswered: the stove answered the GETs of the publish
+// Returns false when MQTT is used and the publish of the scheduler state failed
+bool WPalaControl::schedulerPublishTick(bool stoveAnswered)
+{
+  // stove chrono switched on (stove panel, or on at boot or after a restore) while the WPalaControl chrono runs the stove
+  if (stoveAnswered && _chronoSource == ChronoSource::WPalaControl)
+  {
+    bool on;
+    if (readStoveChronoOn(on) == Palazzetti::CommandResult::OK && on)
+      stoveChronoTakesOver();
+  }
+
+  return mqttPublishWpc();
+}
+
 //==========================================
 // Clock
 //==========================================
