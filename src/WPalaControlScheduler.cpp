@@ -18,8 +18,8 @@
 // Timer (timerRun): switches the stove on or off once, after a delay counted by the module (set with WPC TMWR from the
 // Overview, Home Assistant or the API).
 //
-// Changes are sent to the web pages and published (mqttPublishWpcl) once, at the end of the loop (_chronoPublishNeeded, see
-// appRun).
+// The state is read with WPC ALLS (schedulerFillJSON); its changes are pushed to the web pages (WPC ALLS) and published
+// (mqttPublishWpcl) once, at the end of the loop (_chronoPublishNeeded, see appRun).
 
 //==========================================
 // Clock
@@ -82,18 +82,15 @@ int16_t WPalaControl::clockMinuteOfWeek()
 }
 
 //------------------------------------------
-// A change of clock source is sent to the web pages and published: Home Assistant "Time source", and the chrono and Timer
-// texts, which depend on the time being known ("Paused: no time", "On at 12:30")
+// A change of clock source is sent to the web pages and published (WPC ALLS, WPCL): Home Assistant "Time source", and the
+// chrono and Timer texts, which depend on the time being known ("Paused: no time", "On at 12:30")
 void WPalaControl::clockRun()
 {
   ClockSource source = clockSource();
   if (source == _lastClockSource)
     return;
   _lastClockSource = source;
-
   _chronoPublishNeeded = true;
-  if (_ha.protocol == HaProtocol::Mqtt && _mqttMan.connected())
-    mqttPublishAllStatus(_mqttMan);
 }
 
 //==========================================
@@ -384,7 +381,7 @@ unsigned long WPalaControl::timerLeftMillis()
 }
 
 //------------------------------------------
-// The Timer, as key of parent, for the status ("tmr") and the WPC TMRD / TMWR answers ("TIMER"): {"ACTION": 0 off | 1 on,
+// The Timer, as key of parent, for WPC ALLS, TMRD and TMWR ("TIMER"): {"ACTION": 0 off | 1 on,
 // "LEFT": seconds, "END": minute of the week it ends, -1 time unknown}, null when no Timer runs
 void WPalaControl::timerFillJSON(JsonVariant parent, const __FlashStringHelper *key)
 {
@@ -414,9 +411,50 @@ int16_t WPalaControl::timerEndMinuteOfWeek()
 // Publish
 //==========================================
 
+// names of ClockSource and ChronoState, strings separated by \0 in flash (a PROGMEM array: PSTR strings can be merged at
+// their \0 by the linker): codes for WPC ALLS, texts for Home Assistant
+static const char CLOCK_SOURCE_CODES[] PROGMEM = "none\0ntp\0wpalacontrol\0stove";
+static const char CLOCK_SOURCE_TEXTS[] PROGMEM = "Unknown\0Network time\0WPalaControl clock\0Stove clock";
+static const char CHRONO_STATE_CODES[] PROGMEM = "off\0paused\0gap\0slot";
+
+// n-th string of such a list (names of an enum without their pointer table in RAM)
+static const __FlashStringHelper *flashListItem(PGM_P list, uint8_t n)
+{
+  while (n--)
+    list += strlen_P(list) + 1;
+  return FPSTR(list);
+}
+
+//------------------------------------------
+// Scheduler state, answer of WPC ALLS, also pushed to the web pages when it changes (see appRun):
+//   CLOCKSRC: where the time comes from: "ntp", "wpalacontrol" (module clock, NTP lost), "stove" (NTP never reached), "none"
+//   CLOCKMOW: current minute of the week of that clock (Monday 00:00 = 0), -1 unknown
+//   CHRSRC:   chrono running the stove: 0 the stove chrono (its on / off: CHRSTATUS of GET ALLS), 1 the WPalaControl chrono
+//   CHRON:    WPalaControl chrono on (1) or off (0)
+//   CHRST:    WPalaControl chrono state: "off" (off or not in use), "paused", "gap" (between slots), "slot"
+//   CHRPROG:  program of the slot in progress, null outside a slot
+//   TIMER:    the Timer (see timerFillJSON)
+// Local values only, nothing read from the stove
+void WPalaControl::schedulerFillJSON(JsonVariant json)
+{
+  json[F("CLOCKSRC")] = flashListItem(CLOCK_SOURCE_CODES, (uint8_t)clockSource());
+  json[F("CLOCKMOW")] = clockMinuteOfWeek();
+  json[F("CHRSRC")] = (uint8_t)_chronoSource;
+  json[F("CHRON")] = _chrono.enabled ? 1 : 0;
+  ChronoState state = chronoState();
+  json[F("CHRST")] = flashListItem(CHRONO_STATE_CODES, (uint8_t)state);
+  const WPalaControlChrono::Program *prog = state == ChronoState::Slot ? _chrono.programOfSlot(_chronoSlotStart) : nullptr;
+  if (prog)
+    json[F("CHRPROG")] = prog->name;
+  else
+    json[F("CHRPROG")] = nullptr;
+  timerFillJSON(json, F("TIMER"));
+}
+
 //------------------------------------------
 // Publish the chrono and Timer state (category WPCL: values of WPalaControl, not a Palazzetti category, all in each message;
-// Home Assistant "Current program", "Chrono", "Timer" and "Set timer"):
+// Home Assistant "Time source", "Current program", "Chrono", "Timer" and "Set timer"):
+//   CLOCK_SOURCE:   where the time comes from: "Network time", "WPalaControl clock", "Stove clock", "Unknown"
 //   CHRONO_PROGRAM: program of the slot in progress, "Between slots", "Paused" ("Paused: no time" while the time is unknown),
 //                   "Chrono off", or "Stove chrono" when the stove chrono is used
 //   CHRONO_ENABLED: the chrono in use (stove or WPalaControl) on (1) or off (0), Home Assistant "Chrono" switch; the
@@ -437,6 +475,8 @@ bool WPalaControl::mqttPublishWpcl()
   JsonDocument json;
   JsonObject data = json["DATA"].to<JsonObject>();
   const WPalaControlChrono::Program *prog;
+
+  data[F("CLOCK_SOURCE")] = flashListItem(CLOCK_SOURCE_TEXTS, (uint8_t)clockSource());
 
   bool stoveChronoOn;
   if (_chronoSource == ChronoSource::WPalaControl)

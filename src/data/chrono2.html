@@ -680,7 +680,7 @@
         }, () => { toast('Module time not available', true); this.disabled = false; });
     });
 
-    // Where the WPalaControl time comes from ("clocksrc" of the status): network time, its own clock once NTP is lost,
+    // Where the WPalaControl time comes from (CLOCKSRC of WPC ALLS): network time, its own clock once NTP is lost,
     // the stove clock after a restart without NTP, or nothing
     const dur = s => s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min' : s < 172800 ? Math.floor(s / 3600) + ' h' + (s % 3600 >= 60 ? ' ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') : '') : Math.floor(s / 86400) + ' days';
     function showClockSource(src, ntpage) {
@@ -700,8 +700,12 @@
         note.hidden = !C?.[3];
         if (C?.[3]) { note.className = 'clknote ' + C[3][0]; $('.t', note).innerHTML = C[3][1]; }
     }
-    // (time since the last NTP synchronization: base status)
-    const loadClockSource = () => getJSON('/gs' + id, status => (wClock(status?.clockmow), getJSON('/gs0', base => showClockSource(status?.clocksrc, base?.ntpage), () => showClockSource(status?.clocksrc))));
+    // (WPC ALLS, read every 30 s without the failure toast of stoveCmd; time since the last NTP synchronization: base status)
+    const loadClockSource = () => getJSON('/cgi-bin/sendmsg.lua?cmd=WPC+ALLS', r => {
+        const s = r?.SUCCESS ? r.DATA : {};
+        wClock(s.CLOCKMOW ?? -1);
+        getJSON('/gs0', base => showClockSource(s.CLOCKSRC, base?.ntpage), () => showClockSource(s.CLOCKSRC));
+    });
     $('#ntpLink', root).addEventListener('click', () => openSettings('#ntps'));
 
     // -- WPalaControl chrono: weekly schedule run by the module (config "chr", saved with WPC CJWR) --------------------
@@ -718,7 +722,7 @@
     let wEdit = null;     // as shown on the page
     let wSel = null;      // { d, i } of the slot being edited
     let onAfter = null;   // stove chrono on / off once the stove chrono is chosen again (Save & apply)
-    let wStatus = null;   // WPalaControl time of the last status: { mow (clockmow), at (when it was read) }
+    let wStatus = null;   // WPalaControl time last read: { mow (CLOCKMOW of WPC ALLS), at (when it was read) }
     let wFine = false;    // "0.2° setpoint step" option of the Stove settings
     const hm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
     const hmEnd = m => m === 1440 ? '24:00' : hm(m);
@@ -799,7 +803,7 @@
         wDraw();
     }
 
-    // WPalaControl time: day (0 Monday) and minute, from the last status (clockmow, moves on with the time)
+    // WPalaControl time: day (0 Monday) and minute, from the last WPC ALLS (CLOCKMOW, moves on with the time)
     function wNow() {
         const mow = wStatus?.mow;
         if (mow === undefined || mow < 0) return null;

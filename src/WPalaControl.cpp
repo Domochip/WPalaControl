@@ -6,19 +6,15 @@
 #define PALA_SERIAL Serial2
 #endif
 
-// broadcast application status to web clients
-void WPalaControl::broadcastStatus()
-{
-  JsonDocument status;
-  fillStatusJSON(status);
-  _sse.broadcast(status);
-}
-
 // broadcast application status (including MQTT connection status and last publish result) to web clients
 void WPalaControl::broadcastMqttStatus()
 {
-  if (_ha.protocol == HaProtocol::Mqtt)
-    broadcastStatus();
+  if (_ha.protocol != HaProtocol::Mqtt)
+    return;
+
+  JsonDocument status;
+  fillStatusJSON(status);
+  _sse.broadcast(status);
 }
 
 void WPalaControl::mqttConnectedCallback(bool firstConnection)
@@ -166,21 +162,45 @@ bool WPalaControl::mqttPublishData(const __FlashStringHelper *palaCategory, cons
   return res;
 }
 
+// State topic of a value by MQTT type (category: WPCL, STAT...):
+//   Generic:            ~/FIELD
+//   GenericJson:        ~/CATEGORY
+//   GenericCategorized: ~/CATEGORY/FIELD
+String WPalaControl::hassStateTopic(const String &category, const String &field)
+{
+  switch (_ha.mqtt.type)
+  {
+  case HaMqttType::Generic:
+    return String(F("~/")) + field;
+  case HaMqttType::GenericJson:
+    return String(F("~/")) + category;
+  case HaMqttType::GenericCategorized:
+    return String(F("~/")) + category + F("/") + field;
+  }
+  return String();
+}
+
+// value_template of a value, only needed with GenericJson (the whole category in one message)
+void WPalaControl::hassSetValueTemplate(JsonDocument &json, const String &field)
+{
+  if (_ha.mqtt.type == HaMqttType::GenericJson)
+    json[F("value_template")] = String(F("{{ value_json.")) + field + F(" }}");
+}
+
 // Home Assistant entities of the WPalaControl device
 void WPalaControl::mqttAddHassEntities(HassDevice &hassDevice)
 {
-  // Time source sensor: where the WPalaControl time comes from (clocksrc of the status, see clockSource)
+  // Time source sensor: where the WPalaControl time comes from (CLOCK_SOURCE of WPCL, see mqttPublishWpcl)
   JsonDocument json;
   deserializeJson(json, F("{"
                           "\"default_entity_id\":\"sensor." CUSTOM_APP_MODEL "_time_source\","
                           "\"entity_category\":\"diagnostic\","
                           "\"icon\":\"mdi:clock-check-outline\","
                           "\"name\":\"Time source\","
-                          "\"object_id\":\"" CUSTOM_APP_MODEL "_time_source\","
-                          "\"state_topic\":\"~/App\","
-                          "\"value_template\":\"{{ {'ntp':'Network time','wpalacontrol':'WPalaControl clock','stove':'Stove clock','none':'Unknown'}"
-                          ".get(value_json.clocksrc, value_json.clocksrc) }}\""
+                          "\"object_id\":\"" CUSTOM_APP_MODEL "_time_source\""
                           "}"));
+  json[F("state_topic")] = hassStateTopic(F("WPCL"), F("CLOCK_SOURCE"));
+  hassSetValueTemplate(json, F("CLOCK_SOURCE"));
   hassDevice.addEntity(json, F("sensor"), F("TimeSource"));
 }
 
@@ -245,10 +265,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
 
   // Helper: sets value_template only when relevant (GenericJson type).
   auto setValueTemplate = [&](const String &field)
-  {
-    if (_ha.mqtt.type == HaMqttType::GenericJson)
-      json[F("value_template")] = String(F("{{ value_json.")) + field + F(" }}");
-  };
+  { hassSetValueTemplate(json, field); };
 
   // Helper: sets a template key, substituting {v} with "value" (Generic) or "value_json.FIELD" (GenericJson).
   auto setTemplateField = [&](const __FlashStringHelper *key,
@@ -263,23 +280,9 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
     json[key] = s;
   };
 
-  // Helper lambda to get state topic based on MQTT type
-  //   Generic:            ~/FIELD
-  //   GenericJson:        ~/CATEGORY
-  //   GenericCategorized: ~/CATEGORY/FIELD
+  // Helper: state topic based on MQTT type (see hassStateTopic)
   auto getStateTopic = [&](const String &category, const String &field) -> String
-  {
-    switch (_ha.mqtt.type)
-    {
-    case HaMqttType::Generic:
-      return String(F("~/")) + field;
-    case HaMqttType::GenericJson:
-      return String(F("~/")) + category;
-    case HaMqttType::GenericCategorized:
-      return String(F("~/")) + category + F("/") + field;
-    }
-    return String();
-  };
+  { return hassStateTopic(category, field); };
 
   // calculate flags (https://github.com/palazzetti/palazzetti-sdk-asset-parser-python/blob/main/palazzetti_sdk_asset_parser/data/asset_parser.json)
   bool hasSetPoint = (allStatusData.SETP != 0);
@@ -1176,6 +1179,8 @@ static bool requireParams(JsonObject &info, uint8_t cmdParamNumber, const uint16
 
 // Commands of WPalaControl itself, nothing sent to the stove: WPC, not a Palazzetti verb, so they can't be taken for
 // native commands nor collide with a future one
+//   WPC ALLS                   scheduler state: clock, chrono in use, WPalaControl chrono state and program, Timer
+//                              (see schedulerFillJSON); also pushed to the web pages when it changes
 //   WPC TMRD                   Timer read
 //   WPC TMWR <0|1> <minutes>   Timer set: the stove switched off (0) or on (1) after 1..1440 minutes; WPC TMWR 0 0 cancels it
 //   WPC CHWR <0|1>             chrono in use switched off (0) or on (1): here the WPalaControl one (the stove one: sent as
@@ -1209,6 +1214,12 @@ Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonO
     }
 
     timerFillJSON(data, F("TIMER"));
+    cmdSuccess = Palazzetti::CommandResult::OK;
+  }
+  else if (cmd == F("WPC ALLS"))
+  {
+    cmdProcessed = true;
+    schedulerFillJSON(data);
     cmdSuccess = Palazzetti::CommandResult::OK;
   }
   else if (cmd == F("WPC CJRD"))
@@ -2353,20 +2364,6 @@ void WPalaControl::publishTick()
 }
 
 //------------------------------------------
-// names of ClockSource and ChronoState for the status, strings separated by \0 in flash (a PROGMEM array: PSTR strings can
-// be merged at their \0 by the linker)
-static const char CLOCK_SOURCE_NAMES[] PROGMEM = "none\0ntp\0wpalacontrol\0stove";
-static const char CHRONO_STATE_NAMES[] PROGMEM = "off\0paused\0gap\0slot";
-
-// n-th string of such a list (names of an enum without their pointer table in RAM)
-static const __FlashStringHelper *flashListItem(PGM_P list, uint8_t n)
-{
-  while (n--)
-    list += strlen_P(list) + 1;
-  return FPSTR(list);
-}
-
-//------------------------------------------
 // Compare the stove clock with the local time (NTP must be synchronized, stove communication initialized)
 // and set it through SET TIME only when it drifts more than 60 seconds (or can't be read as a date),
 // so the new stove time is also published (SSE and MQTT)
@@ -2567,16 +2564,6 @@ void WPalaControl::fillStatusJSON(JsonVariant json)
     // MQTT connection count and last disconnection reason (for debug and statistic)
     _mqttMan.fillStatusJSON(json);
   }
-
-  json[F("clocksrc")] = flashListItem(CLOCK_SOURCE_NAMES, (uint8_t)clockSource());
-  // current minute of the week of that clock (Monday 00:00 = 0), -1 unknown: "today" and the time line of the WPalaControl chrono
-  json[F("clockmow")] = clockMinuteOfWeek();
-
-  // WPalaControl chrono state (see ChronoState)
-  json[F("chrst")] = flashListItem(CHRONO_STATE_NAMES, (uint8_t)chronoState());
-
-  // Timer, same form as the answer of WPC TMRD (see timerFillJSON)
-  timerFillJSON(json, F("tmr"));
 }
 
 //------------------------------------------
@@ -2853,11 +2840,13 @@ void WPalaControl::appRun()
     chronoRun();
   }
 
-  // chrono, Timer or clock source changed during this loop: sent to the web pages and published once
+  // chrono, Timer or clock source changed during this loop: WPC ALLS pushed to the web pages and WPCL published, once
   if (_chronoPublishNeeded)
   {
     _chronoPublishNeeded = false;
-    broadcastStatus();
+    JsonDocument json;
+    executePalaCmd(F("WPC ALLS"), json);
+    _sse.broadcast(json);
     mqttPublishWpcl();
   }
 

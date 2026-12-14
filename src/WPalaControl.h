@@ -103,7 +103,7 @@ private:
   unsigned long _chronoLastRunMillis = 0;  // last evaluation (every 10 seconds)
   bool _chronoChanged = false;              // chrono settings or chrono in use changed: engine run and state published at the next loop
   unsigned long _chronoLastApplyMillis = 0; // last time the slot settings were applied (reapplyHourly)
-  // state shown by the web pages (status "chrst")
+  // state shown by the web pages (CHRST of WPC ALLS)
   enum class ChronoState : uint8_t
   {
     Off,    // the WPalaControl chrono doesn't run the stove, or is off
@@ -141,6 +141,8 @@ private:
   unsigned long timerLeftMillis();
   int16_t timerEndMinuteOfWeek();
   void timerFillJSON(JsonVariant parent, const __FlashStringHelper *key);
+  // scheduler state of WPC ALLS: clock, chronos, Timer
+  void schedulerFillJSON(JsonVariant json);
 
   // chrono, Timer or clock source changed: sent to the web pages and published at the end of the loop (once for several changes;
   // Home Assistant "Current program", "Chrono", "Timer" and "Set timer")
@@ -159,7 +161,6 @@ private:
   unsigned long _lastStoveTimeSyncMillis = 0;
   unsigned long _stoveTimeSyncInterval = 0; // 0: as soon as NTP is synchronized, then 1 hour (1 minute after a failure)
 
-  void broadcastStatus();
   void broadcastMqttStatus();
   void mqttConnectedCallback(bool firstConnection);
   void mqttDisconnectedCallback();
@@ -167,6 +168,8 @@ private:
   void mqttPublishStoveConnected(Palazzetti::CommandResult cmdResult);
   bool mqttPublishData(const __FlashStringHelper *palaCategory, const JsonDocument &jsonDoc);
   bool mqttPublishHassDiscovery();
+  String hassStateTopic(const String &category, const String &field);
+  void hassSetValueTemplate(JsonDocument &json, const String &field);
   void mqttAddHassEntities(HassDevice &hassDevice) override;
   void mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazzetti::StaticData &staticData, const Palazzetti::AllStatusData &allStatusData);
 

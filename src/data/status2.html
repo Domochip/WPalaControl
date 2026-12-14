@@ -808,11 +808,11 @@
         return next ? `${next.when === 'at' ? '' : next.when + ' '}at ${hhmm(next.x.start)}` : null;
     }
 
-    // -- WPalaControl chrono: when it runs the stove (configuration chrsrc 1), the pill shows its state (chrst of the module
-    // status) and its slots (configuration chr), at the WPalaControl time (clockmow of the status) --------------------------
+    // -- WPalaControl chrono: when it runs the stove (configuration chrsrc 1), the pill shows its state (CHRST of WPC ALLS)
+    // and its slots (configuration chr), at the WPalaControl time (CLOCKMOW of WPC ALLS) ------------------------------------
 
     let wpc = null;       // { progs: { program id: { name, setp (°C) } }, week: [[{ start, end, p }] x7] (minutes), rea (applied again every hour) }, null: the stove chrono runs the stove
-    let wpcStatus = null; // { st (chrst), src (clocksrc), mow (clockmow), at (when it was received) }
+    let wpcStatus = null; // { st (CHRST), src (CLOCKSRC), mow (CLOCKMOW), at (when it was received) }
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
     // WPalaControl chrono from the configuration (same compact form as the Chrono tab: "start-end:program" slots per day)
@@ -833,10 +833,10 @@
         return { day: Math.floor(m / 1440), min: m % 1440 };
     }
 
-    // status received (load or live update): the WPalaControl chrono state and time
-    function wpcFromStatus(status) {
-        if (!('chrst' in status)) return;
-        wpcStatus = { st: status.chrst, src: status.clocksrc, mow: status.clockmow, at: Date.now() };
+    // WPC ALLS received (load or live update): the WPalaControl chrono state and time
+    function wpcFromData(data) {
+        if (!('CHRST' in data)) return;
+        wpcStatus = { st: data.CHRST, src: data.CLOCKSRC, mow: data.CLOCKMOW, at: Date.now() };
         if (wpc) showChrono(values.CHRSTATUS);
     }
 
@@ -902,7 +902,7 @@
     }
 
     // -- Timer: switches the stove on or off once (the opposite of its state unless chosen), after 15 min .. 24 h (run by WPalaControl, set with WPC
-    // TMWR, counted from when it was set; status "tmr": { ACTION: 0 | 1, LEFT (s), END }, null when none, as WPC TMRD) -
+    // TMWR, counted from when it was set; TIMER of WPC ALLS: { ACTION: 0 | 1, LEFT (s), END }, null when none) ------------
 
     let tmStatus = null; // { a, left (s), at (when it was received) }
     let draft = 60, tmEditing = false; // delay chosen (minutes), panel showing the choice while a Timer runs
@@ -914,11 +914,12 @@
     // minute of the day of the WPalaControl clock (the browser one while it is unknown)
     const clockMin = () => wpcNow()?.min ?? (d => d.getHours() * 60 + d.getMinutes())(new Date());
 
-    let tmCancelling = false; // cancelled here: no "cancelled" message from the status that follows
-    function timerFromStatus(status) {
-        if (!('tmr' in status)) return;
+    let tmCancelling = false; // cancelled here: no "cancelled" message from the live update that follows
+    // TIMER of WPC ALLS (load or live update) or of the WPC TMWR answer
+    function timerFromData(data) {
+        if (!('TIMER' in data)) return;
         const before = timerEnd();
-        const t = status.tmr;
+        const t = data.TIMER;
         tmStatus = t ? { a: t.ACTION ? 'on' : 'off', left: t.LEFT, end: t.END, at: Date.now() } : null;
         // gone: ended (switches the stove), or cancelled elsewhere (stove switched from WPalaControl or Home Assistant, another page)
         if (before && !tmStatus && !tmCancelling) toast(before.left <= 1 ? `Timer done: switching the stove ${before.a}` : 'Timer cancelled');
@@ -1004,7 +1005,7 @@
     function sendTimer(cmd, done) {
         stoveCmd(cmd, r => {
             if (r.SUCCESS) {
-                timerFromStatus({ tmr: r.DATA?.TIMER ?? null });
+                timerFromData(r.DATA);
                 done();
             }
             tmCancelling = false;
@@ -1149,7 +1150,12 @@
     }
 
     // status values (/gs2 or SSE event, both send the full status) are displayed with data-k / data-show
-    loadStatus(root, id, { afterLoad: status => { colorPills(status); wpcFromStatus(status); timerFromStatus(status); } });
+    loadStatus(root, id, { afterLoad: colorPills });
+
+    // scheduler state (WPalaControl chrono, Timer, clock): WPC ALLS, then its live updates
+    const schedFromData = data => { wpcFromData(data); timerFromData(data); };
+    const loadSched = () => stoveCmd('WPC ALLS', r => r.SUCCESS && schedFromData(r.DATA));
+    loadSched();
 
     // protocol name and fine setpoint option come from the configuration (haproto 0:Disabled, 1:MQTT),
     // the first stove load waits for it (the fine setpoint option is part of the stove description)
@@ -1169,18 +1175,18 @@
         }
     );
 
-    // live updates while the page is shown: status update (no SUCCESS key) or stove values;
+    // live updates while the page is shown: status update (no SUCCESS key), scheduler state (WPC ALLS) or stove values;
     // after a reconnection (tab shown again, resumed), the values missed meanwhile are loaded again
     const stopEvents = connectEvents(id, msg => {
         if (!('SUCCESS' in msg)) {
             fillStatus(root, msg);
             colorPills(msg);
-            wpcFromStatus(msg);
-            timerFromStatus(msg);
         }
+        else if (msg.INFO?.CMD === 'WPC ALLS') schedFromData(msg.DATA);
         else parseLiveData(msg);
     }, $('#liveState', root), () => {
-        loadStatus(root, id, { afterLoad: status => { colorPills(status); wpcFromStatus(status); timerFromStatus(status); } });
+        loadStatus(root, id, { afterLoad: colorPills });
+        loadSched();
         loadStove();
     });
 
