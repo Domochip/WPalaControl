@@ -564,15 +564,16 @@
         //   title, confirmLabel : texts
         //   body                : a DOM node (build untrusted text with textContent), or plain text
         //   danger              : red confirm button
+        //   focusCancel         : Cancel focused instead of the confirm button (Enter cancels: for an action to think twice about)
         // Returns a Promise resolved with true when confirmed, false when cancelled (Cancel, Esc)
-        function confirmDialog({ title, body, confirmLabel = 'Confirm', danger = false }) {
+        function confirmDialog({ title, body, confirmLabel = 'Confirm', danger = false, focusCancel = false }) {
             const dialog = $('#dialog');
             $('#dlgTitle').textContent = title;
             $('#dlgBody').replaceChildren(body instanceof Node ? body : document.createTextNode(body || ''));
             $('#dlgOk').textContent = confirmLabel;
             $('#dlgOk').className = 'btn ' + (danger ? 'danger solid' : 'primary');
             dialog.showModal();
-            $('#dlgOk').focus();
+            $(focusCancel ? '#dlgCancel' : '#dlgOk').focus();
             // answered by the buttons or Esc (handlers replaced on each call, so they never pile up)
             return new Promise(resolve => {
                 const answer = confirmed => evt => {
