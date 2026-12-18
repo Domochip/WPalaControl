@@ -2692,3 +2692,8 @@ WPalaControl::WPalaControl() : Application(CustomApp)
   digitalWrite(5, HIGH);
 #endif
 }
+
+//------------------------------------------
+// Custom Application object, used by Main.cpp only through Application
+static WPalaControl custom;
+Application &customApp = custom;

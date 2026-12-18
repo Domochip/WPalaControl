@@ -10,12 +10,10 @@
 // ----- Should be modified for your application -----
 #define CUSTOM_APP_MANUFACTURER "Domochip"
 #define CUSTOM_APP_MODEL "WPalaControl"
-#define CUSTOM_APP_CLASS WPalaControl
 #define VERSION_NUMBER "4.2.0"
 
-#define CUSTOM_APP_HEADER TOSTRING(CUSTOM_APP_CLASS.h) // calculated header file "{CUSTOM_APP_CLASS}.h"
-#define DEFAULT_AP_SSID CUSTOM_APP_MODEL               // Default Access Point SSID "{CUSTOM_APP_MODEL}"
-#define DEFAULT_AP_PSK "password"                      // Default Access Point Password
+#define DEFAULT_AP_SSID CUSTOM_APP_MODEL // Default Access Point SSID "{CUSTOM_APP_MODEL}"
+#define DEFAULT_AP_PSK "password"        // Default Access Point Password
 
 // Control SSEServer code (To be used by Application if Server-sent events are needed)
 #define SSE_SERVER_ENABLED 1
