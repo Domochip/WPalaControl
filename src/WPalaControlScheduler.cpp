@@ -695,72 +695,79 @@ void WPalaControl::mqttAddSchedulerHassEntities(HassDevice &hassDevice, bool sto
 // The Timer commands answer the Timer: TIMER (see timerFillJSON)
 Palazzetti::CommandResult WPalaControl::executeLocalCmd(const String &cmd, JsonObject &data, JsonObject &info, bool &cmdProcessed, uint8_t cmdParamNumber, const uint16_t *cmdParams)
 {
-  Palazzetti::CommandResult cmdSuccess = Palazzetti::CommandResult::ERROR;
-
-  if (cmd == F("WPC TMRD") || cmd.startsWith(F("WPC TMWR ")))
-  {
-    cmdProcessed = true;
-
-    if (cmd.startsWith(F("WPC TMWR ")))
-    {
-      if (!requireParams(info, cmdParamNumber, cmdParams, 2, 1440) || !paramInRange(info, cmdParams, 0, 1))
-        return cmdSuccess;
-      if (!cmdParams[1] && cmdParams[0])
-      {
-        info["MSG"] = F("Incorrect Parameter Value : 0");
-        return cmdSuccess;
-      }
-      if (cmdParams[1])
-        timerStart(cmdParams[0] ? TimerAction::On : TimerAction::Off, cmdParams[1]);
-      else
-        timerCancel();
-    }
-
-    timerFillJSON(data, F("TIMER"));
-    cmdSuccess = Palazzetti::CommandResult::OK;
-  }
-  else if (cmd == F("WPC ALLS"))
+  if (cmd == F("WPC ALLS"))
   {
     cmdProcessed = true;
     schedulerFillJSON(data);
-    cmdSuccess = Palazzetti::CommandResult::OK;
+    return Palazzetti::CommandResult::OK;
   }
-  else if (cmd == F("WPC CJRD"))
+
+  if (cmd == F("WPC TMRD"))
+  {
+    cmdProcessed = true;
+    timerFillJSON(data, F("TIMER"));
+    return Palazzetti::CommandResult::OK;
+  }
+
+  if (cmd.startsWith(F("WPC TMWR ")))
+  {
+    cmdProcessed = true;
+    if (!requireParams(info, cmdParamNumber, cmdParams, 2, 1440) || !paramInRange(info, cmdParams, 0, 1))
+      return Palazzetti::CommandResult::ERROR;
+    // 0 minutes only to cancel (WPC TMWR 0 0)
+    if (!cmdParams[1] && cmdParams[0])
+    {
+      info["MSG"] = F("Incorrect Parameter Value : 0");
+      return Palazzetti::CommandResult::ERROR;
+    }
+    if (cmdParams[1])
+      timerStart(cmdParams[0] ? TimerAction::On : TimerAction::Off, cmdParams[1]);
+    else
+      timerCancel();
+    timerFillJSON(data, F("TIMER"));
+    return Palazzetti::CommandResult::OK;
+  }
+
+  if (cmd == F("WPC CJRD"))
   {
     cmdProcessed = true;
     data[F("chrsrc")] = (uint8_t)_chronoSource;
     _chrono.fillJSON(data[F("chr")].to<JsonObject>());
-    cmdSuccess = Palazzetti::CommandResult::OK;
+    return Palazzetti::CommandResult::OK;
   }
-  else if (cmd.startsWith(F("WPC CJWR ")))
+
+  if (cmd.startsWith(F("WPC CJWR ")))
   {
     cmdProcessed = true;
-    if (chronoSave(cmd.substring(9), info))
-      cmdSuccess = Palazzetti::CommandResult::OK;
+    return chronoSave(cmd.substring(9), info) ? Palazzetti::CommandResult::OK : Palazzetti::CommandResult::ERROR;
   }
-  else if (cmd.startsWith(F("WPC CHWR ")) && _chronoSource == ChronoSource::WPalaControl)
+
+  if (cmd.startsWith(F("WPC CHWR ")))
   {
+    // stove chrono in use: not processed here, executePalaCmd sends it to the stove as SET CSST
+    if (_chronoSource != ChronoSource::WPalaControl)
+      return Palazzetti::CommandResult::ERROR;
+
     // WPalaControl chrono switched off (0) or on (1), saved
     cmdProcessed = true;
+    if (!requireParams(info, cmdParamNumber, cmdParams, 1, 1))
+      return Palazzetti::CommandResult::ERROR;
 
-    if (requireParams(info, cmdParamNumber, cmdParams, 1, 1))
+    bool enabled = cmdParams[0];
+    if (_chrono.enabled == enabled)
+      return Palazzetti::CommandResult::OK;
+    _chrono.enabled = enabled;
+    if (!saveConfig())
     {
-      bool enabled = cmdParams[0];
-      if (_chrono.enabled != enabled)
-      {
-        _chrono.enabled = enabled;
-        if (!saveConfig())
-        {
-          _chrono.enabled = !enabled;
-          info["MSG"] = F("Chrono hasn't been saved");
-          return cmdSuccess;
-        }
-        // the engine runs at the next loop and publishes the change of state (see chronoRun)
-        _chronoChanged = true;
-      }
-      cmdSuccess = Palazzetti::CommandResult::OK;
+      _chrono.enabled = !enabled;
+      info["MSG"] = F("Chrono hasn't been saved");
+      return Palazzetti::CommandResult::ERROR;
     }
+
+    // the engine runs at the next loop and publishes the change of state (see chronoRun)
+    _chronoChanged = true;
+    return Palazzetti::CommandResult::OK;
   }
 
-  return cmdSuccess;
+  return Palazzetti::CommandResult::ERROR; // not a WPalaControl command
 }
