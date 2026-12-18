@@ -17,9 +17,6 @@ using WebServer = ESP8266WebServer;
 #include "WifiMan.h"
 #include "MultiReset.h"
 
-// include Custom Application header file
-#include CUSTOM_APP_HEADER
-
 // WebServer
 WebServer server(80);
 
@@ -29,8 +26,8 @@ Core core;
 // WifiMan App
 WifiMan wifiMan;
 
-// Custom App
-CUSTOM_APP_CLASS custom;
+// Custom App, defined in the application's .cpp: Main.cpp only sees it as an Application
+extern Application &customApp;
 
 //-----------------------------------------------------------------------
 // Setup function
@@ -73,14 +70,14 @@ void setup()
   wifiMan.init();
 
   // Init Custom Application
-  custom.init();
+  customApp.init();
 
   LOG_SERIAL_PRINT(F("Start WebServer : "));
 
   core.initWebAuth(server);
   core.initWebServer(server);
   wifiMan.initWebServer(server);
-  custom.initWebServer(server);
+  customApp.initWebServer(server);
 
   server.begin();
 
@@ -102,7 +99,7 @@ void loop(void)
   MultiReset::run();
 
   if (!SystemState::pauseCustomApp && !SystemState::shouldReboot)
-    custom.run();
+    customApp.run();
 
   wifiMan.run();
 
