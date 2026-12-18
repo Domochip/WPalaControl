@@ -51,6 +51,10 @@ void WPalaControl::mqttMessageCallback(char *topic, uint8_t *payload, unsigned i
   const size_t baseTopicLen = strlen(baseTopic);
   if (strncmp(topic, baseTopic, baseTopicLen) == 0 && strcmp_P(topic + baseTopicLen, PSTR("/cmd")) == 0)
   {
+    // empty message: nothing to do (the topic emptied at the first connection, Home Assistant "Set timer" set to "Other")
+    if (!length)
+      return;
+
     String cmd;
     JsonDocument json;
 
@@ -158,6 +162,37 @@ bool WPalaControl::mqttPublishData(const __FlashStringHelper *palaCategory, cons
   return res;
 }
 
+// State topic of a value by MQTT type (category: WPC, STAT...):
+//   Generic:            ~/FIELD
+//   GenericJson:        ~/CATEGORY
+//   GenericCategorized: ~/CATEGORY/FIELD
+String WPalaControl::hassStateTopic(const String &category, const String &field)
+{
+  switch (_ha.mqtt.type)
+  {
+  case HaMqttType::Generic:
+    return String(F("~/")) + field;
+  case HaMqttType::GenericJson:
+    return String(F("~/")) + category;
+  case HaMqttType::GenericCategorized:
+    return String(F("~/")) + category + F("/") + field;
+  }
+  return String();
+}
+
+// value_template of a value, only needed with GenericJson (the whole category in one message)
+void WPalaControl::hassSetValueTemplate(JsonDocument &json, const String &field)
+{
+  if (_ha.mqtt.type == HaMqttType::GenericJson)
+    json[F("value_template")] = String(F("{{ value_json.")) + field + F(" }}");
+}
+
+// Home Assistant entities of the WPalaControl device
+void WPalaControl::mqttAddHassEntities(HassDevice &hassDevice)
+{
+  mqttAddSchedulerHassEntities(hassDevice, false);
+}
+
 bool WPalaControl::mqttPublishHassDiscovery()
 {
   // ---------- Main Device (Core, WiFi and MQTT entities) ----------
@@ -219,10 +254,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
 
   // Helper: sets value_template only when relevant (GenericJson type).
   auto setValueTemplate = [&](const String &field)
-  {
-    if (_ha.mqtt.type == HaMqttType::GenericJson)
-      json[F("value_template")] = String(F("{{ value_json.")) + field + F(" }}");
-  };
+  { hassSetValueTemplate(json, field); };
 
   // Helper: sets a template key, substituting {v} with "value" (Generic) or "value_json.FIELD" (GenericJson).
   auto setTemplateField = [&](const __FlashStringHelper *key,
@@ -237,23 +269,9 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
     json[key] = s;
   };
 
-  // Helper lambda to get state topic based on MQTT type
-  //   Generic:            ~/FIELD
-  //   GenericJson:        ~/CATEGORY
-  //   GenericCategorized: ~/CATEGORY/FIELD
+  // Helper: state topic based on MQTT type (see hassStateTopic)
   auto getStateTopic = [&](const String &category, const String &field) -> String
-  {
-    switch (_ha.mqtt.type)
-    {
-    case HaMqttType::Generic:
-      return String(F("~/")) + field;
-    case HaMqttType::GenericJson:
-      return String(F("~/")) + category;
-    case HaMqttType::GenericCategorized:
-      return String(F("~/")) + category + F("/") + field;
-    }
-    return String();
-  };
+  { return hassStateTopic(category, field); };
 
   // calculate flags (https://github.com/palazzetti/palazzetti-sdk-asset-parser-python/blob/main/palazzetti_sdk_asset_parser/data/asset_parser.json)
   bool hasSetPoint = (allStatusData.SETP != 0);
@@ -853,9 +871,15 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
                           "}"));
   // add to the stove device
   hassDevice.addEntity(json, F("button"), F("SET_TIME"));
+
+  //
+  // Chrono and Timer entities
+  //
+
+  mqttAddSchedulerHassEntities(hassDevice, true, hasOnOff);
 }
 
-bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish /* = false*/)
+bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool publish /* = false*/, bool fromUser /* = true */)
 {
   bool cmdProcessed = false;                                               // cmd has been processed
   Palazzetti::CommandResult cmdSuccess = Palazzetti::CommandResult::ERROR; // result of the command: ERROR until a stove call sets it (an invalid command is never sent)
@@ -872,8 +896,8 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
   char paramBuf[40] = {};
 
   // if cmd length means there is parameters
-  // (except for SET LABL, which takes free text)
-  if (cmd.length() > 9 && cmd[8] == ' ' && !cmd.startsWith(F("SET LABL ")))
+  // (except for SET LABL and WPC CJWR, which take free text)
+  if (cmd.length() > 9 && cmd[8] == ' ' && !cmd.startsWith(F("SET LABL ")) && !cmd.startsWith(F("WPC CJWR ")))
   {
     // check parameters length before copying to a temporary buffer
     const char *rawParams = cmd.c_str() + 9;
@@ -967,14 +991,24 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
 
   // Dispatch command ---------------------------------------------------------
 
+  // commands of WPalaControl itself first (nothing sent to the stove), then the stove ones
+  bool stoveCmd = false; // sent to the stove (an invalid command is never sent)
+  if (!cmdProcessed)
+  {
+    cmdSuccess = executeLocalCmd(cmd, data, info, cmdProcessed, cmdParamNumber, cmdParams);
+    stoveCmd = !cmdProcessed;
+  }
   if (!cmdProcessed)
   {
     if (cmd.startsWith(F("CMD ")))
-      cmdSuccess = executePalaCmdCmd(cmd, data, info, palaCategory, cmdProcessed);
+      cmdSuccess = executePalaCmdCmd(cmd, data, info, palaCategory, cmdProcessed, fromUser);
     else if (cmd.startsWith(F("GET ")))
       cmdSuccess = executePalaCmdGet(cmd, data, info, palaCategory, cmdProcessed, cmdParamNumber, cmdParams);
     else if (cmd.startsWith(F("SET ")))
       cmdSuccess = executePalaCmdSet(cmd, data, info, palaCategory, cmdProcessed, cmdParamNumber, cmdParams);
+    // WPC CHWR with the stove chrono in use (the WPalaControl one: see executeLocalCmd): SET CSST, with the same parameter
+    else if (cmd.startsWith(F("WPC CHWR ")))
+      cmdSuccess = executePalaCmdSet(String(F("SET CSST ")), data, info, palaCategory, cmdProcessed, cmdParamNumber, cmdParams);
     else if (cmd.startsWith(F("EXT ")))
       cmdSuccess = executePalaCmdExt(cmd, data, info, palaCategory, cmdProcessed, cmdParamNumber, cmdParams);
   }
@@ -984,8 +1018,9 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
   // if command has been processed
   if (cmdProcessed)
   {
-    // if MQTT protocol is enabled then update connected topic to reflect stove connectivity
-    if (_ha.protocol == HaProtocol::Mqtt)
+    // if MQTT protocol is enabled then update connected topic to reflect stove connectivity (not for the commands of
+    // WPalaControl itself)
+    if (_ha.protocol == HaProtocol::Mqtt && stoveCmd)
       mqttPublishStoveConnected(cmdSuccess);
 
     // if communication with stove was successful
@@ -1040,7 +1075,33 @@ bool WPalaControl::executePalaCmd(const String &cmd, JsonDocument &jsonDoc, bool
   return jsonDoc["SUCCESS"].as<bool>();
 }
 
-Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed)
+// Helper to check that a parameter is not above maxValue, if not set error message in info and return false
+bool WPalaControl::paramInRange(JsonObject &info, const uint16_t *cmdParams, uint8_t index, uint16_t maxValue)
+{
+  if (cmdParams[index] > maxValue)
+  {
+    info["MSG"] = String(F("Incorrect Parameter Value : ")) + cmdParams[index];
+    return false;
+  }
+  return true;
+}
+
+// Helper to check if the number of parameters is correct for the command and that none is above maxValue,
+// if not set error message in info and return false
+bool WPalaControl::requireParams(JsonObject &info, uint8_t cmdParamNumber, const uint16_t *cmdParams, uint8_t expected, uint16_t maxValue)
+{
+  if (cmdParamNumber != expected)
+  {
+    info["MSG"] = String(F("Incorrect Parameter Number : ")) + cmdParamNumber;
+    return false;
+  }
+  for (uint8_t i = 0; i < expected; i++)
+    if (!paramInRange(info, cmdParams, i, maxValue))
+      return false;
+  return true;
+}
+
+Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, JsonObject &data, JsonObject &info, const __FlashStringHelper *&palaCategory, bool &cmdProcessed, bool fromUser)
 {
   Palazzetti::CommandResult cmdSuccess = Palazzetti::CommandResult::ERROR; // until a stove call sets it
 
@@ -1054,6 +1115,9 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
+      // switched off by a user (not by the chrono or the Timer): a Timer switching it off too is cancelled (done)
+      if (fromUser && _timerAction == TimerAction::Off)
+        timerCancel();
       data["STATUS"] = statusData.STATUS;
       data["LSTATUS"] = statusData.LSTATUS;
       data["FSTATUS"] = statusData.FSTATUS;
@@ -1069,6 +1133,9 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdCmd(const String &cmd, Jso
 
     if (cmdSuccess == Palazzetti::CommandResult::OK)
     {
+      // switched on by a user (not by the chrono or the Timer): a Timer switching it on too is cancelled (done)
+      if (fromUser && _timerAction == TimerAction::On)
+        timerCancel();
       data["STATUS"] = statusData.STATUS;
       data["LSTATUS"] = statusData.LSTATUS;
       data["FSTATUS"] = statusData.FSTATUS;
@@ -1499,6 +1566,9 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdGet(const String &cmd, Jso
     {
       data["STOVE_DATETIME"] = dateTimeData.STOVE_DATETIME;
       data["STOVE_WDAY"] = dateTimeData.STOVE_WDAY;
+
+      // kept for the scheduler clock (GET TIME is part of every publish, so it stays up to date)
+      clockStoveRead(dateTimeData.STOVE_DATETIME, dateTimeData.STOVE_WDAY);
     }
   }
   else if (cmd == F("GET TMPS"))
@@ -1560,32 +1630,11 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
     obj[key] = serialized(buf);
   };
 
-  // Helper to check that a parameter is not above maxValue, if not set error message in info and return false
   auto paramInRange = [&](uint8_t index, uint16_t maxValue) -> bool
-  {
-    if (cmdParams[index] > maxValue)
-    {
-      info["MSG"] = String(F("Incorrect Parameter Value : ")) + cmdParams[index];
-      return false;
-    }
-    return true;
-  };
-
-  // Helper to check if the number of parameters is correct for the command and that none is above maxValue,
-  // if not set error message in info and return false
+  { return WPalaControl::paramInRange(info, cmdParams, index, maxValue); };
   // maxValue defaults to 0xFF: most library functions take uint8_t, a bigger value would be silently truncated
   auto requireParams = [&](byte expected, uint16_t maxValue = 0xFF) -> bool
-  {
-    if (cmdParamNumber != expected)
-    {
-      info["MSG"] = String(F("Incorrect Parameter Number : ")) + cmdParamNumber;
-      return false;
-    }
-    for (uint8_t i = 0; i < expected; i++)
-      if (!paramInRange(i, maxValue))
-        return false;
-    return true;
-  };
+  { return WPalaControl::requireParams(info, cmdParamNumber, cmdParams, expected, maxValue); };
 
   if (cmd.startsWith(F("SET CDAY ")))
   {
@@ -1678,6 +1727,12 @@ Palazzetti::CommandResult WPalaControl::executePalaCmdSet(const String &cmd, Jso
       if (cmdSuccess == Palazzetti::CommandResult::OK)
       {
         data["CHRSTATUS"] = CHRSTATUSResult;
+
+        // stove chrono switched on (app, Home Assistant, Chrono page)
+        if (CHRSTATUSResult)
+          stoveChronoTakesOver();
+        // Home Assistant "Chrono" switch and "Current program" sensor
+        _schedulerPublishNeeded = true;
       }
     }
   }
@@ -2117,13 +2172,21 @@ void WPalaControl::publishTick()
   _haSendFailed = false;
 
   // execute commands
+  bool stoveAnswered = true;
   for (const __FlashStringHelper *cmd : cmdList)
   {
     JsonDocument json;
     // execute command with publish flag to true
     if (!executePalaCmd(cmd, json, true))
+    {
+      stoveAnswered = false;
       break;
+    }
   }
+
+  // scheduler state (WPC)
+  if (!schedulerPublishTick(stoveAnswered))
+    _haSendFailed = true;
 
   // session result, for the status
   _haSendResult = _haSendFailed ? 0 : 1;
@@ -2235,6 +2298,9 @@ void WPalaControl::setConfigDefaultValues()
 
   _stoveTimeSync = false;
   _fineSetPoint = false;
+
+  _chronoSource = ChronoSource::Stove;
+  _chrono.setDefaultValues();
 }
 
 //------------------------------------------
@@ -2262,7 +2328,8 @@ bool WPalaControl::parseConfigJSON(JsonVariant json, bool fromWebPage /* = false
   parseField(json[F("hamhassfsp")], _fineSetPoint);
   parseField(json[F("finesp")], _fineSetPoint);
 
-  return true;
+  // WPalaControl chrono
+  return parseChronoJSON(json);
 }
 
 //------------------------------------------
@@ -2297,6 +2364,10 @@ void WPalaControl::fillConfigJSON(JsonVariant json, bool forSaveFile /* = false 
   // Stove
   json[F("tsync")] = _stoveTimeSync;
   json[F("finesp")] = _fineSetPoint;
+
+  // WPalaControl chrono
+  json[F("chrsrc")] = (uint8_t)_chronoSource;
+  _chrono.fillJSON(json[F("chr")].to<JsonObject>());
 
   // web page only: tell if the stove supports 0.2° setpoint (FLUID == 0)
   if (!forSaveFile)
@@ -2333,14 +2404,16 @@ bool WPalaControl::appInit(bool reInit /* = false */)
   // Stop UdpServer
   _udpServer.stop();
 
-  // (re)start MQTT (only stopped if MQTT is not used)
+  // (re)start MQTT (only stopped if MQTT is not used); 1536-byte buffer: a whole chrono fits in one WPC CJWR command (about
+  // 1.1 KB at most, see executeLocalCmd)
   _mqttMan.begin(_ha.protocol == HaProtocol::Mqtt, _ha.hostname, _ha.mqtt.port, _ha.mqtt.username, _ha.mqtt.password, _ha.mqtt.generic.baseTopic,
                  [this](bool firstConnection)
                  { mqttConnectedCallback(firstConnection); },
                  [this](char *topic, uint8_t *payload, unsigned int length)
                  { mqttMessageCallback(topic, payload, length); },
                  [this]()
-                 { mqttDisconnectedCallback(); });
+                 { mqttDisconnectedCallback(); },
+                 1536);
 
   LOG_SERIAL_PRINT(F("Connecting to Stove..."));
 
@@ -2381,6 +2454,9 @@ bool WPalaControl::appInit(bool reInit /* = false */)
 
   // synchronize the stove clock as soon as possible (boot, or the option just enabled)
   _stoveTimeSyncInterval = 0;
+
+  // WPalaControl chrono evaluated and its state published at the next loop (boot, configuration saved or restored)
+  _chronoChanged = true;
 
   // Start UDP Server
   _udpServer.begin(54549);
@@ -2555,7 +2631,7 @@ void WPalaControl::appInitWebServer(WebServer &server)
 }
 
 //------------------------------------------
-// Run for timer
+// code to execute at each loop of the app
 void WPalaControl::appRun()
 {
   if (_mqttMan.enabled())
@@ -2580,6 +2656,9 @@ void WPalaControl::appRun()
     _stoveTimeSyncInterval = stoveTimeSync() ? 3600000UL : 60000UL;
     _lastStoveTimeSyncMillis = millis();
   }
+
+  // clock source, Timer, WPalaControl chrono
+  schedulerRun();
 
   // request a publish every uploadPeriod seconds (60 s when Home Automation is disabled)
   const unsigned long publishPeriod = (_ha.protocol == HaProtocol::Mqtt ? _ha.uploadPeriod : 60) * 1000UL;

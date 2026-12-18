@@ -1,6 +1,7 @@
 <!-- tab: Chrono -->
 <svg data-tab-icon viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
 <style>
+    .clockb { padding-top: 0; }
     .clock { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; }
     .clock .kv { flex: 1; min-width: 240px; }
     .clock dd { font-variant-numeric: tabular-nums; }
@@ -8,6 +9,13 @@
     .clock .auto { font-size: 12.5px; color: var(--muted); }
     .clock .auto b { color: var(--text); font-weight: 600; }
     .clock .auto b.on { color: var(--ok); }
+    /* where the WPalaControl time comes from: a note when it isn't network time */
+    .clknote { margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-size: 13px; display: flex; gap: 12px; align-items: flex-start; }
+    .clknote.warn { background: var(--warn-soft); color: var(--warn); }
+    .clknote.err { background: var(--err-soft); color: var(--err); }
+    .clknote .t { flex: 1; }
+    .clknote .t b { font-weight: 600; }
+    .clknote .t span { display: block; margin-top: 2px; color: var(--text); opacity: .8; }
     /* Programs and Week cards in the same columns, so the program bars and the week timelines line up: name / day (90 px),
        controls (the program times and setpoint, or the three week slots, --ctl wide), then the 24 h bar */
     #copyMon { margin-left: auto; }
@@ -15,7 +23,7 @@
     /* the 24 h tracks of both cards (program bars and week timelines): 20 px, a mark every 6 h, the programs as blocks inset 3 px */
     .pbar .trk, .tl { height: 20px; border-radius: 7px; background: linear-gradient(90deg, transparent calc(25% - .5px), var(--mk) 0 calc(25% + .5px), transparent 0 calc(50% - .5px), var(--mk) 0 calc(50% + .5px), transparent 0 calc(75% - .5px), var(--mk) 0 calc(75% + .5px), transparent 0), var(--surface-2); }
     /* programs: the exact times, the setpoint with - / + (like the Overview target), then a 24 h bar with start / stop
-       handles (dragged by 15 min) */
+       handles (dragged by 5 min) */
     .prow { display: grid; grid-template-columns: 90px var(--pt) var(--ps) minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
     .prow .pbar { order: 3; }
     .prow:first-child { border-top: 0; }
@@ -68,6 +76,152 @@
     /* shown but inactive until the stove answered (empty on the first visit, the previous visit's chrono after) */
     /* card contents greyed out, titles kept (Loading..., read time), like the Overview; the title buttons are contents */
     #chronoMain[inert], #chronoBody[inert] :is(.card-b, .off-note, .card-h .btn) { opacity: .5; transition: opacity .2s; }
+    /* -- which chrono: the stove one, or the WPalaControl one (weekly schedule run by the module) ---------------------- */
+    .wsrc { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .wsrc label { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; cursor: pointer; }
+    .wsrc label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+    .wsrc label:has(input:disabled) { cursor: default; opacity: .6; }
+    .wsrc input { grid-row: span 2; margin-top: 3px; accent-color: var(--accent); }
+    .wsrc b { font-size: 14px; }
+    .wsrc span { font-size: 12.5px; color: var(--muted); }
+    .wpend { margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13px; font-weight: 500; }
+    /* only the sections of the chrono shown (the one in use, or the one chosen before Save & apply) */
+    .src-wpc #chronoError, .src-wpc #chronoMain, .src-wpc #chronoBody, .src-wpc #readAt { display: none !important; }
+    [data-part]:not(.src-wpc) #wpcMain, [data-part]:not(.src-wpc) #wpcBody { display: none !important; }
+    /* off: slots hatched, a note on top */
+    .woff-note { display: none; align-items: center; gap: 12px; padding: 12px 16px; border: 1px dashed var(--line); border-radius: 12px; background: var(--surface); font-size: 14px; }
+    .woff-note .t { flex: 1; color: var(--muted); }
+    .woff-note .t b { color: var(--text); font-weight: 600; }
+    .woff .woff-note { display: flex; }
+    .winactive { display: none; }
+    .woff .winactive { display: inline-flex; }
+    .woff .wslot { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 35%, transparent) 0 5px, color-mix(in srgb, var(--c) 12%, transparent) 5px 10px); box-shadow: inset 0 0 0 1.5px var(--c); color: var(--text); }
+    .woff .wslot.sel { box-shadow: inset 0 0 0 1.5px var(--c), 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
+    .woff .wnow { display: none; }
+    /* programs: name, then temperature, power, room fan (fan 3 and 4 on a second line), slots using it, delete */
+    #wpcBody { --heat: #f26b2a; --heat-2: #ffb347; --fan-ring: color-mix(in srgb, var(--text) 22%, transparent); --fan-shadow: rgba(0, 0, 0, .16); --mk: color-mix(in srgb, var(--faint) 35%, transparent); }
+    :root[data-theme=dark] #wpcBody { --heat: #ff8a4c; --heat-2: #ffc46b; --fan-ring: color-mix(in srgb, var(--text) 40%, transparent); --fan-shadow: rgba(0, 0, 0, .4); }
+    .wprog-h, .wprog { display: grid; grid-template-columns: 12px minmax(110px, 1fr) auto minmax(0, 1.1fr) minmax(0, 1.6fr) 70px 30px; gap: 12px; }
+    .wprog-h { padding: 0 0 4px; font-size: 12px; color: var(--muted); }
+    .wprog-h span:nth-child(3) { width: 118px; }
+    .wprog-h span:nth-child(6) { text-align: right; }
+    .wprog { align-items: center; padding: 8px 10px; margin: 0 -10px; border-radius: 10px; }
+    .wprog + .wprog { border-top: 1px solid var(--line); }
+    .wprog.hl { background: color-mix(in srgb, var(--c) 9%, transparent); border-top-color: transparent; }
+    .wprog.hl + .wprog { border-top-color: transparent; }
+    .wprog .wsw { width: 12px; height: 26px; border-radius: 4px; background: var(--c); }
+    #content .wprog input.wpname { width: 100%; padding: 6px 10px; font-weight: 600; }
+    .wprog .used { font-size: 12px; color: var(--muted); text-align: right; }
+    .wprog .used b { color: var(--text); }
+    .wfans, .wfw { display: contents; }
+    .wfw .fl { display: none; }
+    #wProgs.x .wprog { grid-template-columns: 12px 160px auto minmax(0, 1fr) 70px 30px; row-gap: 8px; }
+    #wProgs.x .wprog .wsw { grid-column: 1; grid-row: 1 / span 2; height: 100%; }
+    #wProgs.x .wprog .wpname { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+    #wProgs.x .wfans { display: grid; grid-column: 3 / -1; grid-row: 2; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+    #wProgs.x .wfw { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
+    #wProgs.x .wfw .fl { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .wprog-h.x { grid-template-columns: 12px 160px auto minmax(0, 1fr) 70px 30px; }
+    .wprog-h.x span:nth-child(5) { display: none; }
+    .wprog-f { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+    .wset { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+    .wset button { width: 30px; height: 32px; border: 0; background: none; font: inherit; font-size: 16px; color: var(--text); cursor: pointer; }
+    .wset button:hover { background: var(--surface-2); }
+    .wset b { min-width: 56px; text-align: center; font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .wset b small { font-size: 11px; color: var(--muted); }
+    .wtrack { display: flex; gap: 3px; padding: 3px; height: 32px; box-sizing: border-box; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+    .wtrack button { flex: 1; min-width: 0; border: 0; padding: 0; border-radius: 7px; background: none; cursor: pointer; font: 600 11.5px var(--mono); color: var(--faint); }
+    .wtrack button:hover { background: var(--surface-2); }
+    .wtrack button.w { flex: 1.6; font-family: inherit; font-weight: 550; font-size: 12px; }
+    .wtrack.wpow button.on:not(.w) { background: color-mix(in srgb, var(--heat) var(--k), var(--heat-2)); color: #fff; }
+    .wtrack button.on:is(.w, :not(.wpow *)) { background: var(--surface-2); color: var(--text); font-weight: 700; box-shadow: inset 0 0 0 1px var(--fan-ring), 0 1px 4px var(--fan-shadow); }
+    .wicon { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+    .wicon:hover:not([disabled]) { color: var(--err); border-color: var(--err); }
+    .wicon[disabled] { opacity: .35; cursor: default; }
+    /* week: day, +, 24 h track; the slot editor opens under the day of the selected slot */
+    #wWeek { --name: 90px; --add: 34px; --gap: 12px; }
+    .wday { display: grid; grid-template-columns: var(--name) var(--add) minmax(0, 1fr); gap: var(--gap); align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+    .wday:first-child { border-top: 0; }
+    .wday > b { font-size: 13.5px; font-weight: 600; }
+    .wday.today > b::after { content: 'today'; display: block; font-size: 11.5px; font-weight: 500; color: var(--faint); }
+    .wadd { width: var(--add); height: 34px; border-radius: 9px; border: 1px dashed var(--line); background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+    .wadd:hover:not([disabled]) { border-color: var(--accent); color: var(--accent); }
+    .wadd[disabled] { opacity: .35; cursor: default; }
+    .wtrk { position: relative; height: 34px; border-radius: 8px; cursor: copy; touch-action: pan-y; user-select: none;
+        background: linear-gradient(90deg, transparent calc(25% - .5px), var(--mk) 0 calc(25% + .5px), transparent 0 calc(50% - .5px), var(--mk) 0 calc(50% + .5px), transparent 0 calc(75% - .5px), var(--mk) 0 calc(75% + .5px), transparent 0), var(--surface-2); }
+    .wtrk .none { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--faint); pointer-events: none; }
+    .wslot { position: absolute; top: 4px; bottom: 4px; border-radius: 6px; background: var(--c); color: #fff; font: 600 11px var(--mono); display: flex; align-items: center; gap: 5px; padding: 0 7px; overflow: hidden; white-space: nowrap; cursor: grab; box-sizing: border-box; }
+    .wslot small { font-weight: 500; opacity: .85; }
+    .wslot.sel { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); z-index: 1; }
+    .whd { position: absolute; top: 1px; width: 14px; height: 32px; margin-left: -7px; border-radius: 6px; background: var(--surface); border: 2px solid var(--c); box-sizing: border-box; cursor: ew-resize; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); z-index: 3; touch-action: none; }
+    .whd::after { content: ''; position: absolute; left: 50%; top: 7px; bottom: 7px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--c); }
+    .wtip { position: absolute; top: -26px; transform: translateX(-50%); padding: 2px 7px; border-radius: 6px; background: var(--text); color: var(--surface); font: 600 11px var(--mono); white-space: nowrap; z-index: 4; pointer-events: none; }
+    .wnow { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--err); z-index: 2; pointer-events: none; }
+    .wnow::before { content: ''; position: absolute; top: 0; left: -4px; border: 5px solid transparent; border-top: 6px solid var(--err); border-bottom: 0; }
+    .wdragging, .wdragging * { cursor: grabbing !important; }
+    .wscale { display: grid; grid-template-columns: var(--name) var(--add) minmax(0, 1fr); gap: var(--gap); }
+    #wCopyWk { margin-left: auto; }
+    .wlegend { font-size: 12px; color: var(--muted); margin-top: 12px; }
+    .winl { margin: 4px 0 12px calc(var(--name) + var(--add) + 2 * var(--gap)); padding: 14px 16px; border-radius: 12px; background: var(--surface-2); position: relative; display: grid; gap: 14px; }
+    .winl::before { content: ''; position: absolute; top: -8px; left: var(--x); margin-left: -8px; border: 8px solid transparent; border-top: 0; border-bottom-color: var(--surface-2); }
+    .winl-h { display: flex; align-items: center; gap: 10px; }
+    .winl-h b { font-size: 14px; }
+    .winl-h .sub { font-size: 12.5px; color: var(--muted); }
+    .winl-h .icon-btn { margin-left: auto; }
+    .wctls { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; }
+    .wctl { display: grid; gap: 5px; }
+    .wctl .h { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); }
+    .wctl .h a { color: var(--accent); cursor: pointer; }
+    .wtimes { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+    .wtimes span { color: var(--faint); padding: 0 2px; }
+    #content .wtimes input[type=time] { width: 62px !important; padding: 7px 4px 7px 8px !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; min-height: 0 !important; font-family: inherit; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    #content .wtimes input::-webkit-calendar-picker-indicator { display: none; }
+    .wpchips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .wpchips button { display: inline-flex; align-items: center; gap: 8px; padding: 6px 11px 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: inherit; font-size: 13px; color: var(--text); cursor: pointer; text-align: left; }
+    .wpchips button i { width: 10px; height: 22px; border-radius: 3px; background: var(--c); flex: none; }
+    .wpchips button span { display: grid; line-height: 1.2; }
+    .wpchips button small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .wpchips button.on { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); background: color-mix(in srgb, var(--c) 10%, var(--surface)); font-weight: 600; }
+    .wpchips button.new { border-style: dashed; color: var(--muted); padding-left: 11px; }
+    .winl-f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .winl-f .lbl { font-size: 12.5px; color: var(--muted); margin-right: 2px; }
+    .wdchips { display: flex; gap: 4px; }
+    .wdchips button { width: 34px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-size: 11.5px; font-weight: 600; color: var(--muted); cursor: pointer; }
+    .wdchips button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .wdchips button[disabled] { opacity: .35; cursor: default; }
+    .winl-f .btn.danger { margin-left: auto; }
+    /* behaviour */
+    .wopt { display: grid; gap: 6px; }
+    .wopt + .wopt { margin-top: 16px; }
+    .wopt > b { font-size: 13.5px; }
+    .wradios { display: flex; flex-wrap: wrap; gap: 8px; }
+    .wradios label { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 9px; font-size: 13px; cursor: pointer; }
+    .wradios label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+    .wradios input { accent-color: var(--accent); margin: 0; }
+    .wopt .d { font-size: 12.5px; color: var(--muted); }
+    #wpcMain[inert], #wpcBody[inert] { opacity: .5; }
+    @media (max-width: 1000px) {
+        .wprog-h { display: none; }
+        .wprog, #wProgs.x .wprog { grid-template-columns: 12px minmax(0, 1fr) auto 30px; }
+        .wprog .wsw, #wProgs.x .wprog .wsw { grid-row: 1 / span 5; height: 100%; }
+        #wProgs.x .wprog .wpname { grid-row: auto; }
+        .wprog .wtrack { grid-column: 2 / -1; }
+        .wprog .used { grid-column: 2 / 4; text-align: left; }
+        #wProgs.x .wfans { grid-row: auto; grid-column: 2 / -1; grid-template-columns: 1fr; gap: 8px; }
+        #wProgs.x .wfw { grid-template-columns: 62px minmax(0, 1fr); }
+    }
+    @media (max-width: 760px) {
+        .wsrc { grid-template-columns: 1fr; }
+        #wWeek { --name: 0px; --gap: 10px; }
+        .wday { grid-template-columns: var(--add) minmax(0, 1fr); }
+        .wday > b { grid-column: 1 / -1; }
+        .wday.today > b::after { display: inline; margin-left: 6px; }
+        .wscale { grid-template-columns: var(--add) minmax(0, 1fr); } .wscale > span:first-child { display: none; }
+        .winl { margin-left: 0; } .winl::before { display: none; }
+        .wctls { grid-template-columns: 1fr; }
+        .woff-note { flex-wrap: wrap; }
+    }
+
     @media (max-width: 760px) {
         /* programs: name, times and setpoint on a line, the bar under them */
         .prow { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 12px; }
@@ -88,13 +242,28 @@
 
 <div class="card">
     <div class="card-h"><h2>Chrono<span id="l" class="ld">Loading...</span></h2><span class="sub" id="readAt"></span></div>
+    <!-- which chrono: changed with Save & apply -->
+    <div class="card-b" style="padding-bottom:0">
+        <div class="wsrc" role="radiogroup" aria-label="Chrono">
+            <label><input type="radio" name="chrsrc" value="stove" disabled><b>Stove chrono</b><span>Runs on the stove: 6 programs, 3 per day, temperature only. Works without WPalaControl.</span></label>
+            <label><input type="radio" name="chrsrc" value="wpc" disabled><b>WPalaControl chrono</b><span>Runs on WPalaControl: up to 8 programs (temperature, power, fans), up to 8 slots per day.</span></label>
+        </div>
+        <div class="wpend" id="srcPend" hidden></div>
+    </div>
+    <!-- WPalaControl chrono: on / off -->
+    <div class="card-b" id="wpcMain" inert>
+        <label class="switch"><span class="txt"><b>Chrono enabled</b><span>WPalaControl switches the stove and applies each slot's settings</span></span><input type="checkbox" id="wpcOn"></label>
+    </div>
     <div class="card-b" id="chronoMain" inert>
         <label class="switch"><span class="txt"><b>Chrono enabled</b><span>The stove follows the weekly schedule below</span></span><input type="checkbox" id="chronoOn" disabled></label>
-        <!-- the schedule runs on the stove clock -->
+    </div>
+    <!-- the chrono runs on the stove clock (stove chrono) or on the WPalaControl time (WPalaControl chrono) -->
+    <div class="card-b clockb">
         <div class="clock">
             <dl class="kv">
                 <div><dt>Stove clock</dt><dd id="stoveTime">-</dd></div>
-                <div><dt>Module time</dt><dd id="moduleTime">-</dd></div>
+                <div><dt>WPalaControl time</dt><dd id="moduleTime">-</dd></div>
+                <div><dt>Time source</dt><dd><span id="clkSrc">-</span> <span class="pill" id="clkPill" hidden></span></dd></div>
                 <div><dt>Difference</dt><dd><span class="pill" id="drift">-</span></dd></div>
             </dl>
             <div class="sync">
@@ -103,6 +272,7 @@
                 <span class="auto" title="Hourly stove clock sync from network time">Auto sync <b id="autoSync">-</b> · <a href="#" id="autoSyncLink">Settings</a></span>
             </div>
         </div>
+        <div class="clknote" id="clkNote" hidden><div class="t"></div><button type="button" class="btn sm" id="ntpLink">Network settings</button></div>
     </div>
 </div>
 
@@ -129,6 +299,42 @@
         </div>
     </div>
 </div>
+
+<div id="wpcBody" class="stack" inert>
+    <div class="woff-note">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>
+        <div class="t"><b>Chrono is off:</b> WPalaControl doesn't switch the stove or change its settings. You can still edit and save the programs and slots, they are used as soon as the chrono is turned on.</div>
+        <button type="button" class="btn sm" id="wTurnOn">Turn chrono on</button>
+    </div>
+    <div class="card">
+        <div class="card-h"><h2>Programs</h2><span class="sub" id="wProgSub"></span></div>
+        <div class="card-b">
+            <div class="wprog-h" id="wProgH"><span></span><span>Name</span><span>Temperature</span><span>Heating power</span><span>Room fan</span><span>Used</span><span></span></div>
+            <div id="wProgs"></div>
+            <div class="wprog-f"><button type="button" class="btn sm ghost" id="wNewProg">+ New program</button><span>A change to a program applies to every slot that uses it.</span></div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-h"><h2>Week</h2><span class="pill winactive">Not active</span><button type="button" class="btn sm ghost" id="wCopyWk">Copy Monday to weekdays</button></div>
+        <div class="card-b">
+            <div id="wWeek"></div>
+            <div class="wscale" style="--name:90px;--add:34px;--gap:12px"><span></span><span></span><div class="tl-scale"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div></div>
+            <div class="wlegend">Click a slot to edit it, drag it or its ends · click an empty spot or + to add one</div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-h"><h2>Behaviour</h2></div>
+        <div class="card-b">
+            <div class="wopt"><b>Between slots</b>
+                <div class="wradios"><label><input type="radio" name="wgap" value="1">Switch the stove off</label><label><input type="radio" name="wgap" value="0">Leave it as it is</label></div>
+                <span class="d">At the end of a slot with no slot right after it.</span></div>
+            <div class="wopt"><b>Manual changes during a slot</b>
+                <div class="wradios"><label><input type="radio" name="wrea" value="0">Kept until the next slot</label><label><input type="radio" name="wrea" value="1">Slot settings applied again every hour</label></div>
+                <span class="d">Switching the stove off by hand, or changing the temperature, power or fans from the stove, the app or Home Assistant.</span></div>
+        </div>
+    </div>
+</div>
+
 
 <script>
     // Runs as this part's init function (see registerPart in index_template.html):
@@ -162,6 +368,8 @@
     }
     // same, as a Promise of the response
     const stoveCmdAsync = cmd => new Promise(resolve => stoveCmd(cmd, resolve));
+
+    const STEP = 5; // minutes: step of both chrono editors when dragging, and of the WPalaControl time fields (the stove time fields take any minute)
 
     // -- Chrono data: { on, progs: [[start 'HH:MM', stop, setpoint] x6], week: [[program 0..6 x3] x7] } -----
 
@@ -231,11 +439,11 @@
         });
     }
 
-    // drag on a program bar: the nearest handle follows the pointer by 15 min, its field shows the time
+    // drag on a program bar: the nearest handle follows the pointer by STEP minutes, its field shows the time
     (function () {
         let drag = null; // { bar, i, k }
         const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
-        const at = (bar, evt) => { const r = bar.getBoundingClientRect(); return Math.max(0, Math.min(1425, Math.round((evt.clientX - r.left) / r.width * 96) * 15)); };
+        const at = (bar, evt) => { const r = bar.getBoundingClientRect(); return Math.max(0, Math.min(1440 - STEP, Math.round((evt.clientX - r.left) / r.width * 1440 / STEP) * STEP)); };
         const set = (evt) => {
             const m = at(drag.bar, evt);
             if (drag.k === null) { // both handles pressed together: the direction of the move chooses
@@ -298,15 +506,58 @@
 
     // changed programs and day slots, compared to the stove
     function changes() {
-        if (!saved) return { progs: [], slots: [] };
+        if (!saved) return { progs: [], slots: [], on: false };
         const progs = edited.progs.map((p, i) => i).filter(i => edited.progs[i].join() !== saved.progs[i].join());
         const slots = [];
         edited.week.forEach((day, d) => day.forEach((p, s) => { if (p !== saved.week[d][s]) slots.push([d, s, p]); }));
-        return { progs, slots };
+        return { progs, slots, on: edited.on !== null && edited.on !== saved.on };
     }
     function updateDirty() {
-        const { progs, slots } = changes();
-        setUnsaved(progs.length + slots.length);
+        const { progs, slots, on } = changes();
+        setUnsaved(progs.length + slots.length + (on ? 1 : 0) + wChanges() + (srcPending() ? 1 : 0));
+        saveNote();
+    }
+
+    // Note on what Save & apply does to the stove right away: the Stove chrono turned off when the WPalaControl chrono is
+    // chosen, and the slot or program in progress started (settings, stove switched on) when a chrono that wasn't
+    // running is chosen or switched on during one of its slots or programs, or when the slot in progress of the running
+    // WPalaControl chrono changes (another slot, or its program edited). Hidden otherwise (the save bar is enough).
+    // The WPalaControl chrono starting between slots leaves the stove as it is until its next slot (a stove still burning
+    // isn't switched off, even with "switch the stove off between slots"): said too.
+    function saveNote() {
+        const el = $('#srcPend', root);
+        if (!wSaved || !wEdit) return void (el.hidden = true);
+        const wpcNext = (chosenSrc() ?? (wSaved.wpc ? 'wpc' : 'stove')) === 'wpc';
+        const parts = [];
+        if (wpcNext && !wSaved.wpc && saved?.on) parts.push('the Stove chrono is turned off');
+        // slot in progress (start and program), to tell when it changes on a running WPalaControl chrono (started again too)
+        const now = wNow(), slotAt = w => now && w.week[now.d].find(x => x.start <= now.m && now.m < x.end);
+        const slotKey = w => { const s = slotAt(w), x = s && w.progs.find(p => p.id === s.p); return x ? [s.start, x.name, x.setp, x.power, x.fan, x.fan3, x.fan4].join('|') : ''; };
+        if (wpcNext && wEdit.on && (!(wSaved.wpc && wSaved.on) || slotKey(wSaved) !== slotKey(wEdit))) {
+            const slot = slotAt(wEdit);
+            if (slot) { const x = wProg(slot.p); parts.push(`${x.name} starts right away (until ${hmEnd(slot.end)}: ${progSum(x)})`, 'the stove is switched on'); }
+            // the running chrono's slot in progress removed or ended before now: the end of a slot
+            else if (wSaved.wpc && wSaved.on && slotAt(wSaved)) { if (wEdit.gap) parts.push(`${wSaved.progs.find(p => p.id === slotAt(wSaved).p).name} ends`, 'the stove is switched off'); }
+            else if (now && wEdit.gap) {
+                let next = null;
+                for (let i = 0; i < 8 && !next; i++) {
+                    const x = wEdit.week[(now.d + i) % 7].find(x => i > 0 || x.start > now.m);
+                    if (x) next = `${wProg(x.p).name}, ${i === 0 ? 'today' : i === 1 ? 'tomorrow' : DAYS[(now.d + i) % 7]} at ${hm(x.start)}`;
+                }
+                parts.push(next ? `the stove stays as it is until the next slot (${next})` : 'the stove stays as it is (no slot set)');
+            }
+        }
+        const stoveOnNext = srcPending() ? onAfter : edited?.on;
+        if (!wpcNext && stoveOnNext && !(!wSaved.wpc && saved?.on)) {
+            const now = stoveNow();
+            // a program ending after midnight also runs from midnight to its stop on its own day (stove firmware)
+            const inProg = ([start, stop], m) => { const a = minutes(start), b = minutes(stop); return b > a ? a <= m && m < b : b < a && (m >= a || m < b); };
+            const p = now && edited.week[now.wday].find(p => p && inProg(edited.progs[p - 1], now.minutes));
+            if (p) { const [, stop, setp] = edited.progs[p - 1]; parts.push(`P${p} starts right away (until ${stop}: ${setp} °C)`, 'the stove is switched on'); }
+        }
+        el.hidden = !parts.length;
+        // "On Save & apply: a, b and c."
+        el.textContent = parts.length ? 'On Save & apply: ' + (parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' : '') + parts.at(-1) + '.' : '';
     }
 
     $('#chronoBody', root).addEventListener('input', evt => {
@@ -323,11 +574,15 @@
     });
 
     // Save (save bar of the page, like the Settings): one SET CPRD per changed program, then one SET CDAY per changed day slot,
-    // one after the other. Stops at the first refused command (toast), what was saved before stays saved.
+    // then SET CSST when the chrono was switched on or off, one after the other. Stops at the first refused command (toast),
+    // what was saved before stays saved.
     async function save() {
+        // WPalaControl chrono (and the choice of the chrono) first, then the stove chrono
+        if ((srcPending() || wChanges()) && !await wSave()) return updateDirty();
+        const { progs, slots, on } = changes();
+        if (!progs.length && !slots.length && !on) return updateDirty();
         const invalid = $('#chronoBody', root).querySelector('input:invalid');
         if (invalid) { invalid.reportValidity(); return; }
-        const { progs, slots } = changes();
         for (const i of progs) {
             const [start, stop, setp] = edited.progs[i];
             const r = await stoveCmdAsync(`SET CPRD ${i + 1} ${setp} ${start.replace(':', ' ')} ${stop.replace(':', ' ')}`);
@@ -339,24 +594,32 @@
             if (!r.SUCCESS) return updateDirty();
             saved.week[d][s] = p;
         }
+        if (on) {
+            const r = await stoveCmdAsync('SET CSST ' + (edited.on ? 1 : 0));
+            if (!r.SUCCESS) return updateDirty();
+            saved.on = edited.on = !!r.DATA?.CHRSTATUS;
+            $('#chronoOn', root).checked = saved.on;
+            $('#chronoBody', root).classList.toggle('chrono-off', !saved.on);
+        }
         updateDirty();
         toast('Chrono saved to the stove');
     }
-    const setUnsaved = saveBar({ name: 'Chrono', save, discard: () => { edited = clone(saved); buildTables(); } });
+    const setUnsaved = saveBar({ name: 'Chrono', save, discard: () => {
+        if (saved) edited = clone(saved);
+        wDiscard();
+        buildTables();
+    } });
 
     // "Turn Chrono on" of the Chrono off note: same as the switch
     $('#turnOn', root).addEventListener('click', () => { const sw = $('#chronoOn', root); sw.checked = true; sw.dispatchEvent(new Event('change')); });
 
-    // Chrono on / off: applied right away
+    // Chrono on / off: a change like the others, applied with Save & apply
     $('#chronoOn', root).addEventListener('change', function () {
         const on = this.checked;
-        this.disabled = true;
-        stoveCmd('SET CSST ' + (on ? 1 : 0), r => {
-            this.disabled = false;
-            const status = r.SUCCESS ? !!r.DATA?.CHRSTATUS : saved.on;
-            this.checked = saved.on = edited.on = status;
-            $('#chronoBody', root).classList.toggle('chrono-off', !status);
-        });
+        if (srcPending()) { onAfter = on; return wShowSource(); } // stove chrono chosen, not saved yet: on / off sent with the choice
+        edited.on = on;
+        $('#chronoBody', root).classList.toggle('chrono-off', !on);
+        updateDirty();
     });
 
     // -- Clocks -----------------------------------------------------------------------
@@ -380,6 +643,7 @@
                 if (ts !== null) {
                     stoveClock = { ms: ts, wday: wday - 1, at: Date.now() };
                     if (edited) drawTimelines();
+                    saveNote();
                 }
                 const drift = ts !== null && tm !== null ? Math.round((ts - tm) / 1000) : null;
                 setPillState($('#drift', root), drift === null ? '' : Math.abs(drift) < 30 ? 'ok' : 'warn');
@@ -394,8 +658,9 @@
         config => {
             $('#autoSync', root).textContent = config?.tsync ? 'on' : 'off';
             $('#autoSync', root).classList.toggle('on', !!config?.tsync);
+            wLoad(config); // the configuration also holds the WPalaControl chrono
         },
-        () => showError($('#autoSync', root))
+        () => { showError($('#autoSync', root)); toast('WPalaControl chrono not available: the configuration could not be read', true); }
     );
     $('#autoSyncLink', root).addEventListener('click', evt => {
         evt.preventDefault();
@@ -414,6 +679,485 @@
             });
         }, () => { toast('Module time not available', true); this.disabled = false; });
     });
+
+    // Where the WPalaControl time comes from (CLOCKSRC of WPC ALLS): network time, its own clock once NTP is lost,
+    // the stove clock after a restart without NTP, or nothing
+    const dur = s => s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min' : s < 172800 ? Math.floor(s / 3600) + ' h' + (s % 3600 >= 60 ? ' ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') : '') : Math.floor(s / 86400) + ' days';
+    function showClockSource(src, ntpage) {
+        const C = {
+            ntp: ['network time', 'ok', 'synced'],
+            wpalacontrol: ['WPalaControl clock', 'warn', 'NTP lost',
+                ['warn', `<b>The time server hasn&rsquo;t answered for ${dur(ntpage || 0)}.</b><span>WPalaControl keeps the time with its own clock (a few seconds of drift per day). Check the Internet access, or set a local NTP server.</span>`]],
+            stove: ['stove clock', 'warn', 'NTP unreachable',
+                ['warn', '<b>WPalaControl restarted without a time server: it takes the time from the stove clock.</b><span>It switches back to network time as soon as the NTP server answers. Check the Internet access, or set a local NTP server.</span>']],
+            none: ['unknown', 'err', 'no time source',
+                ['err', '<b>The time is unknown.</b><span>The NTP server doesn&rsquo;t answer and the stove clock can&rsquo;t be read.</span>']],
+        }[src];
+        const pill = $('#clkPill', root), note = $('#clkNote', root);
+        $('#clkSrc', root).textContent = C ? C[0] : '-';
+        pill.hidden = !C;
+        if (C) { setPillState(pill, C[1]); pill.textContent = C[2]; }
+        note.hidden = !C?.[3];
+        if (C?.[3]) { note.className = 'clknote ' + C[3][0]; $('.t', note).innerHTML = C[3][1]; }
+    }
+    // (WPC ALLS, read every 30 s without the failure toast of stoveCmd; time since the last NTP synchronization: base status)
+    const loadClockSource = () => getJSON('/cgi-bin/sendmsg.lua?cmd=WPC+ALLS', r => {
+        const s = r?.SUCCESS ? r.DATA : {};
+        wClock(s.CLOCKMOW ?? -1);
+        getJSON('/gs0', base => showClockSource(s.CLOCKSRC, base?.ntpage), () => showClockSource(s.CLOCKSRC));
+    });
+    $('#ntpLink', root).addEventListener('click', () => openSettings('#ntps'));
+
+    // -- WPalaControl chrono: weekly schedule run by the module (config "chr", saved with WPC CJWR) --------------------
+    // Page form: { wpc (true: the WPalaControl chrono runs the stove, chrsrc 1 in the configuration), on, gap, rea, progs: [{ id 1..8, name, setp °C, power, fan, fan3, fan4 (null: kept as it is) }],
+    //              week: [[{ start, end (minutes), p (program id) }] x7] }
+
+    const $$ = (sel, el) => [...el.querySelectorAll(sel)];
+    const W_COLORS = ['#2f6fed', '#17a35a', '#d9822b', '#7a5af8', '#d64545', '#1aa3b8', '#c2559a', '#7d8a2e'];
+    const W_MAXP = 8, W_MAXSLOTS = 8;
+    const W_SHORT = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+    const W_FAN = [[0, 'Off'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, 'H'], [7, 'Auto']];
+    const W_K = [55, 66, 78, 89, 100]; // power buttons: colour strength
+    let wSaved = null;    // as saved in the module
+    let wEdit = null;     // as shown on the page
+    let wSel = null;      // { d, i } of the slot being edited
+    let onAfter = null;   // stove chrono on / off once the stove chrono is chosen again (Save & apply)
+    let wStatus = null;   // WPalaControl time last read: { mow (CLOCKMOW of WPC ALLS), at (when it was read) }
+    let wFine = false;    // "0.2° setpoint step" option of the Stove settings
+    const hm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+    const hmEnd = m => m === 1440 ? '24:00' : hm(m);
+    const pcw = m => m / 14.4 + '%';
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+    function fromChr(c, wpc) {
+        const progs = [];
+        (c?.p || []).forEach((x, i) => { if (x) progs.push({ id: i + 1, name: x[0], setp: x[1] / 10, power: x[2], fan: x[3], fan3: x[4], fan4: x[5] }); });
+        return {
+            wpc: !!wpc, on: !!c?.on, gap: c?.gap !== false, rea: !!c?.rea, progs,
+            // a day: "start-end:program" slots separated by commas (minutes since midnight), e.g. "360-480:1,1050-1350:2"
+            week: [0, 1, 2, 3, 4, 5, 6].map(d => (c?.w?.[d] || '').split(',').filter(Boolean)
+                .map(x => x.split(/[-:]/).map(Number)).map(([a, b, p]) => ({ start: a, end: b, p }))),
+        };
+    }
+    function toChr(w) {
+        const p = Array(W_MAXP).fill(null);
+        w.progs.forEach(x => p[x.id - 1] = [x.name, Math.round(x.setp * 10), x.power, x.fan, x.fan3, x.fan4]);
+        return { gap: w.gap, rea: w.rea, p, w: w.week.map(day => day.map(s => `${s.start}-${s.end}:${s.p}`).join(',')) };
+    }
+
+    // what the stove has (GET STDT, Fan 3 / Fan 4 limits from GET ALLS), same rules as the Overview
+    function wCaps() {
+        const s = kept.stdt, mm = kept.fanMinMax || [];
+        if (!s) return { power: true, fan: true, auto: true, fan3: null, fan4: null };
+        const air = [1, 3, 5, 7, 8].includes(s.STOVETYPE);
+        return {
+            power: s.STOVETYPE !== 8, fan: s.FAN2TYPE > 1, auto: air && (s.FAN2MODE === 2 || s.FAN2MODE === 3),
+            fan3: s.FAN2TYPE > 3 ? { min: mm[2] ?? 0, max: mm[3] ?? 5 } : null,
+            fan4: s.FAN2TYPE > 2 ? { min: mm[4] ?? 0, max: mm[5] ?? 5 } : null,
+        };
+    }
+    const wStep = () => wFine && kept.stdt?.FLUID === 0 ? 0.2 : 1;
+    const fmtSp = v => Number.isInteger(v) ? String(v) : v.toFixed(1);
+
+    const wProg = id => wEdit.progs.find(x => x.id === id);
+    const wUsed = id => wEdit.week.reduce((n, day) => n + day.filter(s => s.p === id).length, 0);
+    const wCur = () => wSel && wEdit.week[wSel.d][wSel.i];
+    const fanName = f => f === 0 ? 'Off' : f === 6 ? 'High' : f === 7 ? 'Auto' : 'level ' + f;
+    function progSum(x, caps = wCaps()) {
+        const parts = [fmtSp(x.setp) + ' °C'];
+        if (caps.power) parts.push(x.power === null ? 'power kept' : 'P' + x.power);
+        if (caps.fan) parts.push(x.fan === null ? 'fan kept' : 'fan ' + fanName(x.fan));
+        const sw = f => f.min === 0 && f.max === 1;
+        if (caps.fan3) parts.push('F3 ' + (x.fan3 === null ? 'kept' : x.fan3 === 0 ? 'Off' : sw(caps.fan3) ? 'On' : x.fan3));
+        if (caps.fan4) parts.push('F4 ' + (x.fan4 === null ? 'kept' : x.fan4 === 0 ? 'Off' : sw(caps.fan4) ? 'On' : x.fan4));
+        return parts.join(' · ');
+    }
+    // free space around a slot (its neighbours)
+    function bounds(d, s) {
+        const others = wEdit.week[d].filter(o => o !== s);
+        return { lo: Math.max(0, ...others.filter(o => o.end <= s.start).map(o => o.end)), hi: Math.min(1440, ...others.filter(o => o.start >= s.end).map(o => o.start)) };
+    }
+    // a free gap of up to 2 h around minute m (or the first free one from 06:00), null when the day is full
+    function freeAround(d, m) {
+        if (wEdit.week[d].length >= W_MAXSLOTS) return null;
+        const gaps = [];
+        let t = 0;
+        for (const o of wEdit.week[d]) { if (o.start > t) gaps.push([t, o.start]); t = Math.max(t, o.end); }
+        if (t < 1440) gaps.push([t, 1440]);
+        const ok = gaps.filter(([a, b]) => b - a >= 30);
+        const g = m === undefined ? ok.find(([, b]) => b > 360) || ok[0] : ok.find(([a, b]) => a <= m && m < b);
+        if (!g) return null;
+        const len = Math.min(120, g[1] - g[0]);
+        const want = m === undefined ? Math.max(g[0], 360) : Math.round((m - len / 2) / 15) * 15; // new slot centred on the click, on a quarter hour
+        const start = Math.max(g[0], Math.min(g[1] - len, want));
+        return [start, start + len];
+    }
+    const sortDay = (d, keep) => { wEdit.week[d].sort((a, b) => a.start - b.start); if (keep) wSel = { d, i: wEdit.week[d].indexOf(keep) }; };
+    function addSlot(d, m) {
+        if (!wEdit.progs.length) return toast('Add a program first', true);
+        const g = freeAround(d, m);
+        if (!g) return toast(wEdit.week[d].length >= W_MAXSLOTS ? `${DAYS[d]} has ${W_MAXSLOTS} slots already` : `${DAYS[d]} is full`, true);
+        const s = { start: g[0], end: g[1], p: wCur()?.p ?? wEdit.progs[0].id };
+        wEdit.week[d].push(s);
+        sortDay(d, s);
+        wDraw();
+    }
+
+    // WPalaControl time: day (0 Monday) and minute, from the last WPC ALLS (CLOCKMOW, moves on with the time)
+    function wNow() {
+        const mow = wStatus?.mow;
+        if (mow === undefined || mow < 0) return null;
+        const m = (mow + Math.floor((Date.now() - wStatus.at) / 60000)) % 10080;
+        return { d: Math.floor(m / 1440), m: m % 1440 };
+    }
+
+    // -- Drawing -----------------------------------------------------------------------------------------------------
+
+    function wDraw(skipProgs) {
+        if (!wEdit) return;
+        if (!skipProgs) wDrawProgs();
+        const now = wNow(), cur = wCur();
+        $('#wWeek', root).innerHTML = DAYS.map((name, d) => {
+            const slots = wEdit.week[d].map((s, i) => {
+                const x = wProg(s.p);
+                return `<div class="wslot${wSel && wSel.d === d && wSel.i === i ? ' sel' : ''}" data-d="${d}" data-i="${i}" style="left:${pcw(s.start)};width:${pcw(s.end - s.start)};--c:${W_COLORS[s.p - 1]}" title="${hm(s.start)}–${hmEnd(s.end)} · ${esc(x.name)}: ${progSum(x)}">${esc(x.name)} <small>${fmtSp(x.setp)}°</small></div>`;
+            }).join('');
+            const handles = cur && wSel.d === d ? ['start', 'end'].map(k => `<div class="whd" data-k="${k}" style="left:${pcw(cur[k])};--c:${W_COLORS[cur.p - 1]}" title="Drag: ${k}"></div>`).join('') : '';
+            const full = wEdit.week[d].length >= W_MAXSLOTS;
+            return `<div class="wday${now?.d === d ? ' today' : ''}"><b>${name}</b><button type="button" class="wadd" data-add="${d}"${full ? ' disabled' : ''} title="${full ? `${W_MAXSLOTS} slots at most per day` : 'Add a slot on ' + name}" aria-label="Add a slot on ${name}">+</button>
+                <div class="wtrk" data-trk="${d}">${wEdit.week[d].length ? '' : `<span class="none">No slot${wEdit.gap ? ': stove off all day' : ''}</span>`}${slots}${handles}${now?.d === d ? `<span class="wnow" style="left:${pcw(now.m)}" title="WPalaControl time"></span>` : ''}</div></div>` + (cur && wSel.d === d ? wEditor() : '');
+        }).join('');
+        $$('input[name=wgap]', root).forEach(r => r.checked = r.value === (wEdit.gap ? '1' : '0'));
+        $$('input[name=wrea]', root).forEach(r => r.checked = r.value === (wEdit.rea ? '1' : '0'));
+        wFillEditor();
+        wShowSource();
+    }
+
+    function wDrawProgs() {
+        const caps = wCaps(), hl = wCur()?.p, x34 = !!(caps.fan3 || caps.fan4);
+        $('#wProgSub', root).textContent = `${wEdit.progs.length} of ${W_MAXP}`;
+        $('#wNewProg', root).disabled = wEdit.progs.length >= W_MAXP;
+        $('#wProgs', root).classList.toggle('x', x34);
+        $('#wProgH', root).classList.toggle('x', x34);
+        // header: no title for what the stove doesn't have
+        const hs = $$('span', $('#wProgH', root));
+        hs[3].textContent = caps.power ? 'Heating power' : '';
+        hs[4].textContent = caps.fan ? 'Room fan' : '';
+        $('#wProgH', root).hidden = !wEdit.progs.length;
+        const keep = (key, v, id) => `<button type="button" class="w${v === null ? ' on' : ''}" data-${key}="" data-pid="${id}">Keep</button>`;
+        const fan34 = (key, f, v, id) => {
+            const opts = f.min === 0 && f.max === 1 ? [[0, 'Off'], [1, 'On']] : Array.from({ length: f.max - f.min + 1 }, (_, i) => [f.min + i, f.min + i === 0 ? 'Off' : String(f.min + i)]);
+            return keep(key, v, id) + opts.map(([o, t]) => `<button type="button" class="${t.length > 1 ? 'w ' : ''}${v === o ? 'on' : ''}" data-${key}="${o}" data-pid="${id}">${t}</button>`).join('');
+        };
+        $('#wProgs', root).innerHTML = wEdit.progs.map(x => {
+            const n = wUsed(x.id);
+            const pw = keep('pw', x.power, x.id) + [1, 2, 3, 4, 5].map((v, k) => `<button type="button" class="${x.power !== null && v <= x.power ? 'on' : ''}" data-pw="${v}" data-pid="${x.id}" style="--k:${W_K[k]}%" title="Power ${v}">${v}</button>`).join('');
+            const fn = keep('fn', x.fan, x.id) + W_FAN.filter(([v]) => v !== 7 || caps.auto).map(([v, t]) => `<button type="button" class="${t.length > 1 ? 'w ' : ''}${x.fan === v ? 'on' : ''}" data-fn="${v}" data-pid="${x.id}">${t}</button>`).join('');
+            return `<div class="wprog${hl === x.id ? ' hl' : ''}" style="--c:${W_COLORS[x.id - 1]}" data-prow="${x.id}"><span class="wsw"></span>
+                <input type="text" class="wpname" value="${esc(x.name)}" required data-pname="${x.id}" aria-label="Program name">
+                <div class="wset"><button type="button" data-sp="-1" data-pid="${x.id}" aria-label="Lower the temperature">−</button><b>${fmtSp(x.setp)}<small> °C</small></b><button type="button" data-sp="1" data-pid="${x.id}" aria-label="Raise the temperature">+</button></div>
+                ${caps.power ? `<div class="wtrack wpow" role="group" aria-label="Heating power">${pw}</div>` : '<span></span>'}
+                <div class="wfans">${caps.fan ? `<div class="wfw"><span class="fl">Room fan</span><div class="wtrack" role="group" aria-label="Room fan">${fn}</div></div>` : x34 ? '' : '<span></span>'}${caps.fan3 ? `<div class="wfw"><span class="fl">Fan 3</span><div class="wtrack" role="group" aria-label="Fan 3">${fan34('f3', caps.fan3, x.fan3, x.id)}</div></div>` : ''}${caps.fan4 ? `<div class="wfw"><span class="fl">Fan 4</span><div class="wtrack" role="group" aria-label="Fan 4">${fan34('f4', caps.fan4, x.fan4, x.id)}</div></div>` : ''}</div>
+                <span class="used">${n ? `<b>${n}</b> slot${n > 1 ? 's' : ''}` : 'unused'}</span>
+                <button type="button" class="wicon" data-pdel="${x.id}" ${n ? `disabled title="Used by ${n} slot${n > 1 ? 's' : ''}"` : 'title="Delete program"'} aria-label="Delete program"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button></div>`;
+        }).join('');
+    }
+
+    function wEditor() {
+        const s = wCur();
+        return `<div class="winl" id="wInl" style="--x:${pcw((s.start + s.end) / 2)}">
+            <div class="winl-h"><b id="wInlT"></b><span class="sub" id="wInlS"></span><button type="button" class="icon-btn" id="wClose" title="Close (Esc)" aria-label="Close"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+            <div class="wctls">
+                <div class="wctl"><div class="h">Time</div><div class="wtimes"><input type="time" id="wT0" step="${STEP * 60}" aria-label="Start"><span>–</span><input type="time" id="wT1" step="${STEP * 60}" aria-label="End"></div></div>
+                <div class="wctl"><div class="h"><span>Program</span><span id="wPnote"></span></div><div class="wpchips" id="wPchips">${wEdit.progs.map(x => `<button type="button" data-pick="${x.id}" style="--c:${W_COLORS[x.id - 1]}"><i></i><span>${esc(x.name)}<small>${progSum(x)}</small></span></button>`).join('')}${wEdit.progs.length < W_MAXP ? '<button type="button" class="new" data-pick="new">+ New program</button>' : ''}</div></div>
+            </div>
+            <div class="winl-f"><span class="lbl">Copy slot to</span><div class="wdchips" id="wCopy">${W_SHORT.map((n, d) => `<button type="button" data-cp="${d}"${d === wSel.d ? ' disabled' : ''} aria-label="${DAYS[d]}">${n}</button>`).join('')}</div><button type="button" class="btn sm ghost" id="wCopyGo" disabled>Copy</button><button type="button" class="btn sm danger" id="wDel">Delete slot</button></div>
+        </div>`;
+    }
+    // editor values from the slot, without rebuilding it
+    function wFillEditor() {
+        const s = wCur();
+        if (!s || !$('#wInl', root)) return;
+        $('#wInlT', root).textContent = `${DAYS[wSel.d]} · ${hm(s.start)}–${hmEnd(s.end)}`;
+        $('#wInlS', root).textContent = `${dur((s.end - s.start) * 60)} · slot ${wSel.i + 1} of ${wEdit.week[wSel.d].length}`;
+        $('#wT0', root).value = hm(s.start);
+        $('#wT1', root).value = hm(s.end);
+        $$('#wPchips [data-pick]', root).forEach(b => b.classList.toggle('on', b.dataset.pick === String(s.p)));
+        const n = wUsed(s.p);
+        $('#wPnote', root).innerHTML = (n > 1 ? `used by ${n} slots: ` : '') + `<a href="#" data-goprog="${s.p}">edit the program</a>`;
+        $('#wInl', root).style.setProperty('--x', pcw((s.start + s.end) / 2));
+    }
+    // slot and handles of the selected day, without rebuilding (while dragging)
+    function wMoveSlot() {
+        const s = wCur(), trk = $(`.wtrk[data-trk="${wSel.d}"]`, root), el = $('.wslot.sel', trk);
+        el.style.left = pcw(s.start);
+        el.style.width = pcw(s.end - s.start);
+        $$('.whd', trk).forEach(h => h.style.left = pcw(s[h.dataset.k]));
+        wFillEditor();
+    }
+    function wSelect(d, i) { wSel = i === null ? null : { d, i }; wDraw(); }
+    function newProg(from) {
+        const id = [1, 2, 3, 4, 5, 6, 7, 8].find(i => !wEdit.progs.some(x => x.id === i));
+        const x = { ...(from || { setp: Math.min(limits.max, Math.max(limits.min, 20)), power: null, fan: null, fan3: null, fan4: null }), id, name: 'Program ' + id };
+        wEdit.progs.push(x);
+        wEdit.progs.sort((a, b) => a.id - b.id);
+        return x;
+    }
+    function focusProg(id) {
+        const r = $(`[data-prow="${id}"]`, root);
+        if (!r) return;
+        r.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        const i = $('.wpname', r);
+        i.focus();
+        i.select();
+    }
+
+    // -- Editing -------------------------------------------------------------------------------------------------
+
+    $('#wpcBody', root).addEventListener('click', evt => {
+        const t = evt.target;
+        const add = t.closest('[data-add]');
+        if (add) return addSlot(Number(add.dataset.add));
+        if (t.closest('#wClose')) return wSelect(null, null);
+        const s = wCur();
+        if (s) {
+            const pk = t.closest('[data-pick]');
+            if (pk) {
+                if (pk.dataset.pick === 'new') {
+                    const x = newProg(wProg(s.p));
+                    s.p = x.id;
+                    wDraw();
+                    toast(`New program "${x.name}": set it in Programs`);
+                    return focusProg(x.id);
+                }
+                s.p = Number(pk.dataset.pick);
+                return wDraw();
+            }
+            const cp = t.closest('[data-cp]');
+            if (cp) { cp.classList.toggle('on'); $('#wCopyGo', root).disabled = !$('#wCopy .on', root); return; }
+            if (t.closest('#wCopyGo')) {
+                const to = $$('#wCopy .on', root).map(b => Number(b.dataset.cp)), done = [], full = [];
+                for (const d of to) {
+                    const day = wEdit.week[d].filter(o => !(o.start < s.end && s.start < o.end)); // overlapping slots replaced
+                    if (day.length >= W_MAXSLOTS) { full.push(DAYS[d]); continue; }
+                    wEdit.week[d] = [...day, { ...s }].sort((a, b) => a.start - b.start);
+                    done.push(DAYS[d]);
+                }
+                if (done.length) toast(`Copied to ${done.join(', ')} (overlapping slots there replaced)`);
+                if (full.length) toast(`Not copied to ${full.join(', ')}: ${W_MAXSLOTS} slots at most per day`, true);
+                return wDraw();
+            }
+            if (t.closest('#wDel')) { wEdit.week[wSel.d].splice(wSel.i, 1); return wSelect(null, null); }
+        }
+        const gp = t.closest('[data-goprog]');
+        if (gp) { evt.preventDefault(); return focusProg(Number(gp.dataset.goprog)); }
+        const pid = t.closest('[data-pid]');
+        if (pid) {
+            const x = wProg(Number(pid.dataset.pid)), v = k => pid.dataset[k] === '' ? null : Number(pid.dataset[k]);
+            if (pid.dataset.sp) x.setp = Math.min(limits.max, Math.max(limits.min, Math.round((x.setp + Number(pid.dataset.sp) * wStep()) * 10) / 10));
+            else if (pid.dataset.pw !== undefined) x.power = v('pw');
+            else if (pid.dataset.fn !== undefined) x.fan = v('fn');
+            else if (pid.dataset.f3 !== undefined) x.fan3 = v('f3');
+            else if (pid.dataset.f4 !== undefined) x.fan4 = v('f4');
+            return wDraw();
+        }
+        const pd = t.closest('[data-pdel]');
+        if (pd && !pd.disabled) { wEdit.progs = wEdit.progs.filter(o => o.id !== Number(pd.dataset.pdel)); return wDraw(); }
+        if (t.closest('#wNewProg')) { const x = newProg(); wDraw(); return focusProg(x.id); }
+        if (t.closest('#wTurnOn')) { const sw = $('#wpcOn', root); sw.checked = true; sw.dispatchEvent(new Event('change')); }
+    });
+    $('#wCopyWk', root).addEventListener('click', () => {
+        for (let d = 1; d < 5; d++) wEdit.week[d] = structuredClone(wEdit.week[0]);
+        if (wSel && wSel.d >= 1 && wSel.d < 5) wSel = null;
+        toast('Monday copied to Tuesday … Friday');
+        wDraw();
+    });
+    // program name: the slots and the editor show it while it is typed (the name field keeps the focus)
+    $('#wpcBody', root).addEventListener('input', evt => {
+        const f = evt.target, id = f.dataset.pname;
+        if (!id) return;
+        // 16 bytes at most in the module (UTF-8)
+        let name = f.value;
+        while (new TextEncoder().encode(name).length > 16) name = name.slice(0, -1);
+        if (name !== f.value) f.value = name;
+        wProg(Number(id)).name = name.trim();
+        const pos = f.selectionStart;
+        wDraw(true);
+        f.focus();
+        f.setSelectionRange(pos, pos);
+    });
+    $('#wpcBody', root).addEventListener('change', evt => {
+        const t = evt.target;
+        if (t.name === 'wgap' || t.name === 'wrea') { wEdit[t.name.substring(1)] = t.value === '1'; return wDraw(); }
+        if (t.id !== 'wT0' && t.id !== 'wT1') return;
+        const s = wCur(), { lo, hi } = bounds(wSel.d, s), m = Math.round(minutes(t.value || '00:00') / STEP) * STEP;
+        if (t.id === 'wT0') s.start = Math.max(lo, Math.min(s.end - STEP, m));
+        else s.end = Math.min(hi, Math.max(s.start + STEP, m || 1440));
+        if (t.id === 'wT0' ? s.start !== m : s.end !== (m || 1440)) toast('Limited by the neighbouring slots');
+        wDraw();
+    });
+    root.addEventListener('keydown', evt => { if (evt.key === 'Escape' && wSel) wSelect(null, null); });
+
+    // pointer on a track: a slot is selected and dragged (moved), a handle changes its start / end, an empty spot adds a slot
+    (function () {
+        let drag = null; // { trk, k: 'start' | 'end' | 'move', grab, lo, hi, x0, moved }
+        const at = (trk, evt) => { const r = trk.getBoundingClientRect(); return Math.round((evt.clientX - r.left) / r.width * 1440 / STEP) * STEP; };
+        const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+        const tip = () => {
+            let t = $('.wtip', drag.trk);
+            if (!t) { t = Object.assign(document.createElement('div'), { className: 'wtip' }); drag.trk.append(t); }
+            const s = wCur(), m = drag.k === 'move' ? (s.start + s.end) / 2 : s[drag.k];
+            t.style.left = pcw(m);
+            t.textContent = drag.k === 'move' ? `${hm(s.start)}–${hmEnd(s.end)}` : drag.k === 'end' ? hmEnd(s.end) : hm(s.start);
+        };
+        const week = $('#wWeek', root);
+        week.addEventListener('pointerdown', evt => {
+            if (evt.button !== 0) return;
+            const trk = evt.target.closest('.wtrk');
+            if (!trk) return;
+            const d = Number(trk.dataset.trk), hd = evt.target.closest('.whd'), slot = evt.target.closest('.wslot');
+            if (!hd && !slot) return addSlot(d, at(trk, evt)); // empty spot: a new slot there
+            if (slot && !(wSel && wSel.d === d && wSel.i === Number(slot.dataset.i))) wSelect(d, Number(slot.dataset.i));
+            const s = wCur(), { lo, hi } = bounds(d, s), t2 = $(`.wtrk[data-trk="${d}"]`, root);
+            drag = { trk: t2, k: hd ? hd.dataset.k : 'move', grab: at(t2, evt) - s.start, lo, hi, x0: evt.clientX, moved: false };
+            t2.setPointerCapture(evt.pointerId);
+            evt.preventDefault();
+        });
+        week.addEventListener('pointermove', evt => {
+            if (!drag) return;
+            if (!drag.moved && Math.abs(evt.clientX - drag.x0) < 4) return; // a click, not a drag
+            const s = wCur(), m = at(drag.trk, evt);
+            if (drag.k === 'start') s.start = clamp(m, drag.lo, s.end - STEP);
+            else if (drag.k === 'end') s.end = clamp(m, s.start + STEP, drag.hi);
+            else { const len = s.end - s.start, st = clamp(m - drag.grab, drag.lo, drag.hi - len); s.start = st; s.end = st + len; }
+            if (!drag.moved) document.body.classList.add('wdragging');
+            drag.moved = true;
+            wMoveSlot();
+            tip();
+        });
+        const end = () => {
+            if (!drag) return;
+            document.body.classList.remove('wdragging');
+            const moved = drag.moved;
+            drag = null;
+            if (moved) wDraw();
+        };
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) week.addEventListener(type, end);
+    })();
+
+    // -- Which chrono, on / off, save ---------------------------------------------------------------------------
+
+    const chosenSrc = () => $('input[name=chrsrc]:checked', root)?.value;
+    const srcPending = () => !!wSaved && !!chosenSrc() && chosenSrc() !== (wSaved.wpc ? 'wpc' : 'stove');
+    // changes to the WPalaControl chrono: on / off, programs (1), each day, between slots, manual changes
+    function wChanges() {
+        if (!wSaved || !wEdit) return 0;
+        return (wEdit.on !== wSaved.on ? 1 : 0) + (JSON.stringify(wEdit.progs) !== JSON.stringify(wSaved.progs) ? 1 : 0)
+            + wEdit.week.filter((day, d) => JSON.stringify(day) !== JSON.stringify(wSaved.week[d])).length
+            + (wEdit.gap !== wSaved.gap ? 1 : 0) + (wEdit.rea !== wSaved.rea ? 1 : 0);
+    }
+    function wShowSource() {
+        const wpc = chosenSrc() === 'wpc';
+        root.classList.toggle('src-wpc', wpc);
+        if (wEdit) {
+            $('#wpcOn', root).checked = wEdit.on;
+            $('#wpcBody', root).classList.toggle('woff', !wEdit.on);
+        }
+        if (!wpc && onAfter !== null) {
+            $('#chronoOn', root).checked = onAfter;
+            $('#chronoBody', root).classList.toggle('chrono-off', !onAfter);
+        }
+        updateDirty();
+    }
+    $$('input[name=chrsrc]', root).forEach(r => r.addEventListener('change', () => {
+        // the chrono chosen takes the on / off state of the one in use
+        if (!srcPending()) { onAfter = null; wEdit.on = wSaved.on; }
+        else if (r.value === 'wpc') wEdit.on = !!saved?.on;
+        else onAfter = wSaved.on;
+        if (!srcPending() && saved) { $('#chronoOn', root).checked = !!saved.on; $('#chronoBody', root).classList.toggle('chrono-off', !saved.on); }
+        wShowSource();
+    }));
+
+    // chr: WPalaControl chrono changes; wpc (optional): chrono running the stove, sent as chrsrc (true: 1, the WPalaControl chrono, false: 0, the stove chrono).
+    // Saved with WPC CJWR, posted (the chrono is too long for a URL)
+    function postChrono(chr, wpc) {
+        const body = wpc === undefined ? { chr } : { chrsrc: wpc ? 1 : 0, chr };
+        return new Promise(resolve => {
+            const failed = r => { toast('Chrono not saved: ' + failureText(r), true); resolve(false); };
+            post('/cgi-bin/sendmsg.lua', JSON.stringify({ command: 'WPC CJWR ' + JSON.stringify(body) }), text => {
+                let r = {};
+                try { r = JSON.parse(text); } catch { /* not an answer of the module: refused */ }
+                r.SUCCESS === true ? resolve(true) : failed(r);
+            }, () => failed({ noModule: true }));
+        });
+    }
+
+    // WPalaControl chrono switch: a change like the others, applied with Save & apply
+    $('#wpcOn', root).addEventListener('change', function () {
+        wEdit.on = this.checked;
+        wShowSource();
+    });
+
+    // Save & apply of the WPalaControl part: on / off, programs, slots, behaviour, and the chrono chosen.
+    // The module turns the stove chrono off when the WPalaControl chrono is chosen. Back to the stove chrono, it is turned on
+    // or off here first (switched on, it becomes the one in use by itself, see stoveChronoTakesOver), then the choice saved.
+    // Either way nothing is saved when the stove doesn't answer (error in the toast)
+    async function wSave() {
+        const unnamed = $('#wProgs .wpname:invalid', root);
+        if (unnamed) { unnamed.reportValidity(); return false; }
+        const wpc = chosenSrc() === 'wpc', toStove = srcPending() && !wpc;
+        if (toStove) {
+            const r = await stoveCmdAsync('SET CSST ' + (onAfter ? 1 : 0));
+            if (!r.SUCCESS) return false;
+            if (saved) saved.on = edited.on = !!r.DATA?.CHRSTATUS;
+            onAfter = null;
+            if (saved) buildTables();
+        }
+        if (!await postChrono({ ...toChr(wEdit), on: wEdit.on }, wpc)) return false;
+        wSaved = structuredClone({ ...wEdit, wpc });
+        if (wpc && saved) saved.on = edited.on = false; // switched off by the module
+        toast(wpc ? 'WPalaControl chrono saved' : 'Stove chrono in use');
+        wShowSource();
+        return true;
+    }
+    function wDiscard() {
+        if (!wSaved) return;
+        wEdit = structuredClone(wSaved);
+        wSel = null;
+        onAfter = null;
+        $$('input[name=chrsrc]', root).forEach(r => r.checked = r.value === (wSaved.wpc ? 'wpc' : 'stove'));
+        if (saved) { $('#chronoOn', root).checked = !!saved.on; $('#chronoBody', root).classList.toggle('chrono-off', !saved.on); }
+        wDraw();
+    }
+
+    // WPalaControl chrono from the configuration, and the stove Fan 3 / Fan 4 limits when the stove has them
+    function wLoad(config) {
+        wFine = !!config?.finesp;
+        wSaved = fromChr(config?.chr, config?.chrsrc === 1);
+        $$('input[name=chrsrc]', root).forEach(r => r.disabled = false);
+        wDiscard();
+        $('#wpcMain', root).inert = $('#wpcBody', root).inert = false;
+        if (wSaved.wpc) fadeOut($('#l', root));
+        wFanLimits();
+    }
+    function wFanLimits() {
+        if (!(kept.stdt?.FAN2TYPE > 2) || kept.fanMinMax) return;
+        kept.fanMinMax = []; // read once
+        stoveCmd('GET ALLS', r => {
+            if (!r.SUCCESS) { delete kept.fanMinMax; return; }
+            kept.fanMinMax = r.DATA.FANLMINMAX || [];
+            if (wEdit) wDraw();
+        });
+    }
+
+    // WPalaControl time received (see loadClockSource): the "today" row and the time line follow it
+    // (not redrawn while dragging or typing)
+    function wClock(mow) {
+        wStatus = { mow, at: Date.now() };
+        saveNote();
+        const typing = root.contains(document.activeElement) && document.activeElement.matches('input[type=text], input[type=time]');
+        if (wEdit && !typing && !document.body.classList.contains('wdragging')) wDraw(true);
+    }
 
     // -- Loading ------------------------------------------------------------------------
 
@@ -438,6 +1182,8 @@
         });
         description(() => {
             limits = { min: kept.stdt.SPLMIN, max: kept.stdt.SPLMAX };
+            // what the stove has (power, fans), for the WPalaControl programs
+            if (wEdit) { wFanLimits(); wDraw(); }
             stoveCmd('GET CHRD', r => {
                 if (current !== loading) return;
                 if (r.SUCCESS !== true) return notAvailable(r);
@@ -469,11 +1215,15 @@
     else edited = { on: null, progs: Array.from({ length: 6 }, () => ['', '', '']), week: Array.from({ length: 7 }, () => [0, 0, 0]) };
     buildTables();
     load();
-    const nowTimer = setInterval(() => { if (stoveClock && edited) drawTimelines(); }, 60000); // the "now" line moves
+    const nowTimer = setInterval(() => { if (stoveClock && edited) drawTimelines(); saveNote(); }, 60000); // the "now" line moves
+    loadClockSource();
+    const clockTimer = setInterval(loadClockSource, 30000);
 
     // leaving the tab: stops a load in progress, keeps the chrono for the next visit (unsaved edits are dropped)
     return () => {
         clearInterval(nowTimer);
+        clearInterval(clockTimer);
+        document.body.classList.remove('wdragging');
         loading++;
         if (saved) kept.chrono = saved;
     };

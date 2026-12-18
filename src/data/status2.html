@@ -47,6 +47,9 @@
     #chronoPill { border: 0; cursor: pointer; font: inherit; }
     #chronoPill:hover { filter: brightness(.96); }
     #chronoPill b { font-weight: 600; }
+    /* phone: which chrono and its state only, the program details are on the Chrono tab */
+    /* the Timer pill too: the Timer button under the power button and the state line already show it */
+    @media (max-width: 520px) { #chronoPill .pd, #tmPill { display: none; } }
     .hero.alarm .flame { background: radial-gradient(circle at 50% 85%, color-mix(in srgb, var(--err) 18%, transparent), transparent 70%); }
     .hero.alarm .big { color: var(--err); }
     .hero.alarm .phases { opacity: .4; }
@@ -140,14 +143,52 @@
     .daytl .h { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); margin-bottom: 24px; }
     .daytl .h b { color: var(--text); font-weight: 600; }
     .daytl .bar { position: relative; height: 22px; background: var(--surface-2); border-radius: 8px; }
-    .daytl .bar i { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; background: color-mix(in srgb, var(--c) 22%, var(--surface)); box-shadow: inset 0 0 0 1.5px var(--c); }
-    .daytl .bar i.run { background: var(--c); }
-    .daytl .bar i.past { opacity: .45; }
+    /* slots in their color (current and still to come), the current one ringed, past ones grey */
+    .daytl .bar i { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; background: var(--c); }
+    .daytl .bar i.run { box-shadow: 0 0 0 2px var(--surface-2), 0 0 0 3.5px var(--c); }
+    .daytl .bar i.past { filter: grayscale(1); opacity: .4; }
     .daytl .now { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--err); border-radius: 2px; }
     .daytl .now::before { content: attr(data-t); position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 6px; background: var(--err); color: #fff; font: 600 10.5px var(--mono); white-space: nowrap; }
-    .daytl .scale-h { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); font-family: var(--mono); margin-top: 5px; }
+    /* hour labels centered on their hour (0h and 24h aligned with the bar ends) */
+    .daytl .scale-h { position: relative; height: 1.4em; font-size: 10.5px; color: var(--faint); font-family: var(--mono); margin-top: 5px; }
+    .daytl .scale-h span { position: absolute; transform: translateX(-50%); }
+    .daytl .scale-h span:first-child { transform: none; }
+    .daytl .scale-h span:last-child { transform: translateX(-100%); }
+    /* the Timer on today's bar: a dashed line with its action */
+    .daytl .tmk { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 2px dashed var(--accent); margin-left: -1px; }
+    .daytl .tmk::before { content: attr(data-t); position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 6px; background: var(--accent); color: #fff; font: 600 10.5px var(--mono); white-space: nowrap; }
+    .daytl.withtm .scale-h { margin-top: 22px; }
+
+    /* Timer: a small button under the on/off button, a panel across the Stove card, a pill in the header while it runs */
+    .tm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-top: 4px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font: inherit; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+    .tm-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .tm-btn.run { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    #tmPill { border: 0; cursor: pointer; font: inherit; background: var(--accent-soft); color: var(--accent); }
+    #tmPill b { font-weight: 650; }
+    .tmp { grid-column: 1 / -1; margin-top: 18px; padding: 16px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 14px; }
+    .tmp-h { display: flex; align-items: center; gap: 10px; }
+    .tmp-h b { font-size: 14.5px; }
+    .tmp-h .sub { font-size: 12.5px; color: var(--muted); }
+    .tmp-h .icon-btn { margin-left: auto; }
+    .tmp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+    .tmp-row .lbl { font-size: 12.5px; color: var(--muted); min-width: 40px; }
+    .tmp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tmp-chips button { padding: 6px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font: inherit; font-size: 13px; color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums; }
+    .tmp-chips button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .tmp-dur { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+    .tmp-dur button { width: 34px; height: 34px; border: 0; background: none; font: inherit; font-size: 17px; color: var(--text); cursor: pointer; }
+    .tmp-dur button:hover { background: var(--surface-2); }
+    .tmp-dur b { min-width: 74px; text-align: center; font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    #content .tmp input[type=time] { width: 96px; padding: 7px 8px; font-variant-numeric: tabular-nums; }
+    .tmp-sum { font-size: 13.5px; color: var(--muted); }
+    .tmp-sum b { color: var(--text); }
+    .tmp-f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .tmp-f .help { flex: 1; min-width: 220px; font-size: 12px; color: var(--muted); margin: 0; }
+    .tmp-run .big { font-size: 22px; font-weight: 700; letter-spacing: -.4px; font-variant-numeric: tabular-nums; }
+    .tmp-run .sub { font-size: 13px; color: var(--muted); }
     /* stove not answered yet, or not answering: controls disabled, values dimmed */
-    .nostove .hero button, .nostove .climate button, .nostove .scale { pointer-events: none; opacity: .45; }
+    /* (the Timer stays usable: WPalaControl runs it) */
+    .nostove .hero button:not(.tm-btn, #tmPill, .tmp button), .nostove .climate button, .nostove .scale { pointer-events: none; opacity: .45; }
     .nostove .hero .state, .nostove .flame, .nostove .temps .lbl + .v, .nostove .gap, .nostove .readings dd, .nostove .climate dd, .nostove .ctl .h .v { opacity: .45; }
 
     @media (max-width: 760px) {
@@ -182,6 +223,7 @@
         <span class="pill" id="liveState"><span class="dot"></span><span>Waiting</span></span>
         <span class="sub" id="lastRefresh"></span>
         <button type="button" class="pill" id="chronoPill" hidden><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/></svg><span></span></button>
+        <button type="button" class="pill" id="tmPill" hidden title="Open the timer"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/></svg><span></span></button>
     </div>
     <div class="card-b">
         <div class="flame off" id="flame"><svg aria-hidden="true" viewBox="0 0 60 80"><path class="outer" d="M30 2C34 18 52 26 52 50a22 22 0 0 1-44 0c0-12 6-18 10-24 2 8 6 11 9 11C27 24 24 14 30 2z"/><path class="inner" d="M30 38c2 8 12 11 12 22a12 12 0 0 1-24 0c0-7 5-10 7-14 1 4 3 5 5 5 0-5-2-8 0-13z"/></svg></div>
@@ -198,12 +240,32 @@
         <div class="onoff" id="onOff" hidden>
             <button type="button" class="power-btn" id="powerBtn"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8M6.3 7.3a8 8 0 1 0 11.4 0"/></svg></button>
             <small class="hint" id="powerLbl"></small>
+            <button type="button" class="tm-btn" id="tmBtn"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/></svg><span>Timer</span></button>
+        </div>
+        <!-- Timer: switch the stove on or off once, after a delay (run by WPalaControl) -->
+        <div class="tmp" id="tmp" hidden>
+            <div class="tmp-h"><b>Timer</b><span class="sub" id="tmpSub"></span><button type="button" class="icon-btn" id="tmClose" title="Close" aria-label="Close"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+            <div id="tmEdit">
+                <div class="tmp-row"><span class="lbl">Switch</span><div class="tmp-chips" id="tmActs"><button type="button" data-a="on">On</button><button type="button" data-a="off">Off</button></div></div>
+                <div class="tmp-row" style="margin-top:12px"><span class="lbl">In</span>
+                    <div class="tmp-dur"><button type="button" data-step="-15" aria-label="15 minutes less">−</button><b id="tmDur"></b><button type="button" data-step="15" aria-label="15 minutes more">+</button></div>
+                    <div class="tmp-chips" id="tmChips"></div>
+                </div>
+                <div class="tmp-row" style="margin-top:10px"><span class="lbl">At</span><input type="time" id="tmAt" step="900" aria-label="Time"><span class="tmp-sum" id="tmSum"></span></div>
+            </div>
+            <div class="tmp-run" id="tmRun" hidden><div class="big" id="tmLeft"></div><div class="sub" id="tmRunSub"></div></div>
+            <div class="tmp-f">
+                <p class="help" id="tmHelp"></p>
+                <button type="button" class="btn sm danger" id="tmCancel" hidden>Cancel timer</button>
+                <button type="button" class="btn sm ghost" id="tmChange" hidden>Change</button>
+                <button type="button" class="btn sm primary" id="tmStart">Start timer</button>
+            </div>
         </div>
         <!-- Chrono on: today's programs (opens the Chrono tab) -->
         <button type="button" class="daytl" id="dayTl" hidden title="Open the Chrono tab">
             <span class="h"><span id="dayTlDay"></span><span id="dayTlProg"></span></span>
             <span class="bar" id="dayTlBar"></span>
-            <span class="scale-h" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></span>
+            <span class="scale-h" aria-hidden="true"><span style="left:0">0h</span><span style="left:25%">6h</span><span style="left:50%">12h</span><span style="left:75%">18h</span><span style="left:100%">24h</span></span>
         </button>
     </div>
 </div>
@@ -376,6 +438,8 @@
     // Off (0): switched off, Chrono doesn't switch it on. Off Timer (1): off, waiting for Chrono, which switches it on
     // at the next program start
     function offLine() {
+        const t = timerEnd();
+        if (t?.a === 'on') return `Switched off, the timer switches it on <b>at ${t.time}${t.today ? '' : ' tomorrow'}</b>`;
         if (values.STATUS !== 1) return 'Switched off';
         const next = nextChronoStart();
         return next ? `Waiting for Chrono, which switches it on <b>${next}</b>` : 'Waiting for the next Chrono program';
@@ -711,19 +775,31 @@
         const now = stoveNow(), el = $('#dayTl', root);
         el.hidden = !chrstatus || !kept.chrono || !now;
         if (el.hidden) return;
-        const progs = dayPrograms(now.day), pct = m => m / 14.4 + '%';
+        const progs = dayPrograms(now.day);
         const run = progs.find(x => x.start <= now.min && now.min < x.stop), next = progs.find(x => x.start > now.min);
         $('#dayTlDay', root).textContent = 'Today · ' + DAYS[now.day];
         $('#dayTlProg', root).innerHTML = run ? `<b>P${run.p}</b> ${run.t[0]}–${run.t[1]} at <b>${run.t[2]} °C</b>`
             : next ? `next <b>P${next.p}</b> at ${hhmm(next.start)}` : progs.length ? 'no more program today' : 'no program today';
-        $('#dayTlBar', root).replaceChildren(...progs.map(x => {
+        drawDayBar(progs.map(x => ({ start: x.start, stop: x.stop, run: x === run, color: PROG_COLORS[x.p - 1], title: `P${x.p} ${x.t[0]}–${x.t[1]} · ${x.t[2]} °C` })), now.min, now.time);
+    }
+
+    // the 24 h bar of the day: slots { start, stop (minutes), run, color, title }, past ones faded, the one running filled,
+    // then the time cursor with its time
+    function drawDayBar(items, nowMin, nowTime) {
+        const pct = m => m / 14.4 + '%';
+        $('#dayTlBar', root).replaceChildren(...items.map(x => {
             const bar = document.createElement('i');
-            bar.className = x === run ? 'run' : x.stop <= now.min ? 'past' : '';
-            bar.style.cssText = `left:${pct(x.start)};width:${pct(x.stop - x.start)};--c:${PROG_COLORS[x.p - 1]}`;
-            bar.title = `P${x.p} ${x.t[0]}–${x.t[1]} · ${x.t[2]} °C`;
+            bar.className = x.run ? 'run' : x.stop <= nowMin ? 'past' : '';
+            bar.style.cssText = `left:${pct(x.start)};width:${pct(x.stop - x.start)};--c:${x.color}`;
+            bar.title = x.title;
             return bar;
-        }), Object.assign(document.createElement('span'), { className: 'now', style: `left:${pct(now.min)}` }));
-        $('#dayTlBar .now', root).dataset.t = now.time;
+        }), Object.assign(document.createElement('span'), { className: 'now', style: `left:${pct(nowMin)}` }));
+        $('#dayTlBar .now', root).dataset.t = nowTime;
+        // the Timer, when it ends today: a dashed line with its action
+        const t = timerEnd(nowMin);
+        if (t?.today) $('#dayTlBar', root).append(Object.assign(document.createElement('span'), { className: 'tmk', style: `left:${pct(t.min)}` }));
+        if (t?.today) $('#dayTlBar .tmk', root).dataset.t = `${t.a} ${t.time}`;
+        $('#dayTl', root).classList.toggle('withtm', !!t?.today);
     }
 
     // next program start after the stove time: "at 17:00", "tomorrow at 06:30", "Tue at 06:30" (null: none or not loaded)
@@ -732,16 +808,224 @@
         return next ? `${next.when === 'at' ? '' : next.when + ' '}at ${hhmm(next.x.start)}` : null;
     }
 
+    // -- WPalaControl chrono: when it runs the stove (configuration chrsrc 1), the pill shows its state (CHRST of WPC ALLS)
+    // and its slots (configuration chr), at the WPalaControl time (CLOCKMOW of WPC ALLS) ------------------------------------
+
+    let wpc = null;       // { progs: { program id: { name, setp (°C) } }, week: [[{ start, end, p }] x7] (minutes), rea (applied again every hour) }, null: the stove chrono runs the stove
+    let wpcStatus = null; // { st (CHRST), src (CLOCKSRC), mow (CLOCKMOW), at (when it was received) }
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+    // WPalaControl chrono from the configuration (same compact form as the Chrono tab: "start-end:program" slots per day)
+    function wpcFromConfig(config) {
+        if (config?.chrsrc !== 1) return null;
+        const progs = {};
+        (config.chr?.p || []).forEach((x, i) => { if (x) progs[i + 1] = { name: x[0], setp: x[1] / 10 }; });
+        const week = [0, 1, 2, 3, 4, 5, 6].map(d => (config.chr?.w?.[d] || '').split(',').filter(Boolean)
+            .map(x => x.split(/[-:]/).map(Number)).map(([start, end, p]) => ({ start, end, p })));
+        return { progs, week, rea: !!config.chr?.rea };
+    }
+    const W_COLORS = ['#2f6fed', '#17a35a', '#d9822b', '#7a5af8', '#d64545', '#1aa3b8', '#c2559a', '#7d8a2e']; // same as the Chrono tab
+
+    // WPalaControl time: day (0 Monday) and minute, from the last WPC ALLS (CLOCKMOW, moves on with the time), null: unknown
+    function wpcNow() {
+        if (!wpcStatus || !(wpcStatus.mow >= 0)) return null;
+        const m = (wpcStatus.mow + Math.floor((Date.now() - wpcStatus.at) / 60000)) % 10080;
+        return { day: Math.floor(m / 1440), min: m % 1440 };
+    }
+
+    // WPC ALLS received (load or live update): the WPalaControl chrono state and time
+    function wpcFromData(data) {
+        if (!('CHRST' in data)) return;
+        wpcStatus = { st: data.CHRST, src: data.CLOCKSRC, mow: data.CLOCKMOW, at: Date.now() };
+        if (wpc) showChrono(values.CHRSTATUS);
+    }
+
+    // slot in progress ("Comfort until 22:00") or the next start ("next Eco at 17:30", "next Eco tomorrow 06:30",
+    // "next Eco Tue 06:30"), like the stove chrono programs
+    function wpcProgram() {
+        const now = wpcNow();
+        if (!now) return '';
+        const run = wpc.week[now.day].find(s => s.start <= now.min && now.min < s.end);
+        if (run) return `${wpc.progs[run.p].name} until ${hhmm(run.end)}`;
+        for (let i = 0; i < 8; i++) {
+            const x = wpc.week[(now.day + i) % 7].find(s => i > 0 || s.start > now.min);
+            if (x) return `next ${wpc.progs[x.p].name} ${i === 0 ? 'at' : i === 1 ? 'tomorrow' : DAYS[(now.day + i) % 7].substring(0, 3)} ${hhmm(x.start)}`;
+        }
+        return 'no slot';
+    }
+
+    // today's slots on the 24 h bar, like the stove chrono programs (WPalaControl chrono on or paused, time known)
+    function showWpcTimeline(shown) {
+        const now = wpcNow(), el = $('#dayTl', root);
+        el.hidden = !shown || !now;
+        if (el.hidden) return;
+        const slots = wpc.week[now.day], run = slots.find(s => s.start <= now.min && now.min < s.end), next = slots.find(s => s.start > now.min);
+        const name = s => esc(wpc.progs[s.p].name);
+        $('#dayTlDay', root).textContent = 'Today · ' + DAYS[now.day];
+        $('#dayTlProg', root).innerHTML = run ? `<b>${name(run)}</b> ${hhmm(run.start)}–${hhmm(run.end)} at <b>${fmt(wpc.progs[run.p].setp)} °C</b>`
+            : next ? `next <b>${name(next)}</b> at ${hhmm(next.start)}` : slots.length ? 'no more slot today' : 'no slot today';
+        drawDayBar(slots.map(s => ({ start: s.start, stop: s.end, run: s === run, color: W_COLORS[s.p - 1], title: `${wpc.progs[s.p].name} ${hhmm(s.start)}–${hhmm(s.end)} · ${fmt(wpc.progs[s.p].setp)} °C` })),
+            now.min, hhmm(now.min));
+    }
+
+    function showWpcChrono() {
+        const pill = $('#chronoPill', root), st = wpcStatus?.st;
+        pill.hidden = false;
+        let text = 'WPalaControl chrono off', state = '', detail = '';
+        if (st === 'paused') {
+            text = 'WPalaControl chrono paused';
+            state = 'warn';
+            detail = wpcStatus.src === 'none' ? 'time unknown' : 'waiting for the stove';
+        }
+        else if (st === 'slot' || st === 'gap') {
+            text = 'WPalaControl chrono on';
+            state = 'ok';
+            detail = wpcProgram();
+        }
+        setPillState(pill, state);
+        pill.lastElementChild.innerHTML = text + (detail ? '<span class="pd"> · <b>' + esc(detail) + '</b></span>' : '');
+        pill.title = 'WPalaControl chrono · open the Chrono tab';
+        showWpcTimeline(st === 'slot' || st === 'gap' || st === 'paused');
+    }
+
     function showChrono(chrstatus) {
+        // the stove chrono switched on (on the stove or the app) takes over: the module then goes back to the stove chrono
+        if (wpc && !chrstatus) return showWpcChrono();
         const pill = $('#chronoPill', root);
         pill.hidden = false;
         setPillState(pill, chrstatus ? 'ok' : '');
         if (chrstatus) loadChrono();
         const prog = chrstatus ? chronoProgram(values.STATUS === 1) : '';
-        pill.lastElementChild.innerHTML = (chrstatus ? 'Chrono on' : 'Chrono off') + (prog ? ' · <b>' + prog + '</b>' : '');
+        pill.lastElementChild.innerHTML = (chrstatus ? 'Stove chrono on' : 'Stove chrono off') + (prog ? '<span class="pd"> · <b>' + prog + '</b></span>' : '');
         pill.title = 'Open the Chrono tab';
         showDayTimeline(chrstatus);
     }
+
+    // -- Timer: switches the stove on or off once (the opposite of its state unless chosen), after 15 min .. 24 h (run by WPalaControl, set with WPC
+    // TMWR, counted from when it was set; TIMER of WPC ALLS: { ACTION: 0 | 1, LEFT (s), END }, null when none) ------------
+
+    let tmStatus = null; // { a, left (s), end (minute of the week, -1 unknown), at (when it was received) }
+    let draft = 60, tmEditing = false; // delay chosen (minutes), panel showing the choice while a Timer runs
+    // action chosen in the panel, null: the opposite of the stove state (on or off already is allowed: the chrono may switch it
+    // in the meantime; the module then does nothing when the stove is still in that state)
+    let tmAction = null;
+    const timerAction = () => tmAction ?? (isOn(values.STATUS) ? 'off' : 'on');
+    const durText = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}`;
+    // minute of the day of the WPalaControl clock (the browser one while it is unknown)
+    const clockMin = () => wpcNow()?.min ?? (d => d.getHours() * 60 + d.getMinutes())(new Date());
+
+    let tmCancelling = false; // cancelled here: no "cancelled" message from the live update that follows
+    // TIMER of WPC ALLS (load or live update) or of the WPC TMWR answer
+    function timerFromData(data) {
+        if (!('TIMER' in data)) return;
+        const before = timerEnd();
+        const t = data.TIMER;
+        tmStatus = t ? { a: t.ACTION ? 'on' : 'off', left: t.LEFT, end: t.END, at: Date.now() } : null;
+        // gone: ended (switches the stove), or cancelled elsewhere (stove switched from WPalaControl or Home Assistant, another page)
+        if (before && !tmStatus && !tmCancelling) toast(before.left <= 1 ? `Timer done: switching the stove ${before.a}` : 'Timer cancelled');
+        drawTimer();
+        showState(); // the Off line names a Timer switching the stove on
+        if (wpc || values.CHRSTATUS) showChrono(values.CHRSTATUS); // the dashed line on today's bar
+    }
+
+    // Timer running: { a, left (minutes), min (minute of the day), time 'HH:MM', today }; its end comes from the module (END of TIMER,
+    // minute of the week of the WPalaControl clock), counted from nowMin (minute of the day) while that clock is unknown
+    function timerEnd(nowMin = clockMin()) {
+        if (!tmStatus) return null;
+        const left = Math.max(0, Math.ceil((tmStatus.left - (Date.now() - tmStatus.at) / 1000) / 60)), day = wpcNow()?.day;
+        if (tmStatus.end >= 0 && day !== undefined)
+            return { a: tmStatus.a, left, min: tmStatus.end % 1440, time: hhmm(tmStatus.end % 1440), today: Math.floor(tmStatus.end / 1440) === day };
+        const end = nowMin + left;
+        return { a: tmStatus.a, left, min: end % 1440, time: hhmm(end % 1440), today: end < 1440 };
+    }
+
+    function drawTimer() {
+        const t = timerEnd(), act = timerAction();
+        const pill = $('#tmPill', root);
+        pill.hidden = !t;
+        if (t) $('span', pill).innerHTML = `Timer: <b>${t.a} at ${t.time}</b>${t.today ? '' : ' tomorrow'}`;
+        $('#tmBtn', root).classList.toggle('run', !!t);
+        $('#tmBtn span', root).textContent = t ? `${t.a === 'off' ? 'Off' : 'On'} in ${durText(t.left)}` : 'Timer';
+        const run = !!t && !tmEditing;
+        $('#tmEdit', root).hidden = run;
+        $('#tmRun', root).hidden = !run;
+        $('#tmCancel', root).hidden = !t;
+        $('#tmChange', root).hidden = !run;
+        $('#tmStart', root).hidden = run;
+        $('#tmStart', root).textContent = t ? 'Update timer' : 'Start timer';
+        $('#tmpSub', root).textContent = run ? 'running' : '';
+        if (run) {
+            $('#tmLeft', root).textContent = `Switches the stove ${t.a} in ${durText(t.left)}`;
+            $('#tmRunSub', root).textContent = `at ${t.time}${t.today ? '' : ' tomorrow'}`;
+        } else {
+            const end = clockMin() + draft;
+            $$('#tmActs button', root).forEach(b => b.classList.toggle('on', b.dataset.a === act));
+            $('#tmDur', root).textContent = durText(draft);
+            $('#tmChips', root).innerHTML = [30, 60, 120, 240, 480].map(m => `<button type="button" data-m="${m}" class="${draft === m ? 'on' : ''}">${durText(m)}</button>`).join('');
+            if (document.activeElement !== $('#tmAt', root)) $('#tmAt', root).value = hhmm(end % 1440);
+            $('#tmSum', root).innerHTML = `<b>${act === 'off' ? 'Off' : 'On'} at ${hhmm(end % 1440)}</b>${end < 1440 ? '' : ' tomorrow'}`
+                + (isOn(values.STATUS) === (act === 'on') ? ` · only if the stove is ${act === 'on' ? 'off' : 'on'} by then` : '');
+        }
+        const wpcOn = wpc && wpcStatus && wpcStatus.st !== 'off';
+        // a user switching the stove the Timer's way cancels it (done), the other way keeps it
+        $('#tmHelp', root).textContent = `WPalaControl switches the stove at the chosen time. The timer is cancelled if WPalaControl restarts, or if you switch the stove ${run ? t.a : act} yourself (here or from Home Assistant) before it does.`
+            // independent of the chronos: they keep switching the stove at their own times
+            + (wpcOn ? ` The WPalaControl chrono still switches the stove at the start and end of its slots${wpc.rea ? ', and every hour during a slot' : ''}: one that comes after the timer can undo it.`
+                : !wpc && values.CHRSTATUS ? ' The Stove chrono still switches the stove at the start and end of its programs: one that comes after the timer can undo it.' : '');
+    }
+
+    $('#tmBtn', root).addEventListener('click', () => { $('#tmp', root).hidden = !$('#tmp', root).hidden; tmEditing = false; tmAction = null; drawTimer(); });
+    $('#tmPill', root).addEventListener('click', () => {
+        $('#tmp', root).hidden = false;
+        tmEditing = false;
+        tmAction = null;
+        drawTimer();
+        $('#tmp', root).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+    $('#tmClose', root).addEventListener('click', () => { $('#tmp', root).hidden = true; tmEditing = false; tmAction = null; drawTimer(); });
+    $('#tmp', root).addEventListener('click', evt => {
+        const a = evt.target.closest('[data-a]');
+        if (a) { tmAction = a.dataset.a; return drawTimer(); }
+        const st = evt.target.closest('[data-step]');
+        if (st) { draft = Math.min(1440, Math.max(15, draft + Number(st.dataset.step))); return drawTimer(); }
+        const ch = evt.target.closest('[data-m]');
+        if (ch) { draft = Number(ch.dataset.m); return drawTimer(); }
+    });
+    // a time instead of a delay: the next one (tomorrow when earlier than now), to the quarter of an hour
+    $('#tmAt', root).addEventListener('change', evt => {
+        if (!evt.target.value) return;
+        const [h, m] = evt.target.value.split(':').map(Number);
+        let d = h * 60 + m - clockMin();
+        if (d <= 0) d += 1440;
+        draft = Math.min(1440, Math.max(15, Math.round(d / 15) * 15));
+        evt.target.blur();
+        drawTimer();
+    });
+    // sends the Timer (WPC TMWR 0|1 minutes) or its cancellation (WPC TMWR 0 0); the answer is the Timer (TIMER), shown at once
+    function sendTimer(cmd, done) {
+        stoveCmd(cmd, r => {
+            if (r.SUCCESS) {
+                timerFromData(r.DATA);
+                done();
+            }
+            tmCancelling = false;
+        });
+    }
+    $('#tmStart', root).addEventListener('click', () => {
+        const action = timerAction(), end = clockMin() + draft, at = hhmm(end % 1440) + (end < 1440 ? '' : ' tomorrow');
+        sendTimer(`WPC TMWR ${action === 'on' ? 1 : 0} ${draft}`, () => { tmEditing = false; tmAction = null; toast(`Timer set: stove ${action} at ${at}`); drawTimer(); });
+    });
+    $('#tmChange', root).addEventListener('click', () => {
+        const t = timerEnd();
+        draft = Math.min(1440, Math.max(15, Math.round(t.left / 15) * 15));
+        tmAction = t.a; // the running one, until changed
+        tmEditing = true;
+        drawTimer();
+    });
+    $('#tmCancel', root).addEventListener('click', () => {
+        tmCancelling = true;
+        sendTimer('WPC TMWR 0 0', () => { tmEditing = false; tmAction = null; toast('Timer cancelled'); drawTimer(); });
+    });
 
     // -- Display of the stove values --------------------------------------------------
 
@@ -760,6 +1044,7 @@
         }
         if (v.CHRSTATUS !== undefined) showChrono(v.CHRSTATUS);
         showState();
+        drawTimer(); // its action is the opposite of the stove state
         drawTemp();
         showControls();
 
@@ -867,6 +1152,11 @@
     // status values (/gs2 or SSE event, both send the full status) are displayed with data-k / data-show
     loadStatus(root, id, { afterLoad: colorPills });
 
+    // scheduler state (WPalaControl chrono, Timer, clock): WPC ALLS, then its live updates
+    const schedFromData = data => { wpcFromData(data); timerFromData(data); };
+    const loadSched = () => stoveCmd('WPC ALLS', r => r.SUCCESS && schedFromData(r.DATA));
+    loadSched();
+
     // protocol name and fine setpoint option come from the configuration (haproto 0:Disabled, 1:MQTT),
     // the first stove load waits for it (the fine setpoint option is part of the stove description)
     getJSON('/gc' + id,
@@ -874,6 +1164,8 @@
             config ??= {};
             $('#haproto', root).textContent = ['Disabled', 'MQTT'][config.haproto] ?? config.haproto;
             fineSetPoint = !!config.finesp;
+            wpc = wpcFromConfig(config);
+            if (wpc) showChrono(values.CHRSTATUS);
             if (!kept.alls) loadStove();
             else if (stove) stove.fine = fineSetPoint && kept.stdt.FLUID === 0; // option changed in the settings meanwhile
         },
@@ -883,21 +1175,27 @@
         }
     );
 
-    // live updates while the page is shown: status update (no SUCCESS key) or stove values;
+    // live updates while the page is shown: status update (no SUCCESS key), scheduler state (WPC ALLS) or stove values;
     // after a reconnection (tab shown again, resumed), the values missed meanwhile are loaded again
     const stopEvents = connectEvents(id, msg => {
         if (!('SUCCESS' in msg)) {
             fillStatus(root, msg);
             colorPills(msg);
         }
+        else if (msg.INFO?.CMD === 'WPC ALLS') schedFromData(msg.DATA);
         else parseLiveData(msg);
     }, $('#liveState', root), () => {
         loadStatus(root, id, { afterLoad: colorPills });
+        loadSched();
         loadStove();
     });
 
     // the running program (and the next start in the Off line) changes with the time
-    const chronoTimer = setInterval(() => { if (values.CHRSTATUS) { showChrono(1); showState(); } }, 30000);
+    // and the Timer counts down
+    const chronoTimer = setInterval(() => {
+        if (values.CHRSTATUS || wpc) { showChrono(values.CHRSTATUS); showState(); }
+        if (!tmEditing) drawTimer();
+    }, 30000);
 
     // cleanup called by unloadPage() when leaving this page
     return function () {

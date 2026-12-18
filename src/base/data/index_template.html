@@ -287,6 +287,7 @@
         // options (all optional):
         //   afterLoad(form, data) : extra setup once the form is filled
         //   beforeSubmit(form)    : adjust values just before posting
+        //   afterSave(form)       : once this form is saved (/sc<id> answered OK)
         //   redirectUrl(form)     : give it when applying this config makes the device reconnect (WiFi):
         //                           the page then waits for the device at the returned URL (default: this page)
         function configForm(root, id, options = {}) {
@@ -429,6 +430,7 @@
                     () => {
                         entry.dirty = false;
                         entry.savedPassword = entry.form.elements.wp?.value;
+                        entry.options.afterSave?.(entry.form);
                         if (entry.options.redirectUrl) reconnectUrl = entry.options.redirectUrl(entry.form) || location.origin;
                         saveNext();
                     },

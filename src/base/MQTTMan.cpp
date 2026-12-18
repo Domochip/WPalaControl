@@ -175,7 +175,8 @@ MQTTMan::MQTTMan()
 }
 
 void MQTTMan::begin(bool enabled, const char *hostname, uint16_t port, const char *username, const char *password, const char *baseTopic,
-                    ConnectedCallback connectedCallback, MessageCallback messageCallback, DisconnectedCallback disconnectedCallback)
+                    ConnectedCallback connectedCallback, MessageCallback messageCallback, DisconnectedCallback disconnectedCallback,
+                    uint16_t bufferSize /* = 512 */)
 {
     disconnect();
 
@@ -183,10 +184,9 @@ void MQTTMan::begin(bool enabled, const char *hostname, uint16_t port, const cha
     if (!enabled)
         return;
 
-    // the largest packet that must fully fit in the buffer is the MQTT CONNECT packet
-    // (about 270 bytes worst-case: max baseTopic + max username/password + will topic).
-    // 512 gives a x2 safety margin
-    setBufferSize(512);
+    // the packets that must fully fit in the buffer: the MQTT CONNECT one (about 270 bytes worst-case: max baseTopic + max
+    // username/password + will topic, so 512 by default gives a x2 safety margin), and the messages received
+    setBufferSize(bufferSize < 512 ? 512 : bufferSize);
     setServer(hostname, port);
     setBaseTopic(baseTopic);
     _connectedCallBack = connectedCallback;

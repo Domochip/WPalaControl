@@ -71,6 +71,11 @@ void Core::fillStatusJSON(JsonVariant json)
   } else {
     json[F("localtime")] = "NTP not synchronized";
   }
+  // NTP state (never, synced, lost) and seconds since the last synchronization
+  static const char *const ntpStates[] = {"never", "synced", "lost"};
+  json[F("ntp")] = ntpStates[(uint8_t)TimeManager::getNtpState()];
+  if (TimeManager::isNtpSynchronized())
+    json[F("ntpage")] = TimeManager::getNtpSyncAge();
   
   json[F("freeheap")] = ESP.getFreeHeap();
 
