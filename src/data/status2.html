@@ -808,14 +808,14 @@
         return next ? `${next.when === 'at' ? '' : next.when + ' '}at ${hhmm(next.x.start)}` : null;
     }
 
-    // -- WPalaControl chrono: when it runs the stove (configuration chrsrc 1), the pill shows its state (CHRST of WPC ALLS)
-    // and its slots (configuration chr), at the WPalaControl time (CLOCKMOW of WPC ALLS) ------------------------------------
+    // -- WPalaControl chrono: when it runs the stove (CHRSRC 1 of WPC ALLS), the pill shows its state (CHRST of WPC ALLS)
+    // and its slots (chr of WPC CJRD), at the WPalaControl time (CLOCKMOW of WPC ALLS) --------------------------------------
 
     let wpc = null;       // { progs: { program id: { name, setp (°C) } }, week: [[{ start, end, p }] x7] (minutes), rea (applied again every hour) }, null: the stove chrono runs the stove
     let wpcStatus = null; // { st (CHRST), src (CLOCKSRC), mow (CLOCKMOW), at (when it was received) }
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-    // WPalaControl chrono from the configuration (same compact form as the Chrono tab: "start-end:program" slots per day)
+    // WPalaControl chrono from WPC CJRD ({chrsrc, chr}, same compact form as the Chrono tab: "start-end:program" slots per day)
     function wpcFromConfig(config) {
         if (config?.chrsrc !== 1) return null;
         const progs = {};
@@ -833,11 +833,29 @@
         return { day: Math.floor(m / 1440), min: m % 1440 };
     }
 
-    // WPC ALLS received (load or live update): the WPalaControl chrono state and time
+    // WPC ALLS received (load or live update): the WPalaControl chrono state and time. When the chrono in use (CHRSRC) isn't
+    // the one shown (page load, chosen on the Chrono page or through the API, stove chrono taking over), the WPalaControl
+    // chrono is read with WPC CJRD, or dropped for the stove chrono
+    let wpcReading = false; // WPC CJRD sent, not answered yet
     function wpcFromData(data) {
         if (!('CHRST' in data)) return;
         wpcStatus = { st: data.CHRST, src: data.CLOCKSRC, mow: data.CLOCKMOW, at: Date.now() };
-        if (wpc) showChrono(values.CHRSTATUS);
+        if ((data.CHRSRC === 1) === !!wpc) {
+            if (wpc) showChrono(values.CHRSTATUS);
+        }
+        else if (data.CHRSRC !== 1) {
+            wpc = null;
+            showChrono(values.CHRSTATUS);
+        }
+        else if (!wpcReading) {
+            wpcReading = true;
+            stoveCmd('WPC CJRD', r => {
+                wpcReading = false;
+                if (!r.SUCCESS) return;
+                wpc = wpcFromConfig(r.DATA);
+                showChrono(values.CHRSTATUS);
+            });
+        }
     }
 
     // slot in progress ("Comfort until 22:00") or the next start ("next Eco at 17:30", "next Eco tomorrow 06:30",
@@ -1164,8 +1182,6 @@
             config ??= {};
             $('#haproto', root).textContent = ['Disabled', 'MQTT'][config.haproto] ?? config.haproto;
             fineSetPoint = !!config.finesp;
-            wpc = wpcFromConfig(config);
-            if (wpc) showChrono(values.CHRSTATUS);
             if (!kept.alls) loadStove();
             else if (stove) stove.fine = fineSetPoint && kept.stdt.FLUID === 0; // option changed in the settings meanwhile
         },
