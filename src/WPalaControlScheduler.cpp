@@ -11,7 +11,7 @@
 //
 // WPalaControl chrono (chronoRun, every 10 seconds): weekly schedule of slots and programs (data: WPalaControlChrono). When
 // the slot in progress or its program changes: the program is applied (setpoint, power, fans) and the stove switched on; at
-// the end of a slot not followed by another one, the stove is switched off (option). Only one chrono switches the stove:
+// the end of a slot not followed by another one, the stove is switched off (option). Only one chrono controls the stove:
 // choosing the WPalaControl chrono switches the stove chrono off, once (switchStoveChronoOff: not chosen when the stove doesn't
 // answer); switching the stove chrono on gives it back (stoveChronoTakesOver, also when it was on at boot or after a restore).
 //
@@ -37,7 +37,7 @@ void WPalaControl::schedulerRun()
 
   timerRun();
 
-  // WPalaControl chrono evaluated every 10 seconds (also when it doesn't run the stove: its state is then "off"), and
+  // WPalaControl chrono evaluated every 10 seconds (also when it doesn't control the stove: its state is then "off"), and
   // at once when it changed
   if (_chronoChanged || millis() - _chronoLastRunMillis >= 10000)
   {
@@ -61,7 +61,7 @@ void WPalaControl::schedulerRun()
 // Returns false when MQTT is used and the publish of the scheduler state failed
 bool WPalaControl::schedulerPublishTick(bool stoveAnswered)
 {
-  // stove chrono switched on (stove panel, or on at boot or after a restore) while the WPalaControl chrono runs the stove
+  // stove chrono switched on (stove panel, or on at boot or after a restore) while the WPalaControl chrono controls the stove
   if (stoveAnswered && _chronoSource == ChronoSource::WPalaControl)
   {
     bool on;
@@ -339,7 +339,7 @@ void WPalaControl::chronoApplyProgram(const WPalaControlChrono::Program &prog)
 }
 
 //==========================================
-// Only one chrono switches the stove
+// Only one chrono controls the stove
 //==========================================
 
 //------------------------------------------
@@ -371,7 +371,7 @@ bool WPalaControl::switchStoveChronoOff()
 }
 
 //------------------------------------------
-// The stove chrono was switched on (SET CSST, stove panel) while the WPalaControl chrono runs the stove: both would switch the
+// The stove chrono was switched on (SET CSST, stove panel) while the WPalaControl chrono controls the stove: both would switch the
 // stove, so the stove chrono becomes the one used (saved; the engine stops at the next loop and publishes it)
 void WPalaControl::stoveChronoTakesOver()
 {
@@ -481,7 +481,7 @@ static const __FlashStringHelper *flashListItem(PGM_P list, uint8_t n)
 // Scheduler state, answer of WPC ALLS, also pushed to the web pages when it changes (see schedulerRun):
 //   CLOCKSRC: where the time comes from: "ntp", "wpalacontrol" (module clock, NTP lost), "stove" (NTP never reached), "none"
 //   CLOCKMOW: current minute of the week of that clock (Monday 00:00 = 0), -1 unknown
-//   CHRSRC:   chrono running the stove: 0 the stove chrono (its on / off: CHRSTATUS of GET ALLS), 1 the WPalaControl chrono
+//   CHRSRC:   chrono controlling the stove: 0 the stove chrono (its on / off: CHRSTATUS of GET ALLS), 1 the WPalaControl chrono
 //   CHRON:    WPalaControl chrono on (1) or off (0)
 //   CHRST:    WPalaControl chrono state: "off" (off or not in use), "paused", "gap" (between slots), "slot"
 //   CHRPROG:  program of the slot in progress, null outside a slot

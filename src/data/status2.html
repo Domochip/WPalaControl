@@ -808,10 +808,10 @@
         return next ? `${next.when === 'at' ? '' : next.when + ' '}at ${hhmm(next.x.start)}` : null;
     }
 
-    // -- WPalaControl chrono: when it runs the stove (CHRSRC 1 of WPC ALLS), the pill shows its state (CHRST of WPC ALLS)
+    // -- WPalaControl chrono: when it controls the stove (CHRSRC 1 of WPC ALLS), the pill shows its state (CHRST of WPC ALLS)
     // and its slots (chr of WPC CJRD), at the WPalaControl time (CLOCKMOW of WPC ALLS) --------------------------------------
 
-    let wpc = null;       // { progs: { program id: { name, setp (°C) } }, week: [[{ start, end, p }] x7] (minutes), rea (applied again every hour) }, null: the stove chrono runs the stove
+    let wpc = null;       // { progs: { program id: { name, setp (°C) } }, week: [[{ start, end, p }] x7] (minutes), rea (applied again every hour) }, null: the stove chrono controls the stove
     let wpcStatus = null; // { st (CHRST), src (CLOCKSRC), mow (CLOCKMOW), at (when it was received) }
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 

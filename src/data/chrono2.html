@@ -709,7 +709,7 @@
     $('#ntpLink', root).addEventListener('click', () => openSettings('#ntps'));
 
     // -- WPalaControl chrono: weekly schedule run by the module (config "chr", saved with WPC CJWR) --------------------
-    // Page form: { wpc (true: the WPalaControl chrono runs the stove, chrsrc 1 in the configuration), on, gap, rea, progs: [{ id 1..8, name, setp °C, power, fan, fan3, fan4 (null: kept as it is) }],
+    // Page form: { wpc (true: the WPalaControl chrono controls the stove, chrsrc 1 in the configuration), on, gap, rea, progs: [{ id 1..8, name, setp °C, power, fan, fan3, fan4 (null: kept as it is) }],
     //              week: [[{ start, end (minutes), p (program id) }] x7] }
 
     const $$ = (sel, el) => [...el.querySelectorAll(sel)];
@@ -1078,7 +1078,7 @@
         wShowSource();
     }));
 
-    // chr: WPalaControl chrono changes; wpc (optional): chrono running the stove, sent as chrsrc (true: 1, the WPalaControl chrono, false: 0, the stove chrono).
+    // chr: WPalaControl chrono changes; wpc (optional): chrono controlling the stove, sent as chrsrc (true: 1, the WPalaControl chrono, false: 0, the stove chrono).
     // Saved with WPC CJWR, posted (the chrono is too long for a URL)
     function postChrono(chr, wpc) {
         const body = wpc === undefined ? { chr } : { chrsrc: wpc ? 1 : 0, chr };

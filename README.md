@@ -120,7 +120,7 @@ The web interface has four pages (**Overview**, **Chrono**, **Settings** and **F
 ![Overview page](img/overview.png)
 
 1. **Live**: values update by themselves. When a newer page takes the live updates, this one shows **Paused**: click **Resume** to get them back
-2. **Chrono**: the chrono switching the stove (Stove chrono or WPalaControl chrono), whether it is on, and the running or next program (click to open the [Chrono](#chrono) page). When a Timer is set, a second pill shows when it switches the stove
+2. **Chrono**: the chrono controlling the stove (Stove chrono or WPalaControl chrono), whether it is on, and the running or next program (click to open the [Chrono](#chrono) page). When a Timer is set, a second pill shows when it switches the stove
 3. **What the stove is doing**: state with its status name and code, and the cycle (Off, Ignition, Burning, Stopping)
 4. **Power button**: click to switch on, **hold 1 second** to switch off. During an alarm, hold it to reset the alarm (this also switches the stove off)
 5. **Timer**: switches the stove on or off once, after a delay (15 minutes to 24 hours) or at a time of day. It is run by the module, so it works with or without a chrono. If you switch the stove on yourself (web page, Home Assistant, HTTP API) while a Timer is set to switch it on, the Timer is cancelled, and the same goes for off. A reboot of the module (power cut, firmware update) also cancels it
@@ -136,7 +136,7 @@ Below, the **Device** cards show the module **System** (firmware, serial number,
 
 ### Chrono
 
-Two chronos can switch the stove. Choose one at the top of the page:
+Two chronos can control the stove. Choose one at the top of the page:
 
 - **Stove chrono**: runs on the stove itself: 6 programs, up to 3 per day, temperature only. It works without WPalaControl
 - **WPalaControl chrono**: runs on the module: up to 8 programs (temperature, and optionally heating power and fans), up to 8 slots per day, times to the minute

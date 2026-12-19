@@ -84,19 +84,19 @@ private:
 
   // WPalaControl chrono (weekly schedule run by WPalaControl, see WPalaControlChrono.h)
   WPalaControlChrono _chrono;
-  // chrono running the stove (configuration "chrsrc")
+  // chrono controlling the stove (configuration "chrsrc")
   enum class ChronoSource : uint8_t
   {
     Stove,       // 0: the stove chrono
     WPalaControl // 1: the WPalaControl chrono
   };
   ChronoSource _chronoSource = ChronoSource::Stove;
-  // chrono running the stove (chrsrc) and WPalaControl chrono settings (chr), both optional; false (nothing changed) when invalid
+  // chrono controlling the stove (chrsrc) and WPalaControl chrono settings (chr), both optional; false (nothing changed) when invalid
   bool parseChronoJSON(JsonVariant json);
   // chrono saved (WPC CJWR), false with the reason in info MSG when nothing changed
   bool chronoSave(const String &jsonText, JsonObject &info);
   // engine (see chronoRun): slot in progress, its start as a minute of the week, -1 between slots, CHRONO_NOT_RUNNING when the
-  // WPalaControl chrono doesn't run the stove, is off, or is paused (time unknown, stove communication not initialized)
+  // WPalaControl chrono doesn't control the stove, is off, or is paused (time unknown, stove communication not initialized)
   static const int16_t CHRONO_NOT_RUNNING = -2;
   int16_t _chronoSlotStart = CHRONO_NOT_RUNNING;
   uint32_t _chronoSlotProg = 0; // fingerprint of the program applied for that slot (changed: applied again)
@@ -106,7 +106,7 @@ private:
   // state for WPC ALLS (CHRST) and Home Assistant "Current program"
   enum class ChronoState : uint8_t
   {
-    Off,    // the WPalaControl chrono doesn't run the stove, or is off
+    Off,    // the WPalaControl chrono doesn't control the stove, or is off
     Paused, // time unknown, stove communication not initialized
     Gap,    // between slots
     Slot    // a slot in progress
@@ -115,7 +115,7 @@ private:
   void chronoRun();
   void chronoApplyProgram(const WPalaControlChrono::Program &prog);
 
-  // Only one chrono switches the stove: the stove chrono switched off when the WPalaControl chrono is chosen, given back when
+  // Only one chrono controls the stove: the stove chrono switched off when the WPalaControl chrono is chosen, given back when
   // it is switched on
   bool switchStoveChronoOff();
   // stove chrono on (bit 0 of 0x207e, see Palazzetti::setChronoStatus)
