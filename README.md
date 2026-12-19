@@ -7,7 +7,9 @@
 
 - 🔥 Power on/off, set point, power level, fans, silent mode, chrono programs, parameters
 - 📊 Status, alarms, temperatures, counters, pellet consumption, delta pressure
-- 🖥️ Web interface: stove console (live) and weekly Chrono schedule editor
+- 🗓️ WPalaControl chrono: weekly schedule run by the module (up to 8 programs with temperature, power and fans, up to 8 slots per day), as an alternative to the stove chrono
+- ⏲️ Timer: switches the stove on or off once, after a delay or at a time of day
+- 🖥️ Web interface: stove console (live), Timer and weekly Chrono editor
 - 🔌 Native HTTP API compatible with existing Palazzetti/Fumis apps and plugins
 - 📡 MQTT with Home Assistant auto-discovery
 - ⬆️ Online firmware update from GitHub (also as a Home Assistant Update entity)
@@ -118,30 +120,61 @@ The web interface has four pages (**Overview**, **Chrono**, **Settings** and **F
 ![Overview page](img/overview.png)
 
 1. **Live**: values update by themselves. When a newer page takes the live updates, this one shows **Paused**: click **Resume** to get them back
-2. **Chrono**: the running or next program (click to open the [Chrono](#chrono) page)
+2. **Chrono**: the chrono switching the stove (Stove chrono or WPalaControl chrono), whether it is on, and the running or next program (click to open the [Chrono](#chrono) page). When a Timer is set, a second pill shows when it switches the stove
 3. **What the stove is doing**: state with its status name and code, and the cycle (Off, Ignition, Burning, Stopping)
 4. **Power button**: click to switch on, **hold 1 second** to switch off. During an alarm, hold it to reset the alarm (this also switches the stove off)
-5. **Today's programs** with the stove time (shown when Chrono is on, click to open the Chrono page)
-6. **Temperature**: set the target with **−** / **+** or drag it along the scale (sent when you release it). The arrow is the current temperature. Steps are 0.2 °C with the [0.2° setpoint step](#stove) option, 1 °C otherwise
-7. **Heating power** (1 to 5) and **fans** of your stove (Room fan, Fan 3, Fan 4). Hydro stoves also show their water temperatures here
-8. **Readings**: combustion and usage values. **Other values** lists everything else the stove returned
-9. **Home Automation**: MQTT connection state and result of the last publish
+5. **Timer**: switches the stove on or off once, after a delay (15 minutes to 24 hours) or at a time of day. It is run by the module, so it works with or without a chrono. If you switch the stove on yourself (web page, Home Assistant, HTTP API) while a Timer is set to switch it on, the Timer is cancelled, and the same goes for off. A reboot of the module (power cut, firmware update) also cancels it
+6. **Today's programs** of the chrono in use, with its time (shown when the chrono is on, click to open the Chrono page). A set Timer is marked on the bar
+7. **Temperature**: set the target with **−** / **+** or drag it along the scale (sent when you release it). The arrow is the current temperature. Steps are 0.2 °C with the [0.2° setpoint step](#stove) option, 1 °C otherwise
+8. **Heating power** (1 to 5) and **fans** of your stove (Room fan, Fan 3, Fan 4). Hydro stoves also show their water temperatures here
+9. **Readings**: combustion and usage values. **Other values** lists everything else the stove returned
+10. **Home Automation**: MQTT connection state and result of the last publish
 
-Stove values refresh every "Upload Period" (even when Home Automation is disabled), and changes made elsewhere (another page, Home Assistant, HTTP API) show up right away. When the stove doesn't answer, an alert says so and the last values stay shown, greyed out.
+Stove values refresh every "Upload Period" (even when Home Automation is disabled), and changes made elsewhere (another page, Home Assistant, HTTP API, the chrono or the Timer) show up right away. When the stove doesn't answer, an alert says so and the last values stay shown, greyed out.
 
-Below, the **Device** cards show the module **System** (firmware, serial number, uptime, local time, free heap, logged crashes with Download and Clear buttons) and **Network** (connection, signal, IP address, MAC, access point).
+Below, the **Device** cards show the module **System** (firmware, serial number, uptime, local time with its NTP state, free heap, logged crashes with Download and Clear buttons) and **Network** (connection, signal, IP address, MAC, access point).
 
 ### Chrono
 
-![Chrono page](img/chrono.png)
+Two chronos can switch the stove. Choose one at the top of the page:
 
-1. **Chrono enabled**: turns the weekly schedule on or off (applied right away)
-2. **Stove clock**: the schedule runs on the stove clock, compared here with the module time. **Sync stove time** sets it from the module time; **Auto sync** shows whether the module keeps it on time, with a link to the option in [Settings](#stove)
-3. **Programs**: the 6 programs of the stove. Drag the start and stop handles on the bar (15-minute steps) or type the exact times, and set the temperature with **−** / **+**
+- **Stove chrono**: runs on the stove itself: 6 programs, up to 3 per day, temperature only. It works without WPalaControl
+- **WPalaControl chrono**: runs on the module: up to 8 programs (temperature, and optionally heating power and fans), up to 8 slots per day, times to the minute
+
+Only one chrono controls the stove. Choosing the WPalaControl chrono switches the stove chrono off (nothing is saved if the stove doesn't answer). Switching the stove chrono on again, from this page, the stove panel, the Palazzetti app or Home Assistant, makes it the one used.
+
+For both chronos (numbers 1 and 2 on both screenshots below):
+
+1. **Chrono enabled**: turns the weekly schedule on or off
+2. **Clock**: the stove chrono runs on the **Stove clock**, the WPalaControl chrono on the **WPalaControl time**. **Time source** tells where the WPalaControl time comes from:
+   - **Network time** (NTP)
+   - **WPalaControl clock**: the time server hasn't answered for a while, the module keeps the time with its own clock
+   - **Stove clock**: the module restarted without a time server, it takes the time from the stove clock
+
+   **Sync stove time** sets the stove clock from the module time; **Auto sync** shows whether the module keeps it on time, with a link to the option in [Settings](#stove)
+
+WPalaControl chrono:
+
+![Chrono page: WPalaControl chrono](img/chrono.png)
+
+3. **Programs**: name, temperature, heating power and fans (Room fan, and Fan 3 / Fan 4 if your stove has them). A setting set to **Keep** is left as it is on the stove. **Used** counts the slots using the program; a change to a program applies to all of them
+4. **Week**: up to 8 slots per day, each using a program. Click an empty spot or **+** to add a slot, click a slot to edit it, drag it or its ends (5-minute steps)
+5. **Copy Monday to weekdays**
+6. **Behaviour**:
+   - **Between slots**: at the end of a slot with no slot right after it, switch the stove off, or leave it as it is
+   - **Manual changes during a slot** (switching the stove off by hand, changing the temperature, power or fans): kept until the next slot, or the slot settings applied again every hour
+
+At the start of each slot, the WPalaControl chrono applies the program settings, then switches the stove on. It is paused while the time is unknown or the stove hasn't answered since the module started.
+
+Stove chrono:
+
+![Chrono page: Stove chrono](img/chrono-stove.png)
+
+3. **Programs**: the 6 programs of the stove. Drag the start and stop handles on the bar (5-minute steps) or type the exact times, and set the temperature with **−** / **+**
 4. **Week**: up to 3 programs per day, drawn on the bar of the day
 5. **Copy Monday to all days**
 
-Changes to Programs and Week are sent to the stove with **Save & apply** (or dropped with **Discard**). When Chrono is off, the schedule can still be edited and saved: the stove uses it as soon as Chrono is turned on.
+Changes are sent with **Save & apply** (or dropped with **Discard**), including the choice of chrono and **Chrono enabled**. When the chrono is off, the schedule can still be edited and saved: it is used as soon as the chrono is turned on.
 
 ### Settings
 
@@ -182,7 +215,14 @@ Leave the SSID empty to keep the module in AP mode (reachable at <http://192.168
   - **Generic**: raw values under the base topic (e.g. `{baseTopic}/T1` = `20.00`)
   - **Generic JSON**: a JSON per category (e.g. `{baseTopic}/TMPS` = `{"INFO":{"CMD":"GET TMPS","RSP":"OK"},...}`)
   - **Generic Categorized**: raw values under a category topic (e.g. `{baseTopic}/TMPS/T1` = `20.00`)
-- **Home Assistant discovery**: enable/disable Home Assistant auto-discovery (Home Assistant 2024.11 or newer). Two devices are created: **WPalaControl** (module: Wi-Fi, MQTT, firmware update) and **Stove** (stove entities), each published as one discovery message (device discovery). Discovery data and states are published again when Home Assistant restarts
+- **Home Assistant discovery**: enable/disable Home Assistant auto-discovery (Home Assistant 2024.11 or newer). Two devices are created: **WPalaControl** (module: Wi-Fi, MQTT, firmware update, time source) and **Stove** (stove entities, chrono and Timer), each published as one discovery message (device discovery). Discovery data and states are published again when Home Assistant restarts. Chrono and Timer entities:
+  - **Time source** (WPalaControl device): where the WPalaControl time comes from
+  - **Current program**: program of the running slot of the WPalaControl chrono, `Between slots`, `Paused`, `Chrono off`, or `Stove chrono`
+  - **Chrono**: switch of the chrono in use (stove or WPalaControl)
+  - **Timer**: when the Timer switches the stove (`On at 12:30`), or `No timer`
+  - **Set timer**: starts a Timer (`On in 30 min` to `Off in 8 h`) or cancels it (`No timer`). `Other` shows a Timer set to another delay from the Overview page or the HTTP API
+
+  Timer and Set timer are only created for stoves that can be switched on and off.
 
 > [!NOTE]
 > Device discovery is used since 4.2.0 (one discovery message per entity before). When updating from an older version, the existing Home Assistant entities are moved to it automatically at the first start: they keep their entity IDs, names, settings and history.
@@ -320,6 +360,12 @@ Other topics published by the module:
 | `SET+CPRD+1+19+18+30+22+45` | Set Chrono Program data (Prog-Temp-StartH-StartM-StopH-StopM) | prog 1-6, temperature, 0-23, 0-59, 0-23, 0-59 | |
 | `SET+PARM+92+2` | Set parameter 92 to value 2 (pellet type) | parameter number, value (e.g. 1-3 for 92) | |
 | `SET+HPAR+57+95` | Set hidden parameter 57 to value 95 (% of pellet to feed for pellet type 3) | parameter number, value | |
+| `WPC+ALLS` | Get the WPalaControl chrono and Timer state, and the time source | | ✨ |
+| `WPC+TMRD` | Get the Timer | | ✨ |
+| `WPC+TMWR+1+60` | Set the Timer: stove OFF (0) or ON (1) after that many minutes (`WPC+TMWR+0+0` cancels it) | 0-1, minutes 1-1440 | ✨ |
+| `WPC+CHWR+1` | Turn the chrono in use (WPalaControl or stove) OFF (0) or ON (1) | 0-1 | ✨ |
+| `WPC+CJRD` | Get the WPalaControl chrono (JSON) | | ✨ |
+| `WPC+CJWR+{json}` | Save the WPalaControl chrono (same JSON as `WPC+CJRD`, only the keys present are changed) | JSON | ✨ |
 
 ## Published MQTT values
 
@@ -350,6 +396,11 @@ Values published automatically every "Upload Period":
 | `FDR` | Feeder ON time of each feed cycle | s |
 | `DP_TARGET` | Delta pressure target | mPa |
 | `DP_PRESS` | Actual delta pressure | mPa |
+| `CLOCK_SOURCE` | Where the WPalaControl time comes from: `Network time`, `WPalaControl clock`, `Stove clock`, `Unknown` | |
+| `CHRONO_ENABLED` | Chrono in use (stove or WPalaControl) on: `1` / off: `0` | |
+| `CHRONO_PROGRAM` | Program of the running slot of the WPalaControl chrono, `Between slots`, `Paused`, `Chrono off`, or `Stove chrono` when the stove chrono is used | |
+| `TIMER` | What the Timer will do: `On at 12:30`, `Off at 06:30 tomorrow` (`On in 45 min` while the time is unknown), `No timer` | |
+| `TIMER_PRESET` | Preset delay of the Timer, as offered by the Home Assistant **Set timer** select: `On in 30 min`, `On in 1 h`, ... `Off in 8 h`, `Other` for another delay, `No timer` | |
 
 ## Troubleshooting
 
