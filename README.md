@@ -30,6 +30,8 @@
   - [Web interface](#web-interface)
     - [Overview](#overview)
     - [Chrono](#chrono)
+      - [WPalaControl chrono](#wpalacontrol-chrono)
+      - [Stove chrono](#stove-chrono)
     - [Settings](#settings)
       - [WiFi](#wifi)
       - [System](#system)
@@ -153,7 +155,9 @@ For both chronos (numbers 1 and 2 on both screenshots below):
 
    **Sync stove time** sets the stove clock from the module time; **Auto sync** shows whether the module keeps it on time, with a link to the option in [Settings](#stove)
 
-WPalaControl chrono:
+Changes are sent with **Save & apply** (or dropped with **Discard**), including the choice of chrono and **Chrono enabled**. When the chrono is off, the schedule can still be edited and saved: it is used as soon as the chrono is turned on.
+
+#### WPalaControl chrono
 
 ![Chrono page: WPalaControl chrono](img/chrono.png)
 
@@ -166,15 +170,13 @@ WPalaControl chrono:
 
 At the start of each slot, the WPalaControl chrono applies the program settings, then switches the stove on. It is paused while the time is unknown or the stove hasn't answered since the module started.
 
-Stove chrono:
+#### Stove chrono
 
 ![Chrono page: Stove chrono](img/chrono-stove.png)
 
 3. **Programs**: the 6 programs of the stove. Drag the start and stop handles on the bar (5-minute steps) or type the exact times, and set the temperature with **−** / **+**
 4. **Week**: up to 3 programs per day, drawn on the bar of the day
 5. **Copy Monday to all days**
-
-Changes are sent with **Save & apply** (or dropped with **Discard**), including the choice of chrono and **Chrono enabled**. When the chrono is off, the schedule can still be edited and saved: it is used as soon as the chrono is turned on.
 
 ### Settings
 
