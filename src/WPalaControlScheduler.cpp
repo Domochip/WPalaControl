@@ -512,9 +512,10 @@ void WPalaControl::schedulerFillJSON(JsonVariant json)
 //   CHRONO_ENABLED: the chrono in use (stove or WPalaControl) on (1) or off (0), Home Assistant "Chrono" switch; the
 //                   stove chrono is read from the stove, only while it answered its last command (no timeout for every
 //                   Timer or chrono change while it doesn't), not published when it isn't read
-//   TIMER_TEXT: "On at 12:30", "Off at 06:30 tomorrow" ("On in 45 min" while the time is unknown), "No timer" (the Timer
-//               as values: TIMER of the WPC commands)
-//   TIMER_SET: option of the Home Assistant "Set timer" select: "No timer", "On in 1 h"... ("Other" for another delay)
+//   TIMER:          what the Timer will do, Home Assistant "Timer" sensor: "On at 12:30", "Off at 06:30 tomorrow" ("On in
+//                   45 min" while the time is unknown), "No timer" (the Timer as values: TIMER of the WPC commands)
+//   TIMER_PRESET:   preset delay of the Timer, Home Assistant "Set timer" select: "No timer", "On in 1 h"... ("Other" for
+//                   another delay)
 // (keys at most 15 characters: the topic buffer of mqttPublishData is sized for "/TIME/STOVE_DATETIME")
 // Returns false when MQTT is used and the publish failed
 bool WPalaControl::mqttPublishWpc()
@@ -556,8 +557,8 @@ bool WPalaControl::mqttPublishWpc()
 
   if (_timerAction == TimerAction::None)
   {
-    data[F("TIMER_TEXT")] = F("No timer");
-    data[F("TIMER_SET")] = F("No timer");
+    data[F("TIMER")] = F("No timer");
+    data[F("TIMER_PRESET")] = F("No timer");
   }
   else
   {
@@ -570,16 +571,16 @@ bool WPalaControl::mqttPublishWpc()
       snprintf_P(text, sizeof(text), PSTR("%s in %lu min"), action, (timerLeftMillis() + 59999) / 60000);
     else
       snprintf_P(text, sizeof(text), end / 1440 != now / 1440 ? PSTR("%s at %02u:%02u tomorrow") : PSTR("%s at %02u:%02u"), action, end % 1440 / 60, end % 60);
-    data[F("TIMER_TEXT")] = text;
+    data[F("TIMER")] = text;
 
     // option of the "Set timer" select matching the Timer (its whole delay: 30 min, 1, 2, 4 or 8 h)
     uint16_t minutes = _timerDurationMillis / 60000;
     if (minutes != 30 && minutes != 60 && minutes != 120 && minutes != 240 && minutes != 480)
-      data[F("TIMER_SET")] = F("Other");
+      data[F("TIMER_PRESET")] = F("Other");
     else
     {
       snprintf_P(text, sizeof(text), minutes < 60 ? PSTR("%s in %u min") : PSTR("%s in %u h"), action, minutes < 60 ? minutes : minutes / 60);
-      data[F("TIMER_SET")] = text;
+      data[F("TIMER_PRESET")] = text;
     }
   }
 
@@ -651,8 +652,8 @@ void WPalaControl::mqttAddSchedulerHassEntities(HassDevice &hassDevice, bool sto
                           "\"name\":\"Timer\","
                           "\"object_id\":\"stove_timer\""
                           "}"));
-  json[F("state_topic")] = hassStateTopic(F("WPC"), F("TIMER_TEXT"));
-  hassSetValueTemplate(json, F("TIMER_TEXT"));
+  json[F("state_topic")] = hassStateTopic(F("WPC"), F("TIMER"));
+  hassSetValueTemplate(json, F("TIMER"));
   // add to the stove device
   hassDevice.addEntity(json, F("sensor"), F("TIMER"));
 
@@ -669,8 +670,8 @@ void WPalaControl::mqttAddSchedulerHassEntities(HassDevice &hassDevice, bool sto
                           "\"options\":[\"No timer\",\"On in 30 min\",\"On in 1 h\",\"On in 2 h\",\"On in 4 h\",\"On in 8 h\","
                           "\"Off in 30 min\",\"Off in 1 h\",\"Off in 2 h\",\"Off in 4 h\",\"Off in 8 h\",\"Other\"]"
                           "}"));
-  json[F("state_topic")] = hassStateTopic(F("WPC"), F("TIMER_SET"));
-  hassSetValueTemplate(json, F("TIMER_SET"));
+  json[F("state_topic")] = hassStateTopic(F("WPC"), F("TIMER_PRESET"));
+  hassSetValueTemplate(json, F("TIMER_PRESET"));
   // add to the stove device
   hassDevice.addEntity(json, F("select"), F("TIMER_SET"));
 }
