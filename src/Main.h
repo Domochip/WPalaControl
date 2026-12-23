@@ -10,7 +10,7 @@
 // ----- Should be modified for your application -----
 #define CUSTOM_APP_MANUFACTURER "Domochip"
 #define CUSTOM_APP_MODEL "WPalaControl"
-#define VERSION_NUMBER "4.3.0"
+#define VERSION_NUMBER "4.3.1"
 
 #define DEFAULT_AP_SSID CUSTOM_APP_MODEL // Default Access Point SSID "{CUSTOM_APP_MODEL}"
 #define DEFAULT_AP_PSK "password"        // Default Access Point Password
