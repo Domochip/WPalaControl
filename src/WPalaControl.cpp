@@ -213,6 +213,8 @@ bool WPalaControl::mqttPublishHassDiscovery()
   if (Palazzetti::CommandResult::OK != _Pala.getStaticData(staticData))
     return false;
 
+  _hassMainProbe = staticData.MAINTPROBE;
+
   // get all status as already known by the library, without reading the stove:
   // only SETP (0 when the stove has no setpoint) and FANLMINMAX[2..5] (stove configuration) are used below
   if (Palazzetti::CommandResult::OK != _Pala.getAllStatus(false, allStatusData))
@@ -286,6 +288,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   bool isAirType = (staticData.STOVETYPE == 1 || staticData.STOVETYPE == 3 || staticData.STOVETYPE == 5 || staticData.STOVETYPE == 7 || staticData.STOVETYPE == 8);
   bool isHydroType = (staticData.STOVETYPE == 2 || staticData.STOVETYPE == 4 || staticData.STOVETYPE == 6);
   bool hasFanAuto = (staticData.FAN2MODE == 2 || staticData.FAN2MODE == 3);
+  bool hasWaterSetPoint = (isHydroType && staticData.FLUID != 0);
 
   //
   // Connectivity entity
@@ -359,9 +362,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   //
 
   // define probe number
-  uint8_t probeNumber = staticData.MAINTPROBE;                                                           // default case covering AirType and other HydroType
-  if (isHydroType && (staticData.UICONFIG == 1 || staticData.UICONFIG == 3 || staticData.UICONFIG == 4)) // for Hydro which are in a Config controlling Water temperature
-    probeNumber = 0;                                                                                     // T1
+  uint8_t probeNumber = hasWaterSetPoint ? 0 : staticData.MAINTPROBE; // T1 for a water setpoint, else the room probe
 
   String probeField = String(F("T")) + (char)('1' + probeNumber);
 
@@ -404,7 +405,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   }
 
   // Adjust max_temp for stove with air temperature setPoint, goal is to center the range around 19°C (Does someone really wants its room at 51°C ...)
-  json[F("max_temp")] = (isHydroType && (staticData.UICONFIG == 1 || staticData.UICONFIG == 3 || staticData.UICONFIG == 4)) ? staticData.SPLMAX : staticData.SPLMIN + 2 * (19 - staticData.SPLMIN);
+  json[F("max_temp")] = hasWaterSetPoint ? staticData.SPLMAX : staticData.SPLMIN + 2 * (19 - staticData.SPLMIN);
   json[F("min_temp")] = staticData.SPLMIN;
 
   if (hasFineSetPoint)
@@ -434,7 +435,8 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
 
   if (isHydroType)
   {
-    // T1 probe config is fixed for hydro type stove
+    // T1, or T5 when T1 is the room probe
+    bool isT1Room = (!hasWaterSetPoint && staticData.MAINTPROBE == 0);
 
     // prepare payload for Stove supply water temperature sensor
     deserializeJson(json, F("{"
@@ -446,8 +448,11 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
                             "\"state_class\":\"measurement\","
                             "\"unit_of_measurement\":\"°C\""
                             "}"));
-    json[F("state_topic")] = getStateTopic(F("TMPS"), F("T1"));
-    setValueTemplate(F("T1"));
+    if (isT1Room)
+      json[F("name")] = F("Water Temperature");
+    probeField = isT1Room ? F("T5") : F("T1");
+    json[F("state_topic")] = getStateTopic(F("TMPS"), probeField);
+    setValueTemplate(probeField);
 
     // add to the stove device
     hassDevice.addEntity(json, F("sensor"), F("SupplyWaterTemp"));
@@ -458,14 +463,9 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   //
 
   // define probe number
-  probeNumber = staticData.MAINTPROBE; // default case covering AirType and other HydroType
-  if (isHydroType)
-  {
-    if (staticData.UICONFIG == 1)
-      probeNumber = 1; // T2
-    else if (staticData.UICONFIG == 10)
-      probeNumber = 4; // T5
-  }
+  probeNumber = staticData.MAINTPROBE; // room or tank
+  if (isHydroType && staticData.FLUID == 1)
+    probeNumber = 1; // T2: return water
 
   probeField = String(F("T")) + (char)('1' + probeNumber);
 
@@ -473,13 +473,8 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   const __FlashStringHelper *tempSensorNameList[] = {F("Room"), F("Return Water"), F("Tank Water")};
   const __FlashStringHelper *tempSensorUniqueIdSuffixList[] = {F("RoomTemp"), F("ReturnWaterTemp"), F("TankWaterTemp")};
   uint8_t tempSensorNameIndex = 0; // default case covering AirType
-  if (isHydroType)
-  {
-    if (staticData.UICONFIG == 1)
-      tempSensorNameIndex = 1; // Return Water
-    else if (staticData.UICONFIG == 3 || staticData.UICONFIG == 4)
-      tempSensorNameIndex = 2; // Tank Water
-  }
+  if (hasWaterSetPoint)
+    tempSensorNameIndex = (staticData.FLUID == 1) ? 1 : 2; // Return Water or Tank Water
 
   // prepare payload for Stove main temperature sensor
   deserializeJson(json, F("{"
@@ -2190,6 +2185,14 @@ void WPalaControl::publishTick()
 
   // session result, for the status
   _haSendResult = _haSendFailed ? 0 : 1;
+
+  // the library found the room probe of a hydro stove: publish Home Assistant discovery data again
+  Palazzetti::StaticData staticData;
+  if (stoveAnswered && _Pala.getStaticData(staticData) == Palazzetti::CommandResult::OK && staticData.MAINTPROBE != _hassMainProbe)
+  {
+    _hassMainProbe = staticData.MAINTPROBE;
+    _mqttHassDiscovery.request();
+  }
 
   broadcastMqttStatus();
 }

@@ -386,12 +386,10 @@
     function describeStove(stdt, alls) {
         const hydro = [2, 4, 6].includes(stdt.STOVETYPE);
         const air = [1, 3, 5, 7, 8].includes(stdt.STOVETYPE);
-        const waterSetpoint = hydro && [1, 3, 4].includes(stdt.UICONFIG);
+        const waterSetpoint = hydro && stdt.FLUID !== 0;
         const minmax = alls.FANLMINMAX || [];
-        let mainProbe = stdt.MAINTPROBE;
-        if (hydro && stdt.UICONFIG === 1) mainProbe = 1;
-        else if (hydro && stdt.UICONFIG === 10) mainProbe = 4;
-        const mainName = hydro && stdt.UICONFIG === 1 ? 'Return water' : hydro && [3, 4].includes(stdt.UICONFIG) ? 'Tank water' : 'Room';
+        const mainProbe = hydro && stdt.FLUID === 1 ? 1 : stdt.MAINTPROBE;
+        const mainName = !waterSetpoint ? 'Room' : stdt.FLUID === 1 ? 'Return water' : 'Tank water';
         const thermoProbe = waterSetpoint ? 0 : stdt.MAINTPROBE;
         return {
             hydro,
@@ -408,7 +406,8 @@
             thermoProbe: 'T' + (thermoProbe + 1),
             thermoName: thermoProbe === mainProbe ? mainName : 'Supply water',
             // other water temperatures of hydro stoves, listed under the thermostat one in the Temperature card
-            temps: [hydro && thermoProbe !== 0 && ['Supply water', 'T1'], thermoProbe !== mainProbe && [mainName, 'T' + (mainProbe + 1)]].filter(Boolean),
+            // (T5 when T1 is the room probe)
+            temps: [hydro && !waterSetpoint && (thermoProbe !== 0 ? ['Supply water', 'T1'] : ['Water', 'T5']), thermoProbe !== mainProbe && [mainName, 'T' + (mainProbe + 1)]].filter(Boolean),
             chrono: alls.CHRSTATUS,
         };
     }
@@ -1100,6 +1099,21 @@
         $('#otherValues', root).replaceChildren(...other.map(k => kvRow(k, typeof v[k] === 'object' ? JSON.stringify(v[k]) : v[k])));
     }
 
+    // Hydro stove with a room setpoint: the module finds which probe (T1 or T5) is the room one when they differ by 1 °C,
+    // maybe after GET STDT was read: read it again once
+    let roomProbeChecked = false;
+    function checkRoomProbe() {
+        if (roomProbeChecked || !stove?.hydro || kept.stdt.FLUID !== 0 || !(Math.abs(values.T1 - values.T5) >= 1)) return;
+        roomProbeChecked = true;
+        getJSON('/cgi-bin/sendmsg.lua?cmd=GET+STDT', stdt => {
+            if (stdt.SUCCESS !== true || stdt.DATA.MAINTPROBE === kept.stdt.MAINTPROBE) return;
+            kept.stdt = stdt.DATA;
+            stove = describeStove(kept.stdt, kept.alls);
+            buildControls();
+            showValues({});
+        }, () => { roomProbeChecked = false; });
+    }
+
     // A stove answer (GET command or live update): its values, or the "Stove not answering" alert
     function parseLiveData(response) {
         $('#stoveError', root).hidden = response.SUCCESS === true;
@@ -1111,6 +1125,7 @@
             return;
         }
         showValues(response.DATA || {});
+        checkRoomProbe();
         age.touch();
     }
 
