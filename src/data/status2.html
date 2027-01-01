@@ -400,7 +400,7 @@
             hasPower: stdt.STOVETYPE !== 8,
             hasOnOff: stdt.STOVETYPE !== 7 && stdt.STOVETYPE !== 8,
             hasRoomFan: stdt.FAN2TYPE > 1,
-            hasFanAuto: air && (stdt.FAN2MODE === 2 || stdt.FAN2MODE === 3),
+            hasFanAuto: (air || stdt.FLUID !== 1) && (stdt.FAN2MODE === 2 || stdt.FAN2MODE === 3), // not on hydro stoves with a water temperature setpoint
             fan3: stdt.FAN2TYPE > 3 ? { min: minmax[2] ?? 0, max: minmax[3] ?? 5 } : null,
             fan4: stdt.FAN2TYPE > 2 ? { min: minmax[4] ?? 0, max: minmax[5] ?? 5 } : null,
             thermoProbe: 'T' + (thermoProbe + 1),
@@ -652,7 +652,7 @@
         if (stove.hasPower) block('Heating power', 'PWR', null, v => `${v} of 5`, 'SET POWR');
         if (stove.hasRoomFan) {
             const modes = ['Off', '1', '2', '3', '4', '5', 'High'].concat(stove.hasFanAuto ? ['Auto'] : []).map((m, i) => [i, m]);
-            block('Room fan', 'F2L', modes, v => modes[v]?.[1] ?? v, 'SET RFAN');
+            block('Room fan', 'F2L', modes, v => v === 7 ? 'Auto' : modes[v]?.[1] ?? v, 'SET RFAN'); // Auto can be set from the stove panel even when not offered here
         }
         for (const [fan, key, cmd, title] of [[stove.fan3, 'F3L', 'SET FN3L', 'Fan 3'], [stove.fan4, 'F4L', 'SET FN4L', 'Fan 4']]) {
             if (!fan) continue;

@@ -287,7 +287,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   bool ifFan4SwitchEntity = (allStatusData.FANLMINMAX[4] == 0 && allStatusData.FANLMINMAX[5] == 1);
   bool isAirType = (staticData.STOVETYPE == 1 || staticData.STOVETYPE == 3 || staticData.STOVETYPE == 5 || staticData.STOVETYPE == 7 || staticData.STOVETYPE == 8);
   bool isHydroType = (staticData.STOVETYPE == 2 || staticData.STOVETYPE == 4 || staticData.STOVETYPE == 6);
-  bool hasFanAuto = (staticData.FAN2MODE == 2 || staticData.FAN2MODE == 3);
+  bool hasFanAuto = ((isAirType || staticData.FLUID != 1) && (staticData.FAN2MODE == 2 || staticData.FAN2MODE == 3)); // not on hydro stoves with a water temperature setpoint
   bool hasWaterSetPoint = (isHydroType && staticData.FLUID != 0);
   uint16_t minSetPoint = (hasWaterSetPoint && staticData.SPLMIN == 0) ? 40 : staticData.SPLMIN; // some stoves accept a water setpoint down to 0 °C
 
@@ -402,7 +402,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
     setTemplateField(F("fan_mode_state_template"), F("F2L"), F("{{ ['off',1,2,3,4,5,'high','auto'][int({v})] }}"));
     json[F("fan_mode_state_topic")] = getStateTopic(F("FAND"), F("F2L"));
 
-    json[F("fan_modes")] = serialized((isAirType && hasFanAuto) ? F("[\"off\",\"1\",\"2\",\"3\",\"4\",\"5\",\"high\",\"auto\"]") : F("[\"off\",\"1\",\"2\",\"3\",\"4\",\"5\",\"high\"]"));
+    json[F("fan_modes")] = serialized(hasFanAuto ? F("[\"off\",\"1\",\"2\",\"3\",\"4\",\"5\",\"high\",\"auto\"]") : F("[\"off\",\"1\",\"2\",\"3\",\"4\",\"5\",\"high\"]"));
   }
 
   // Adjust max_temp for stove with air temperature setPoint, goal is to center the range around 19°C (Does someone really wants its room at 51°C ...)
@@ -749,7 +749,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   // RoomFan Auto entity
   //
 
-  if (isAirType && hasFanAuto)
+  if (hasRoomFan && hasFanAuto)
   {
 
     // prepare payload for Stove room fan auto mode

@@ -752,7 +752,7 @@
         if (!s) return { power: true, fan: true, auto: true, fan3: null, fan4: null };
         const air = [1, 3, 5, 7, 8].includes(s.STOVETYPE);
         return {
-            power: s.STOVETYPE !== 8, fan: s.FAN2TYPE > 1, auto: air && (s.FAN2MODE === 2 || s.FAN2MODE === 3),
+            power: s.STOVETYPE !== 8, fan: s.FAN2TYPE > 1, auto: (air || s.FLUID !== 1) && (s.FAN2MODE === 2 || s.FAN2MODE === 3),
             fan3: s.FAN2TYPE > 3 ? { min: mm[2] ?? 0, max: mm[3] ?? 5 } : null,
             fan4: s.FAN2TYPE > 2 ? { min: mm[4] ?? 0, max: mm[5] ?? 5 } : null,
         };
