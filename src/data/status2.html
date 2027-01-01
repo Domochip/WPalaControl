@@ -395,7 +395,7 @@
             hydro,
             hasSetPoint: alls.SETP !== 0,
             fine: fineSetPoint && stdt.FLUID === 0,
-            min: stdt.SPLMIN,
+            min: waterSetpoint && stdt.SPLMIN === 0 ? 40 : stdt.SPLMIN, // some stoves accept a water setpoint down to 0 °C
             max: waterSetpoint ? stdt.SPLMAX : stdt.SPLMIN + 2 * (19 - stdt.SPLMIN),
             hasPower: stdt.STOVETYPE !== 8,
             hasOnOff: stdt.STOVETYPE !== 7 && stdt.STOVETYPE !== 8,

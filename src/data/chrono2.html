@@ -376,6 +376,7 @@
     let saved = null;   // as read from the stove (or last saved)
     let edited = null;  // as shown on the page
     let limits = { min: 7, max: 40 };
+    const stoveLimits = stdt => ({ min: stdt.FLUID !== 0 && stdt.SPLMIN === 0 ? 40 : stdt.SPLMIN, max: stdt.SPLMAX }); // some stoves accept a water setpoint down to 0 °C
     const clone = c => structuredClone(c);
     // Kept in memory while the page is open, shared by the tabs (see stoveKept in the Overview):
     //   stdt             : GET STDT answer (setpoint limits)
@@ -1181,7 +1182,7 @@
             done();
         });
         description(() => {
-            limits = { min: kept.stdt.SPLMIN, max: kept.stdt.SPLMAX };
+            limits = stoveLimits(kept.stdt);
             // what the stove has (power, fans), for the WPalaControl programs
             if (wEdit) { wFanLimits(); wDraw(); }
             stoveCmd('GET CHRD', r => {
@@ -1207,7 +1208,7 @@
     // Until the stove answered, the programs and week are shown inactive: as the previous visit of this tab left them,
     // or empty on the first visit
     if (kept.chrono && kept.stdt) {
-        limits = { min: kept.stdt.SPLMIN, max: kept.stdt.SPLMAX };
+        limits = stoveLimits(kept.stdt);
         saved = clone(kept.chrono);
         edited = clone(saved);
         $('#readAt', root).textContent = 'read from the stove at ' + kept.chronoAt;

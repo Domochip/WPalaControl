@@ -289,6 +289,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
   bool isHydroType = (staticData.STOVETYPE == 2 || staticData.STOVETYPE == 4 || staticData.STOVETYPE == 6);
   bool hasFanAuto = (staticData.FAN2MODE == 2 || staticData.FAN2MODE == 3);
   bool hasWaterSetPoint = (isHydroType && staticData.FLUID != 0);
+  uint16_t minSetPoint = (hasWaterSetPoint && staticData.SPLMIN == 0) ? 40 : staticData.SPLMIN; // some stoves accept a water setpoint down to 0 °C
 
   //
   // Connectivity entity
@@ -406,7 +407,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
 
   // Adjust max_temp for stove with air temperature setPoint, goal is to center the range around 19°C (Does someone really wants its room at 51°C ...)
   json[F("max_temp")] = hasWaterSetPoint ? staticData.SPLMAX : staticData.SPLMIN + 2 * (19 - staticData.SPLMIN);
-  json[F("min_temp")] = staticData.SPLMIN;
+  json[F("min_temp")] = minSetPoint;
 
   if (hasFineSetPoint)
   {
@@ -661,7 +662,7 @@ void WPalaControl::mqttAddStoveHassEntities(HassDevice &hassDevice, const Palazz
                             "\"object_id\":\"stove_setp\","
                             "\"unit_of_measurement\":\"°C\""
                             "}"));
-    json[F("min")] = staticData.SPLMIN;
+    json[F("min")] = minSetPoint;
     json[F("max")] = staticData.SPLMAX;
     if (hasFineSetPoint)
     {
